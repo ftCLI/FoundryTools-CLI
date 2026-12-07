@@ -303,7 +303,7 @@ wheels = [
 
 [[package]]
 name = "bump-my-version"
-version = "1.8.4"
+version = "1.8.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -316,9 +316,9 @@ dependencies = [
     { name = "tomlkit" },
     { name = "wcmatch" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b6/3c/931d0a84b9db46341a14f4b8877f9d0f8ad66acfbecbd56616dceb2b2755/bump_my_version-1.8.4.tar.gz", hash = "sha256:c9f4a87e467eda354d1793fecbdc642872b1b68687b00b62054ce6be74751a68", size = 1126606, upload-time = "2026-11-26T16:34:05.933Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/72/99/096593f3343832349bd22cab93baedee5c253abc166cff26755a16ab6bf0/bump_my_version-1.8.7.tar.gz", hash = "sha256:eccdf7b3011c61a465ef7b3d6863131a588ce8eca472747213c2cc13800a3e85", size = 1133093, upload-time = "2026-12-01T13:55:38.571Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/58/a4/356eb12c4489a4c317efddcb2f64b374381a6f24fa924b42771d2beb960b/bump_my_version-1.8.4-py3-none-any.whl", hash = "sha256:bacfff9df9304873485843f17d16ca9810ec16fe753489b4862fe46616caba91", size = 70192, upload-time = "2026-11-26T16:34:04.488Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/0e/e7583f6e5f96e892848c03adaaa1b9c0e373725542aacb5e64da85933f1a/bump_my_version-1.8.7-py3-none-any.whl", hash = "sha256:22e3319c2e52e9df07af47ae58f099e9f97bd5b6daa29a3557455783e2f953c5", size = 70781, upload-time = "2026-12-01T13:55:36.936Z" },
 ]
 
 [[package]]
