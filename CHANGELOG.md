@@ -67,9 +67,9 @@
 
 ### Library
 
-- `CmapTable.rename_glyphs()`, `is_symbol_only()`, `get_unicode_map()` and
-  `get_glyph_codepoints()`; `CmapTable.table` stays the font's table after
-  `rebuild_character_map()` (before, later changes went to a detached copy).
+- `CmapTable.rename_glyphs()`, `is_symbol_only()`, `get_unicode_map()` and `get_glyph_codepoints()`;
+  `CmapTable.table` stays the font's table after `rebuild_character_map()` (before, later changes
+  went to a detached copy).
 - `glyphs.has_stored_glyph_names()`, `unicode.codepoint_from_glyph_name()` and
   `unicode.production_name_from_codepoint()`. Unused helpers in `lib.utils.unicode` were removed
   (`unicode_from_glyph_name`, `friendly_name_from_uni_str`, `_cmap_from_reversed_cmap`,
