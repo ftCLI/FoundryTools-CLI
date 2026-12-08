@@ -132,14 +132,14 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
 )
 @click.option(
     "--simplify",
-    type=click.IntRange(min=0, max=10),
+    type=click.IntRange(min=0, max=3),
     default=0,
     show_default=True,
     help="""
-    Merge adjacent smooth cubic segments after conversion to reduce the number of nodes. The value
-    is the maximum deviation of a merge, as a multiple of the tolerance; 0 disables it. Extrema and
-    corners are always kept. Requires --correct-contours. This option is only used in the ``qu2cu``
-    mode.
+    Merge adjacent smooth cubic segments after conversion to reduce the number of nodes
+    (experimental, 0-3). The value is the maximum deviation of a merge, as a multiple of the
+    tolerance; 0 disables it. Extrema and corners are always kept. Requires --correct-contours.
+    This option is only used in the ``qu2cu`` mode.
     """,
 )
 @click.option(
