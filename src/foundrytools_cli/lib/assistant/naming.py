@@ -15,7 +15,7 @@ MAX_FAMILY_NAME_LEN = 27
 MAX_FULL_NAME_LEN = 31
 MAX_POSTSCRIPT_NAME_LEN = 29
 
-NAME_IDS = (1, 2, 3, 4, 5, 6, 16, 17)
+NAME_IDS = (1, 2, 3, 4, 5, 6, 16, 17, 21, 22)
 SHORTEN_WIDTH_IDS = (1, 4, 6, 16, 17)
 SHORTEN_WEIGHT_IDS = (1, 4, 6, 17)
 SHORTEN_SLOPE_IDS = (4, 6, 17)
@@ -93,6 +93,7 @@ class NameSet:  # pylint: disable=too-many-instance-attributes
     cff_family_name: str
     cff_weight: str
     cff_version: str
+    wws_consistent: bool = True
     warnings: list[str] = field(default_factory=list)
 
 
@@ -147,17 +148,33 @@ class _Builder:
             return self.row.family_name
         return _join(self.row.family_name, self.word(WIDTH, short), self.word(OPTICAL, short))
 
-    def ot_subfamily(self, short: Short) -> str:
+    def ot_subfamily(self, short: Short, wws_only: bool = False) -> str:
         """Typographic subfamily: weight and slope, preceded by width and optical size words in
-        super-family mode."""
+        super-family mode. With ``wws_only``, the optical size word is left out."""
         width = self.word(WIDTH, short) if self.o.super_family else ""
-        optical = self.word(OPTICAL, short) if self.o.super_family else ""
+        optical = self.word(OPTICAL, short) if self.o.super_family and not wws_only else ""
         weight = self.word(WEIGHT, short)
         slope = self.word(SLOPE, short)
         # The elidable weight is dropped, unless it's the only word left.
         if self.weight_elidable and (width or optical or slope):
             weight = ""
         return _join(width, optical, weight, slope)
+
+    def wws_names(self) -> dict[int, str]:
+        """
+        nameID 21/22, needed only when nameID 17 holds words other than weight, width and slope:
+        that happens when the optical size goes in the subfamily (super-family mode). The font is
+        then not WWS-consistent (``fsSelection`` bit 8), as in the OpenType spec example of
+        Minion Pro. Returns an empty dict for WWS-consistent names.
+        """
+        none: Short = frozenset()
+        optical = self.word(OPTICAL, none)
+        if not (self.o.super_family and optical):
+            return {}
+        return {
+            21: _join(self.row.family_name, optical),
+            22: self.ot_subfamily(none, wws_only=True),
+        }
 
 
 def _shorten(build: Callable[[Short], str], short: Short, max_len: int, auto_shorten: bool) -> str:
@@ -248,6 +265,9 @@ def build_names(  # pylint: disable=too-many-locals
     name_16 = b.ot_family(o.short_words(16))
     name_17 = b.ot_subfamily(o.short_words(17))
 
+    wws_names = b.wws_names()
+    wws_consistent = not wws_names
+
     # nameID 3 and 5.
     revision = format_revision(info.font_revision)
     if o.alt_uid:
@@ -266,6 +286,7 @@ def build_names(  # pylint: disable=too-many-locals
         6: name_6,
         16: name_16,
         17: name_17,
+        **wws_names,
     }
     names = {k: v for k, v in names.items() if k not in o.exclude_name_ids}
 
@@ -281,6 +302,7 @@ def build_names(  # pylint: disable=too-many-locals
         cff_family_name=b.ot_family(none),
         cff_weight=row.weight,
         cff_version=revision,
+        wws_consistent=wws_consistent,
         warnings=warnings,
     )
 

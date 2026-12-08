@@ -395,3 +395,48 @@ def test_files_without_optical_sizes(tmp_path: Path) -> None:
     csv_file.write_text("\n".join(",".join(line.split(",")[:-2]) for line in lines) + "\n")
     (row,) = read_fonts_data(csv_file)
     assert (row.opt, row.optical) == ("", "")
+
+
+# WWS bit and nameID 21/22 -----------------------------------------------------------------------
+
+
+def test_wws_consistent_when_optical_size_in_family() -> None:
+    names = build_names(optical_row(optical="Caption"), INFO, NamingOptions())
+    assert names.wws_consistent
+    assert 21 not in names.names and 22 not in names.names
+
+
+def test_wws_names_when_optical_size_in_subfamily() -> None:
+    row = optical_row(optical="Caption", italic=True)
+    row.us_width_class = 3
+    row.wdt, row.width = MAPPING.width_words(3)
+    names = build_names(row, INFO, NamingOptions(super_family=True))
+    assert not names.wws_consistent
+    assert names.names[17] == "Condensed Caption Black Italic"
+    assert names.names[21] == "Tribune Caption"
+    assert names.names[22] == "Condensed Black Italic"
+    # The elided text size keeps the names WWS-consistent.
+    text = build_names(optical_row(optical="Text"), INFO, NamingOptions(super_family=True))
+    assert text.wws_consistent and 21 not in text.names
+
+
+@pytest.mark.parametrize("fixture", ["ttf_path", "otf_path"])
+def test_commit_wws_bit(fixture: str, request: pytest.FixtureRequest) -> None:
+    path: Path = request.getfixturevalue(fixture)
+    with Font(path) as font:
+        assert font.t_os_2.version >= 4
+        row = row_from_font(font, MAPPING, path.parent)
+        row.family_name = "Tribune"
+        row.set_optical("Caption", MAPPING)
+
+        assistant_commit.run(font, row, NamingOptions(super_family=True))
+        assert not font.t_os_2.fs_selection.wws_consistent
+        assert font.t_name.get_debug_name(21) == "Tribune Caption"
+        assert font.t_name.get_debug_name(22) == "Regular"
+        assert font.t_name.get_debug_name(17) == "Caption"
+
+        assistant_commit.run(font, row, NamingOptions())
+        assert font.t_os_2.fs_selection.wws_consistent
+        assert font.t_name.table.getDebugName(21) is None
+        assert font.t_name.table.getDebugName(22) is None
+        assert font.t_name.get_debug_name(16) == "Tribune Caption"
