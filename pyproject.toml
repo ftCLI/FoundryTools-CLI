@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Cesare Gilento", email = "ftcli@proton.me" }]
 dependencies = [
-    # Keep afdko pinned to 4.0.3: 5.x has no wheels and needs native build tools to install.
+    # Keep afdko pinned to 4.0.3: installing 5.x requires native build tools (several GB).
     "afdko==4.0.3",
     "cffsubr>=0.4.0",
     "click>=8.5.0",
