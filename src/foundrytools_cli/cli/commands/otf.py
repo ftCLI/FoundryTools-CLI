@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import click
 
@@ -8,6 +8,7 @@ from foundrytools_cli.cli.utils import BaseCommand, make_options
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.app import otf_recalc_stems, otf_recalc_zones
 from foundrytools_cli.lib.app.otf_autohint import OTFAutohintError
 from foundrytools_cli.lib.app.otf_autohint import run as otf_autohint
 from foundrytools_cli.lib.app.otf_check_outlines import run as otf_check_outlines
@@ -17,6 +18,9 @@ from foundrytools_cli.lib.app.otf_recalc_zones import run as get_zones
 from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
 cli = click.Group(help="Utilities for editing OpenType-PS fonts.")
+
+# Number of stem groups logged by ``recalc-stems --report`` for each direction.
+REPORT_MAX_GROUPS = 15
 
 
 def subroutinize_flag() -> Callable:
@@ -224,6 +228,17 @@ def round_coordinates(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
+def _log_stems_result(result: otf_recalc_stems.StemsResult, report: bool) -> None:
+    if result.italic_angle:
+        logger.info(f"Glyphs deslanted by {result.italic_angle} degrees")
+    if not report:
+        return
+    for direction, groups in (("Horizontal", result.h_groups), ("Vertical", result.v_groups)):
+        logger.info(f"{direction} stems (width: count, glyphs):")
+        for group in groups[:REPORT_MAX_GROUPS]:
+            logger.info(f"  {group.width}: {group.count}, {' '.join(sorted(group.glyphs))}")
+
+
 @cli.command("recalc-stems", cls=BaseCommand)
 @click.option(
     "-all",
@@ -238,6 +253,7 @@ def round_coordinates(input_path: Path, **options: dict[str, Any]) -> None:
     "--max-distance",
     type=click.IntRange(min=0),
     default=1,
+    show_default=True,
     help="""
     The maximum distance between widths to consider as part of the same group.
     """,
@@ -246,16 +262,18 @@ def round_coordinates(input_path: Path, **options: dict[str, Any]) -> None:
     "--max-h-stems",
     type=click.IntRange(min=1, max=12),
     default=2,
+    show_default=True,
     help="""
-    The number of horizontal stem values to extract.
+    The maximum number of StemSnapH values, StdHW included.
     """,
 )
 @click.option(
     "--max-v-stems",
     type=click.IntRange(min=1, max=12),
     default=2,
+    show_default=True,
     help="""
-    The number of vertical stem values to extract.
+    The maximum number of StemSnapV values, StdVW included. Italic fonts get StdVW only.
     """,
 )
 @click.option(
@@ -284,16 +302,34 @@ def round_coordinates(input_path: Path, **options: dict[str, Any]) -> None:
     multiple=True,
     help="Characters to sample for StemSnapV; may be repeated. Defaults to the built-in sample.",
 )
-def recalc_stems(input_path: Path, **options: dict[str, Any]) -> None:
+@click.option(
+    "--italic-angle",
+    type=click.FloatRange(min=-89, max=89),
+    default=None,
+    help="""
+    Deslant the glyphs by this angle before measuring. Defaults to the italic angle of the post
+    table; 0 disables deslanting.
+    """,
+)
+@click.option(
+    "--report",
+    is_flag=True,
+    help="Log the most frequent stem widths and their glyphs, without changing the fonts.",
+)
+def recalc_stems(input_path: Path, **options: dict[str, Any]) -> None:  # noqa: C901
     """
     Recalculate the hinting stems of OpenType-PS fonts.
+
+    StdHW and StdVW are the most frequent stem widths of their glyph samples. StemSnapH and
+    StemSnapV contain them and the next most frequent widths, at least 5 units apart. Italic fonts
+    are deslanted before measuring.
     """
 
     sample_options = ("std_h_sample", "std_v_sample", "snap_h_sample", "snap_v_sample")
     if not options["use_samples"] and any(options[name] for name in sample_options):
         raise click.UsageError("Custom glyph samples cannot be used with --all-glyphs.")
 
-    def task(
+    def task(  # noqa: C901, PLR0913
         font: Font,
         report_all_stems: bool = False,
         max_distance: int = 1,
@@ -304,6 +340,8 @@ def recalc_stems(input_path: Path, **options: dict[str, Any]) -> None:
         std_v_sample: tuple[str, ...] = (),
         snap_h_sample: tuple[str, ...] = (),
         snap_v_sample: tuple[str, ...] = (),
+        italic_angle: float | None = None,
+        report: bool = False,
     ) -> bool:
         if not font.is_ps:
             logger.error("Font is not a PostScript font")
@@ -331,17 +369,12 @@ def recalc_stems(input_path: Path, **options: dict[str, Any]) -> None:
 
         logger.info("Getting stems...")
 
-        current_std_h_w = font.t_cff_.get_hinting_data().get("StdHW", None)
-        current_std_v_w = font.t_cff_.get_hinting_data().get("StdVW", None)
-        current_stem_snap_h = font.t_cff_.get_hinting_data().get("StemSnapH", None)
-        current_stem_snap_v = font.t_cff_.get_hinting_data().get("StemSnapV", None)
-
         def to_codepoints(sample: tuple[str, ...]) -> set[int] | None:
             codepoints = {ord(char) for text in sample for char in text}
             return codepoints or None
 
         try:
-            std_h_w, std_v_w, stem_snap_h, stem_snap_v = get_stems(
+            result = get_stems(
                 input_file,
                 report_all_stems=report_all_stems,
                 max_distance=max_distance,
@@ -352,31 +385,41 @@ def recalc_stems(input_path: Path, **options: dict[str, Any]) -> None:
                 std_v_codepoints=to_codepoints(std_v_sample),
                 snap_h_codepoints=to_codepoints(snap_h_sample),
                 snap_v_codepoints=to_codepoints(snap_v_sample),
+                italic_angle=italic_angle,
             )
         finally:
             if temp_file is not None:
                 temp_file.unlink(missing_ok=True)
 
-        logger.info(f"StdHW: {current_std_h_w} -> {std_h_w}")
-        logger.info(f"StdVW: {current_std_v_w} -> {std_v_w}")
-        logger.info(f"StemSnapH: {current_stem_snap_h} -> {stem_snap_h}")
-        logger.info(f"StemSnapV: {current_stem_snap_v} -> {stem_snap_v}")
+        _log_stems_result(result, report=report)
 
-        if (current_std_h_w, current_std_v_w, current_stem_snap_h, current_stem_snap_v) == (
-            std_h_w,
-            std_v_w,
-            stem_snap_h,
-            stem_snap_v,
-        ):
+        # CID-keyed fonts: write to the Private dict of the Font DICT used by the sample glyphs.
+        cmap = font.ttfont.getBestCmap() or {}
+        sample = otf_recalc_stems.SNAP_H_CHARS + otf_recalc_stems.SNAP_V_CHARS
+        fd_index = font.t_cff_.get_fd_index(cmap[ord(c)] for c in sample if ord(c) in cmap)
+        current = font.t_cff_.get_hinting_data(fd_index)
+        new_values: dict[str, Any] = {
+            "StdHW": result.std_hw,
+            "StdVW": result.std_vw,
+            "StemSnapH": result.stem_snap_h,
+            "StemSnapV": result.stem_snap_v,
+        }
+        for key, value in new_values.items():
+            logger.info(f"{key}: {current.get(key)} -> {value}")
+
+        if report:
+            return False
+        # A StemSnap array with only the Std value is often dropped when the font is saved
+        # (otfautohint, cffsubr): it means the same as a missing array.
+        current_values = {
+            **current,
+            "StemSnapH": current.get("StemSnapH") or [current.get("StdHW")],
+            "StemSnapV": current.get("StemSnapV") or [current.get("StdVW")],
+        }
+        if all(current_values.get(key) == value for key, value in new_values.items()):
             return False
 
-        hinting_data: dict[str, Any] = {
-            "StdHW": std_h_w,
-            "StdVW": std_v_w,
-            "StemSnapH": stem_snap_h,
-            "StemSnapV": stem_snap_v,
-        }
-        font.t_cff_.set_hinting_data(**hinting_data)
+        font.t_cff_.set_hinting_data(fd_index=fd_index, **new_values)
         return True
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
@@ -385,29 +428,86 @@ def recalc_stems(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
+def _parse_zone(ctx: click.Context, param: click.Parameter, value: tuple[str, ...]) -> dict:
+    zones: dict[str, tuple[int, int]] = {}
+    for item in value:
+        try:
+            name, values = item.split("=", 1)
+            flat, overshoot = (int(v) for v in values.split(","))
+        except ValueError:
+            raise click.BadParameter(
+                f"'{item}': expected NAME=FLAT,OVERSHOOT, for example x-height=486,498"
+            ) from None
+        zones[name.strip()] = (flat, overshoot)
+    return zones
+
+
 @cli.command("recalc-zones", cls=BaseCommand)
+@click.option(
+    "--replace",
+    is_flag=True,
+    help="""
+    Replace all the zones. By default, the existing zones that are not recalculated (for example
+    small caps or superior figures) are kept.
+    """,
+)
+@click.option(
+    "-z",
+    "--zone",
+    "zones",
+    multiple=True,
+    callback=_parse_zone,
+    help=f"""
+    Set a zone instead of measuring it, as NAME=FLAT,OVERSHOOT (for example x-height=486,498); may
+    be repeated. Known names: {", ".join(otf_recalc_zones.ZONE_NAMES)}. Other names add a zone.
+    """,
+)
 def recalc_zones(input_path: Path, **options: dict[str, Any]) -> None:
     """
-    Recalculate the hinting zones of OpenType-PS fonts.
+    Recalculate the hinting zones (BlueValues and OtherBlues) of OpenType-PS fonts.
+
+    Each zone has a flat edge, the most common edge of glyphs such as H, x and n, and an overshoot,
+    the median edge of round glyphs such as O and o. Zones are limited to the height allowed by
+    BlueScale. Fonts without BlueScale and BlueShift (such as fonts converted from TrueType) get
+    the defaults scaled to their units per em.
     """
 
-    def task(font: Font) -> bool:
+    def task(font: Font, replace: bool = False, zones: dict | None = None) -> bool:
         if not font.is_ps:
             logger.error("Font is not a PostScript font")
             return False
-        current_other_blues, current_blues = (
-            font.t_cff_.get_hinting_data().get("OtherBlues", None),
-            font.t_cff_.get_hinting_data().get("BlueValues", None),
-        )
-        other_blues, blue_values = get_zones(font)
-        logger.info(f"BlueValues: {current_blues} -> {blue_values}")
-        logger.info(f"OtherBlues: {current_other_blues} -> {other_blues}")
-        if (current_other_blues, current_blues) == (other_blues, blue_values):
+
+        try:
+            result = get_zones(font, keep_existing=not replace, overrides=zones)
+        except ValueError as e:
+            logger.error(str(e))
             return False
 
-        font.t_cff_.set_hinting_data(
-            **cast(dict[str, Any], {"BlueValues": blue_values, "OtherBlues": other_blues})
-        )
+        for zone in result.zones:
+            logger.info(f"{zone.name}: {list(zone.bounds)}")
+        for kept in result.kept:
+            logger.info(f"Kept existing zone {list(kept)}")
+
+        current = font.t_cff_.get_hinting_data(result.fd_index)
+        current_blues = current.get("BlueValues")
+        current_other_blues = current.get("OtherBlues")
+        new_other_blues = result.other_blues or None
+        logger.info(f"BlueValues: {current_blues} -> {result.blue_values}")
+        logger.info(f"OtherBlues: {current_other_blues} -> {new_other_blues}")
+        new_values: dict[str, Any] = {}
+        if result.blue_scale is not None:
+            logger.info(f"BlueScale: none -> {result.blue_scale}")
+            new_values["BlueScale"] = result.blue_scale
+        if result.blue_shift is not None:
+            logger.info(f"BlueShift: none -> {result.blue_shift}")
+            new_values["BlueShift"] = result.blue_shift
+        if (current_blues, current_other_blues) != (result.blue_values, new_other_blues):
+            new_values["BlueValues"] = result.blue_values
+            new_values["OtherBlues"] = new_other_blues
+        if not new_values:
+            return False
+
+        font.t_cff_.set_hinting_data(fd_index=result.fd_index, **new_values)
         return True
 
     runner = TaskRunner(input_path=input_path, task=task, **options)

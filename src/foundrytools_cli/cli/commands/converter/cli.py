@@ -181,6 +181,16 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
     show_default=True,
     help="Subroutinize the font with ``cffsubr`` after conversion.",
 )
+@click.option(
+    "--recalc-hinting-data",
+    is_flag=True,
+    default=False,
+    help="""
+    Recalculate the hinting zones (BlueValues, OtherBlues, BlueScale, BlueShift) and stems (StdHW,
+    StdVW, StemSnapH, StemSnapV) after conversion, as ``otf recalc-zones --replace`` and ``otf
+    recalc-stems`` do. Without them, ``otf autohint`` cannot hint the converted font.
+    """,
+)
 def ttf_to_otf(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Convert TrueType flavored fonts to PostScript flavored fonts.

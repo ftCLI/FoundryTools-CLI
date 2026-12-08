@@ -1,4 +1,6 @@
 import contextlib
+from collections import Counter
+from collections.abc import Iterable
 from typing import Any
 
 from fontTools.cffLib import PrivateDict, TopDict
@@ -49,7 +51,7 @@ class CFFTable(DefaultTbl):
         :type ttfont: TTFont
         """
         super().__init__(ttfont=ttfont, table_tag=T_CFF)
-        self._raw_dict_copy: dict = self.table.cff.topDictIndex[0].Private.rawDict.copy()
+        self._raw_dict_copies: list[dict] = [p.rawDict.copy() for p in self.private_dicts]
 
     @property
     def table(self) -> table_C_F_F_:
@@ -84,37 +86,98 @@ class CFFTable(DefaultTbl):
         :return: The private field of the ``CFF`` table.
         :rtype: PrivateDict
         """
-        return self.top_dict.Private
+        return self.private_dicts[0]
 
-    def get_hinting_data(self) -> dict[str, Any]:
+    @property
+    def is_cid(self) -> bool:
         """
-        Returns the hinting data from the ``CFF`` table.
+        Whether the font is CID-keyed. A CID-keyed font has one Private dict per Font DICT of
+        its ``FDArray``, instead of a single Private dict in the Top DICT.
 
+        :return: ``True`` if the font is CID-keyed, ``False`` otherwise.
+        :rtype: bool
+        """
+        return hasattr(self.top_dict, "FDArray") and not hasattr(self.top_dict, "Private")
+
+    @property
+    def private_dicts(self) -> list[PrivateDict]:
+        """
+        Returns all the Private dicts of the ``CFF`` table: the Private dict of the Top DICT for
+        name-keyed fonts, or the Private dict of each Font DICT of the ``FDArray`` for CID-keyed
+        fonts.
+
+        :return: The Private dicts, in ``FDArray`` order.
+        :rtype: list[PrivateDict]
+        """
+        if self.is_cid:
+            return [fd.Private for fd in self.top_dict.FDArray]
+        return [self.top_dict.Private]
+
+    def get_fd_index(self, glyph_names: Iterable[str]) -> int:
+        """
+        Returns the index of the Font DICT used by most of the given glyphs.
+
+        Name-keyed fonts have a single Private dict, so the index is always 0. In CID-keyed fonts
+        the glyphs that do not exist are ignored; if none exists, the index is 0.
+
+        :param glyph_names: The glyph names.
+        :type glyph_names: Iterable[str]
+        :return: The index of the Font DICT (and of its Private dict) in ``private_dicts``.
+        :rtype: int
+        """
+        if not self.is_cid:
+            return 0
+        charstrings = self.top_dict.CharStrings
+        counter: Counter[int] = Counter()
+        for name in sorted(set(glyph_names)):
+            if name in charstrings:
+                _, fd_index = charstrings.getItemAndSelector(name)
+                counter[fd_index or 0] += 1
+        if not counter:
+            return 0
+        # Most common index; ties go to the lowest index, so the result is deterministic.
+        return min(counter, key=lambda i: (-counter[i], i))
+
+    def get_hinting_data(self, fd_index: int = 0) -> dict[str, Any]:
+        """
+        Returns the hinting data from a Private dict of the ``CFF`` table.
+
+        :param fd_index: The index of the Private dict in ``private_dicts``. Name-keyed fonts have
+            only index 0.
+        :type fd_index: int
         :return: The hinting data.
         :rtype: dict[str, Any]
         """
+        private = self.private_dicts[fd_index]
         hinting_data = {}
         for attr in HINTING_ATTRS:
-            if hasattr(self.private_dict, attr):
-                hinting_data[attr] = getattr(self.private_dict, attr)
+            if hasattr(private, attr):
+                hinting_data[attr] = getattr(private, attr)
         return hinting_data
 
-    def set_hinting_data(self, **kwargs: dict[str, Any]) -> None:
+    def set_hinting_data(self, fd_index: int = 0, **kwargs: Any) -> None:
         """
-        Sets the hinting data in the ``CFF`` table.
+        Sets the hinting data in a Private dict of the ``CFF`` table.
 
+        A value of ``None`` removes the key from the Private dict.
+
+        :param fd_index: The index of the Private dict in ``private_dicts``. Name-keyed fonts have
+            only index 0.
+        :type fd_index: int
         :param kwargs: The hinting data to set.
-        :type kwargs: dict[str, Any]
+        :type kwargs: Any
         """
+        private = self.private_dicts[fd_index]
         for attr, value in kwargs.items():
-            setattr(self.private_dict, attr, value)
+            setattr(private, attr, value)
         if kwargs:
             self.mark_modified()
 
     def _restore_hinting_data(self) -> None:
         """Restore the original hinting data to the ``CFF`` table."""
-        for attr in HINTING_ATTRS:
-            setattr(self.private_dict, attr, self._raw_dict_copy.get(attr))
+        for private, raw_dict_copy in zip(self.private_dicts, self._raw_dict_copies, strict=False):
+            for attr in HINTING_ATTRS:
+                setattr(private, attr, raw_dict_copy.get(attr))
 
     def _names_state(self) -> tuple[Any, ...]:
         """Return the font names and the name values of ``topDictIndex[0]``."""
