@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased
+
+### `otf recalc-zones`
+
+- Zones are measured per category (descender, baseline, x-height, figures, cap height, ascender):
+  the flat edge is the most common edge of glyphs such as H, x and n, the overshoot the median edge
+  of round glyphs such as O and o. Before, a zone was made of the two most common heights, which
+  could be two overshoots or the same value.
+- Zones are no taller than BlueScale allows (BlueScale × zone height < 1).
+- The zones that are not measured (small caps, superior figures...) are kept. `--replace` replaces
+  all the zones; `-z NAME=FLAT,OVERSHOOT` sets a zone by hand.
+- Glyphs are found through the cmap: fonts without some letters, or with glyph names that are not
+  the characters (CID-keyed fonts), no longer fail.
+- The result no longer depends on the order of a set (it changed between runs), the first pair of
+  BlueValues is always the baseline zone, and zones that are too close are merged or dropped without
+  errors.
+
+### `otf recalc-stems`
+
+- Italic fonts are deslanted by their italic angle (`--italic-angle` to override) before measuring:
+  StdVW of Source Sans 3 Italic was 60 and is now 76 (Adobe: 79). StemSnapV of italic fonts contains
+  only StdVW.
+- StemSnapH and StemSnapV always contain StdHW and StdVW, as the Type 1 specification requires.
+- A width found in a single glyph, or wider than twice StdHW/StdVW, no longer gets into StemSnap.
+- Width groups use the mean of their widths weighted by count instead of the most frequent one.
+- `--max-h-stems 1` / `--max-v-stems 1` write `[StdHW]` / `[StdVW]` instead of removing the array.
+- `--report` logs the most frequent stem widths and their glyphs without changing the fonts.
+
+### Library
+
+- `otf_recalc_zones.run` returns a `ZonesResult` (BlueValues, OtherBlues, the measured zones, the
+  kept zones and the Font DICT index) and takes `specs`, `keep_existing` and `overrides` instead of
+  glyph name lists.
+- `otf_recalc_stems.run` returns a `StemsResult`; it still unpacks as
+  `std_hw, std_vw, stem_snap_h, stem_snap_v`, but StemSnap values are never `None`.
+- `CFFTable` supports CID-keyed fonts: `is_cid`, `private_dicts`, `get_fd_index()`, and an
+  `fd_index` argument for `get_hinting_data()` and `set_hinting_data()`. Opening a CID-keyed font no
+  longer fails with `AttributeError: Private`.
+
 ## 3.0.0
 
 FoundryTools, the font library that FoundryTools-CLI was built on, is now part of this package. The

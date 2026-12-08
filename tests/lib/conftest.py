@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 import pytest
@@ -29,12 +30,18 @@ CONTOURS = [
 ]
 
 
-def build_font(path: Path, chars: str) -> Path:
+def build_font(path: Path, chars: str, italic_angle: float = 0.0) -> Path:
+    """
+    Builds a CFF font whose glyphs all have the same outline (``CONTOURS``), slanted by
+    ``italic_angle`` (negative angles lean to the right, as in ``post.italicAngle``).
+    """
     glyph_order = [".notdef", *chars]
+    skew = -math.tan(math.radians(italic_angle))
     pen = T2CharStringPen(800, None)
     for contour in CONTOURS:
-        pen.moveTo(contour[0])
-        for point in contour[1:]:
+        points = [(round(x + y * skew), y) for x, y in contour]
+        pen.moveTo(points[0])
+        for point in points[1:]:
             pen.lineTo(point)
         pen.closePath()
     charstring = pen.getCharString()
@@ -53,7 +60,7 @@ def build_font(path: Path, chars: str) -> Path:
     fb.setupHorizontalHeader(ascent=800, descent=-200)
     fb.setupNameTable({"familyName": "Synthetic Stems", "styleName": "Regular"})
     fb.setupOS2()
-    fb.setupPost()
+    fb.setupPost(italicAngle=italic_angle)
     fb.save(path)
     return path
 
@@ -69,3 +76,12 @@ def full_font(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture(scope="session")
 def small_font(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return build_font(tmp_path_factory.mktemp("fonts") / "small.otf", "HIL")
+
+
+@pytest.fixture(scope="session")
+def italic_font(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    from foundrytools_cli.lib.app import otf_recalc_stems
+
+    chars = otf_recalc_stems.SNAP_H_CHARS + otf_recalc_stems.SNAP_V_CHARS
+    path = tmp_path_factory.mktemp("fonts") / "italic.otf"
+    return build_font(path, "".join(sorted(set(chars))), italic_angle=-12.0)
