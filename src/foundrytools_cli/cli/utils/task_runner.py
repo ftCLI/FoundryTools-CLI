@@ -134,7 +134,7 @@ class TaskRunner:
         # Fonts are opened one at a time, so that large folders do not keep every file open.
         found = 0
         try:
-            for font in self._generate_fonts():
+            for font in self.generate_fonts():
                 found += 1
                 self._process_font(font, timer=timer)
             if not found:
@@ -142,7 +142,8 @@ class TaskRunner:
         except (FinderError, NoFontsFoundError) as e:
             logger.error(e)
 
-    def _generate_fonts(self) -> Generator[Font, None, None]:
+    def generate_fonts(self) -> Generator[Font, None, None]:
+        """Yield the fonts found with the runner's finder options and filter."""
         finder = FontFinder(
             input_path=self.input_path, options=self.config.finder_options, filter_=self.filter
         )

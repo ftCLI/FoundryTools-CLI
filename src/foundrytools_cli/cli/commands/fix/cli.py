@@ -1,13 +1,13 @@
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import click
-from fontTools.misc.roundTools import otRound
 
 from foundrytools_cli.cli.utils import BaseCommand
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.app.fix_vertical_metrics import Method as VerticalMetricsMethod
 
 cli = click.Group(help="Fix font errors.")
 
@@ -477,31 +477,121 @@ def fix_unreachable_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
 
 
 @cli.command("vertical-metrics", cls=BaseCommand)
-def fix_vertical_metrics(input_path: Path, **options: dict[str, Any]) -> None:
+@click.option(
+    "-m",
+    "--method",
+    type=click.Choice([m.value for m in VerticalMetricsMethod]),
+    default=VerticalMetricsMethod.GF.value,
+    show_default=True,
+    help="""
+    How the typo and hhea values are computed.
+
+    ``gf``: the Google Fonts scheme. The ascender is the top of Abreveacute (U+1EAE), or Agrave
+    (U+00C0), in the tallest font or instance of the family; the descender is the deepest descender
+    of the lowercase a-z.
+
+    ``bbox``: the family bounding box, the same as the win values.
+
+    ``keep-line-height``: keep each font's current line height, for families already in use. If
+    USE_TYPO_METRICS is on, the typo line gap is split between ascender and descender; otherwise
+    the typo values take the old win values.
+
+    With every method, the win values are set to the family bounding box, the line gaps to 0 and
+    USE_TYPO_METRICS is turned on.
+    """,
+)
+@click.option(
+    "--ascender",
+    type=int,
+    help="Set the typo and hhea ascender to this value, in font units.",
+)
+@click.option(
+    "--descender",
+    type=int,
+    help="Set the typo and hhea descender to this value, in font units (negative).",
+)
+@click.option(
+    "--line-gap",
+    type=click.IntRange(min=0),
+    help="Set the typo and hhea line gap to this value, in font units. Defaults to 0.",
+)
+@click.option(
+    "--single-family",
+    is_flag=True,
+    default=False,
+    help="""
+    Treat all the fonts found as one family. By default, fonts are grouped by their typographic
+    family name (name ID 16, or name ID 1).
+    """,
+)
+def fix_vertical_metrics(
+    input_path: Path,
+    method: str,
+    ascender: int | None,
+    descender: int | None,
+    line_gap: int | None,
+    single_family: bool,
+    **options: dict[str, Any],
+) -> None:
     """
-    Ensures that the vertical metrics are consistent across the font family.
+    Make the vertical metrics consistent across each font family.
 
-    This task calculates the minimum y_min and maximum y_max values from the head table of all
-    fonts in the family and sets the vertical metrics accordingly.
+    All the fonts of a family get the same values. The glyphs are measured directly, at every
+    named instance and at the corners of the design space for variable fonts, so that the win
+    values cover every glyph of the family. Fonts with different unitsPerEm are supported.
+
+    An OS/2 table older than version 4 is upgraded to version 4, because USE_TYPO_METRICS is not
+    defined before it.
+
+    More info: https://googlefonts.github.io/gf-guide/metrics.html
     """
-    from foundrytools_cli.lib import FontFinder
+    from foundrytools_cli.lib.app import fix_vertical_metrics as vm
 
-    fonts = FontFinder(input_path).find_fonts()
-    if not fonts:
-        raise click.ClickException("No fonts found.")
+    vm_method = VerticalMetricsMethod(method)
 
-    metrics = []
-    for font in fonts:
-        metrics.append((font.t_head.y_min, font.t_head.y_max))
+    def key(font: Font) -> str:
+        return "" if single_family else vm.family_key(font)
 
-    # Calculate the minimum y_min and maximum y_max values
-    safe_bottom = otRound(min(m[0] for m in metrics))
-    safe_top = otRound(max(m[1] for m in metrics))
+    families: dict[str, vm.FamilyMeasure] = {}
 
-    options["safe_bottom"] = cast(Any, safe_bottom)
-    options["safe_top"] = cast(Any, safe_top)
-
-    from foundrytools_cli.cli.commands.fix.vertical_metrics import main as task
+    def task(font: Font) -> bool:
+        result = vm.run(
+            font,
+            families[key(font)],
+            method=vm_method,
+            ascender=ascender,
+            descender=descender,
+            line_gap=line_gap,
+        )
+        m = result.metrics
+        logger.info(
+            f"typo {m.typo_ascender}/{m.typo_descender}/{m.typo_line_gap}, "
+            f"hhea {m.hhea_ascender}/{m.hhea_descender}/{m.hhea_line_gap}, "
+            f"win {m.win_ascent}/{m.win_descent}"
+        )
+        if result.os2_upgraded_from is not None:
+            logger.info(f"OS/2 table upgraded from version {result.os2_upgraded_from} to 4")
+        for name in result.fallbacks:
+            logger.warning(f"No reference glyph for the {name}: the family bounding box is used")
+        if result.mvar_tags:
+            logger.warning(
+                f"MVAR varies {', '.join(result.mvar_tags)}: these values may differ in instances"
+            )
+        low, high = vm.RECOMMENDED_LINE_HEIGHT
+        if result.line_height is not None and not low <= result.line_height <= high:
+            logger.warning(
+                f"Line height is {float(result.line_height):.0%} of the em; "
+                f"{float(low):.0%}-{float(high):.0%} is recommended"
+            )
+        return result.modified
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
+
+    # First pass: measure every family, with the same finder options and filter used to save.
+    for font in runner.generate_fonts():
+        with font:
+            measure = vm.measure(font)
+            family = key(font)
+            families[family] = families[family].merge(measure) if family in families else measure
+
     runner.run()
