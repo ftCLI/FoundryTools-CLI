@@ -219,7 +219,16 @@ def fix_legacy_accents(input_path: Path, **options: dict[str, Any]) -> None:
 
     More info: https://github.com/googlefonts/fontbakery/issues/4310
     """
-    from foundrytools_cli.cli.commands.fix.legacy_accents import fix_legacy_accents as task
+    from foundrytools_cli.lib.app import fix_legacy_accents as legacy_accents
+
+    def task(font: Font) -> bool:
+        for name in legacy_accents.zero_width_legacy_accents(font):
+            logger.warning(f'Width of legacy accent "{name}" is zero; should be positive.')
+        deleted = legacy_accents.run(font)
+        if deleted:
+            names = ", ".join(sorted(deleted))
+            logger.info(f"Deleted {len(deleted)} legacy accents from GDEF table: {names}")
+        return bool(deleted)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()

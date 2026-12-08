@@ -2,13 +2,12 @@ from pathlib import Path
 from typing import Any
 
 import click
-from afdko.fdkutils import run_shell_command
 
 from foundrytools_cli.cli.utils import BaseCommand, ensure_at_least_one_param
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
-from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
+from foundrytools_cli.lib.app.recalc_caret_offset import run as recalc_caret_offset_run
 
 cli = click.Group(help="Utilities for editing the ``hhea`` table.")
 
@@ -43,34 +42,9 @@ def recalc_caret_offset(input_path: Path, **options: dict[str, Any]) -> None:
 
     def task(font: Font) -> bool:
         current_offset = font.t_hhea.caret_offset
-        temp_t1_file = get_temp_file_path()
-        temp_otf_file = get_temp_file_path()
-
-        if font.ttfont.flavor is None:
-            source_file = font.file
-        else:
-            font.ttfont.flavor = None
-            temp_file = get_temp_file_path()
-            font.save(temp_file)
-            source_file = temp_file
-            font.save(source_file)
-
-        command_1 = ["tx", "-t1", source_file, temp_t1_file]
-        command_2 = ["makeotf", "-f", temp_t1_file, "-o", temp_otf_file]
-
-        run_shell_command(command_1, suppress_output=True)
-        run_shell_command(command_2, suppress_output=True)
-
-        with Font(temp_otf_file) as temp_font:
-            calculated_offset = temp_font.t_hhea.caret_offset
-            font.t_hhea.caret_offset = calculated_offset
-
-        temp_t1_file.unlink(missing_ok=True)
-        temp_otf_file.unlink(missing_ok=True)
-
+        calculated_offset = recalc_caret_offset_run(font)
         if current_offset != calculated_offset:
             logger.info(f"Recalculated caret offset from {current_offset} to {calculated_offset}.")
-
         return font.t_hhea.is_modified
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
