@@ -45,7 +45,7 @@ def test_keep_line_height_without_use_typo_metrics(ttf_path: Path) -> None:
     # IBM Plex Sans: win 1025/275, USE_TYPO_METRICS off.
     with Font(ttf_path) as font:
         result = vm.run(font, vm.measure(font), method=vm.Method.KEEP_LINE_HEIGHT)
-        assert result.metrics == vm.VerticalMetrics(1025, -275, 0, 1025, -275, 0, 1119, 245)
+        assert result.metrics == vm.VerticalMetrics(1025, -275, 0, 1025, -275, 0, 1119, 275)
 
 
 def test_keep_line_height_with_use_typo_metrics(ttf_path: Path) -> None:
@@ -60,7 +60,7 @@ def test_keep_line_height_with_use_typo_metrics(ttf_path: Path) -> None:
 def test_manual_values(ttf_path: Path) -> None:
     with Font(ttf_path) as font:
         result = vm.run(font, vm.measure(font), ascender=900, descender=-300, line_gap=10)
-        assert result.metrics == vm.VerticalMetrics(900, -300, 10, 900, -300, 10, 1119, 245)
+        assert result.metrics == vm.VerticalMetrics(900, -300, 10, 900, -300, 10, 1119, 300)
 
 
 def test_family_with_different_upm(ttf_path: Path, tmp_path: Path) -> None:
@@ -77,7 +77,7 @@ def test_family_with_different_upm(ttf_path: Path, tmp_path: Path) -> None:
 def test_no_descenders_and_old_os2(vf_path: Path) -> None:
     # TestVF: OS/2 version 3, no glyph below the baseline, no Abreveacute or Agrave.
     with Font(vf_path) as font:
-        result = vm.run(font, vm.measure(font))
+        result = vm.run(font, vm.measure(font), min_line_height=None)
         assert result.os2_upgraded_from == 3
         assert font.t_os_2.version == 4
         assert font.t_os_2.fs_selection.use_typo_metrics
@@ -89,3 +89,24 @@ def test_no_descenders_and_old_os2(vf_path: Path) -> None:
 def test_family_key(ttf_path: Path) -> None:
     with Font(ttf_path) as font:
         assert vm.family_key(font) == "IBM Plex Sans"
+
+
+def test_gf_enlarges_short_line_height(vf_path: Path) -> None:
+    # TestVF measures 700/0: 500 units are missing to reach 120%, split between both sides.
+    with Font(vf_path) as font:
+        result = vm.run(font, vm.measure(font))
+        assert result.metrics == vm.VerticalMetrics(950, -250, 0, 950, -250, 0, 950, 250)
+        assert result.line_height == Fraction(6, 5)
+
+
+def test_gf_min_line_height_rounds_up_ascender_side(ttf_path: Path) -> None:
+    # IBM Plex Sans measures 1061/-212 (1273 units); 127 are missing to reach 140%.
+    with Font(ttf_path) as font:
+        result = vm.run(font, vm.measure(font), min_line_height=Fraction(7, 5))
+        assert result.metrics == vm.VerticalMetrics(1125, -275, 0, 1125, -275, 0, 1125, 275)
+
+
+def test_min_line_height_ignored_by_other_methods(vf_path: Path) -> None:
+    with Font(vf_path) as font:
+        result = vm.run(font, vm.measure(font), method=vm.Method.BBOX)
+        assert (result.metrics.typo_ascender, result.metrics.typo_descender) == (700, 0)

@@ -28,6 +28,8 @@ DESCENDER_REFERENCE_CODEPOINTS = tuple(range(0x61, 0x7B))
 MAX_AXES_FOR_CORNERS = 4
 # The Google Fonts guide recommends a line height 20-30% larger than the em.
 RECOMMENDED_LINE_HEIGHT = (Fraction(6, 5), Fraction(13, 10))
+# With the gf method, shorter line heights are enlarged to this value.
+DEFAULT_MIN_LINE_HEIGHT = RECOMMENDED_LINE_HEIGHT[0]
 # MVAR tags that vary the values written by this module.
 MVAR_TAGS = ("hasc", "hdsc", "hlgp", "hcla", "hcld")
 USE_TYPO_METRICS_MIN_OS2_VERSION = 4
@@ -200,6 +202,7 @@ def compute(
     ascender: int | None = None,
     descender: int | None = None,
     line_gap: int | None = None,
+    min_line_height: Fraction | None = DEFAULT_MIN_LINE_HEIGHT,
 ) -> tuple[VerticalMetrics, list[str]]:
     """
     Compute the vertical metrics of a font from the measure of its family.
@@ -212,6 +215,10 @@ def compute(
     :param descender: If given, the typo and hhea descender, in font units (negative below the
         baseline).
     :param line_gap: If given, the typo and hhea line gap, in font units. Defaults to 0.
+    :param min_line_height: With :attr:`Method.GF`, the minimum line height as a fraction of the
+        em: if the reference glyphs give less, the missing space is split between the ascender
+        and the descender (half each), keeping the line gap at 0. ``None`` or 0 disables it. The
+        ``ascender``, ``descender`` and ``line_gap`` values, if given, win over it.
     :return: The metrics and the names of the reference values that were missing and replaced by
         the bounding box.
     """
@@ -236,6 +243,11 @@ def compute(
             desc = min(bbox_bottom, 0)
         else:
             desc = min(otRound(family.descender * upm), 0)
+        if min_line_height:
+            missing = math.ceil(min_line_height * upm) - (asc - desc)
+            if missing > 0:
+                above = (missing + 1) // 2
+                asc, desc = asc + above, desc - (missing - above)
     else:
         asc, desc, gap = _keep_line_height(font)
 
@@ -253,8 +265,9 @@ def compute(
         hhea_ascender=asc,
         hhea_descender=desc,
         hhea_line_gap=gap,
-        win_ascent=max(bbox_top, 0),
-        win_descent=max(-bbox_bottom, 0),
+        # The win values also cover the typo line, so nothing inside it is clipped.
+        win_ascent=max(bbox_top, asc, 0),
+        win_descent=max(-bbox_bottom, -desc, 0),
     )
     return metrics, fallbacks
 
@@ -292,6 +305,7 @@ def run(
     ascender: int | None = None,
     descender: int | None = None,
     line_gap: int | None = None,
+    min_line_height: Fraction | None = DEFAULT_MIN_LINE_HEIGHT,
 ) -> Result:
     """
     Write the vertical metrics computed by :func:`compute` into a font and set ``USE_TYPO_METRICS``.
@@ -302,7 +316,9 @@ def run(
 
     :return: What was done.
     """
-    metrics, fallbacks = compute(font, family, method, ascender, descender, line_gap)
+    metrics, fallbacks = compute(
+        font, family, method, ascender, descender, line_gap, min_line_height
+    )
 
     os_2 = font.t_os_2
     hhea = font.t_hhea

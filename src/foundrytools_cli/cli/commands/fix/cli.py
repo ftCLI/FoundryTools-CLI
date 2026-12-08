@@ -1,3 +1,4 @@
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -516,6 +517,17 @@ def fix_unreachable_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
     help="Set the typo and hhea line gap to this value, in font units. Defaults to 0.",
 )
 @click.option(
+    "--min-line-height",
+    type=click.FloatRange(min=0),
+    default=1.2,
+    show_default=True,
+    help="""
+    With the gf method, the minimum line height as a multiple of the em. If the reference glyphs
+    give a shorter line, the missing space is added half to the ascender and half to the
+    descender (the line gap stays 0). Use 0 to keep the measured values.
+    """,
+)
+@click.option(
     "--single-family",
     is_flag=True,
     default=False,
@@ -530,6 +542,7 @@ def fix_vertical_metrics(
     ascender: int | None,
     descender: int | None,
     line_gap: int | None,
+    min_line_height: float,
     single_family: bool,
     **options: dict[str, Any],
 ) -> None:
@@ -553,15 +566,24 @@ def fix_vertical_metrics(
         return "" if single_family else vm.family_key(font)
 
     families: dict[str, vm.FamilyMeasure] = {}
+    warned: set[tuple[str, str]] = set()
+
+    def warn_once(family: str, message: str) -> None:
+        # Family-wide warnings are shown for the first font of the family only.
+        if (family, message) not in warned:
+            warned.add((family, message))
+            logger.warning(f"{family}: {message}" if family else message)
 
     def task(font: Font) -> bool:
+        family = key(font)
         result = vm.run(
             font,
-            families[key(font)],
+            families[family],
             method=vm_method,
             ascender=ascender,
             descender=descender,
             line_gap=line_gap,
+            min_line_height=Fraction(min_line_height).limit_denominator(1000),
         )
         m = result.metrics
         logger.info(
@@ -572,16 +594,17 @@ def fix_vertical_metrics(
         if result.os2_upgraded_from is not None:
             logger.info(f"OS/2 table upgraded from version {result.os2_upgraded_from} to 4")
         for name in result.fallbacks:
-            logger.warning(f"No reference glyph for the {name}: the family bounding box is used")
+            warn_once(family, f"no reference glyph for the {name}, the bounding box is used")
         if result.mvar_tags:
             logger.warning(
                 f"MVAR varies {', '.join(result.mvar_tags)}: these values may differ in instances"
             )
         low, high = vm.RECOMMENDED_LINE_HEIGHT
         if result.line_height is not None and not low <= result.line_height <= high:
-            logger.warning(
-                f"Line height is {float(result.line_height):.0%} of the em; "
-                f"{float(low):.0%}-{float(high):.0%} is recommended"
+            warn_once(
+                family,
+                f"line height is {float(result.line_height):.0%} of the em, "
+                f"{float(low):.0%}-{float(high):.0%} is recommended",
             )
         return result.modified
 
