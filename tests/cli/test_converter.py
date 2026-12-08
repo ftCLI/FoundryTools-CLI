@@ -22,6 +22,33 @@ def test_ttf2otf(ttf_path: Path, tmp_path: Path) -> None:
         assert "CFF " in font
 
 
+@pytest.mark.parametrize("mode", ["qu2cu", "tx"])
+def test_ttf2otf_recalculates_hinting_data(ttf_path: Path, tmp_path: Path, mode: str) -> None:
+    out = tmp_path / "out"
+    _run("ttf2otf", str(ttf_path), "-m", mode, "--recalc-hinting-data", "-out", str(out))
+    with TTFont(out / "test.otf") as font:
+        private = font["CFF "].cff.topDictIndex[0].Private
+        # IBM Plex Sans: baseline, x-height, cap height and descender zones.
+        assert private.BlueValues[:6] == [-12, 0, 516, 528, 698, 710]
+        assert private.OtherBlues == [-212, -200]
+        assert private.StdHW > 0
+        assert private.StdVW > 0
+
+    # The converted font can be autohinted, which needs BlueValues.
+    result = CliRunner().invoke(cli, ["otf", "autohint", str(out / "test.otf")])
+    assert result.exit_code == 0, result.output
+    assert "Autohinting failed" not in result.output
+
+
+def test_ttf2otf_does_not_recalculate_hinting_data_by_default(
+    ttf_path: Path, tmp_path: Path
+) -> None:
+    out = tmp_path / "out"
+    _run("ttf2otf", str(ttf_path), "-out", str(out))
+    with TTFont(out / "test.otf") as font:
+        assert "BlueValues" not in font["CFF "].cff.topDictIndex[0].Private.rawDict
+
+
 def test_otf2ttf(otf_path: Path, tmp_path: Path) -> None:
     out = tmp_path / "out"
     _run("otf2ttf", str(otf_path), "-out", str(out))

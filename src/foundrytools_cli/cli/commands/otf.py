@@ -409,7 +409,14 @@ def recalc_stems(input_path: Path, **options: dict[str, Any]) -> None:  # noqa: 
 
         if report:
             return False
-        if all(current.get(key) == value for key, value in new_values.items()):
+        # A StemSnap array with only the Std value is often dropped when the font is saved
+        # (otfautohint, cffsubr): it means the same as a missing array.
+        current_values = {
+            **current,
+            "StemSnapH": current.get("StemSnapH") or [current.get("StdHW")],
+            "StemSnapV": current.get("StemSnapV") or [current.get("StdVW")],
+        }
+        if all(current_values.get(key) == value for key, value in new_values.items()):
             return False
 
         font.t_cff_.set_hinting_data(fd_index=fd_index, **new_values)

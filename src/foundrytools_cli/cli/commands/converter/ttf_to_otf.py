@@ -5,6 +5,7 @@ from afdko.fdkutils import run_shell_command
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.app.otf_check_outlines import run as otf_check_outlines
+from foundrytools_cli.lib.app.otf_recalc_hinting_data import run as otf_recalc_hinting_data
 from foundrytools_cli.lib.outlines.otf_builder import build_otf
 from foundrytools_cli.lib.outlines.qu2cu import quadratics_to_cubics_2
 
@@ -35,6 +36,21 @@ def _build_out_file_name(font: Font, output_dir: Path | None, overwrite: bool = 
     )
 
 
+def _recalc_hinting_data(font: Font) -> None:
+    """
+    Recalculates the zones and stems of a converted font. A failure is logged as a warning: the
+    font is still converted, without hinting data.
+    """
+    logger.info("Recalculating zones and stems...")
+    try:
+        values = otf_recalc_hinting_data(font)
+    except ValueError as e:
+        logger.warning(f"Zones and stems not recalculated: {e}")
+        return
+    for key, value in values.items():
+        logger.info(f"{key}: {value}")
+
+
 def ttf2otf(
     font: Font,
     tolerance: float = 1.0,
@@ -45,6 +61,7 @@ def ttf2otf(
     subroutinize: bool = True,
     output_dir: Path | None = None,
     overwrite: bool = True,
+    recalc_hinting_data: bool = False,
 ) -> None:
     """
     Convert PostScript flavored fonts to TrueType flavored fonts.
@@ -76,6 +93,9 @@ def ttf2otf(
     :type output_dir: Optional[Path], optional
     :param overwrite: Whether to overwrite the output file if it already exists. Defaults to
         ``True``.
+    :param recalc_hinting_data: Recalculate the hinting zones and stems after conversion, so that
+        the font can be autohinted. Defaults to ``False``.
+    :type recalc_hinting_data: bool
     """
     out_file = _build_out_file_name(font=font, output_dir=output_dir, overwrite=overwrite)
 
@@ -96,6 +116,9 @@ def ttf2otf(
         logger.info("Checking outlines...")
         otf_check_outlines(font)
 
+    if recalc_hinting_data:
+        _recalc_hinting_data(font)
+
     if subroutinize:
         logger.info("Subroutinizing...")
         font.subroutinize()
@@ -114,6 +137,7 @@ def ttf2otf_with_tx(
     output_dir: Path | None = None,
     recalc_timestamp: bool = False,
     overwrite: bool = True,
+    recalc_hinting_data: bool = False,
 ) -> None:
     """
     Convert PostScript flavored fonts to TrueType flavored fonts using tx.
@@ -141,6 +165,9 @@ def ttf2otf_with_tx(
     :param overwrite: Whether to overwrite the output file if it already exists. Defaults to
         ``True``
     :type overwrite: bool
+    :param recalc_hinting_data: Recalculate the hinting zones and stems after conversion, so that
+        the font can be autohinted. Defaults to ``False``.
+    :type recalc_hinting_data: bool
     """
     out_file = _build_out_file_name(font=font, output_dir=output_dir, overwrite=overwrite)
     cff_file = font.get_file_path(extension=".cff", output_dir=output_dir, overwrite=overwrite)
@@ -180,6 +207,9 @@ def ttf2otf_with_tx(
     if check_outlines:
         logger.info("Checking outlines...")
         otf_check_outlines(font)
+
+    if recalc_hinting_data:
+        _recalc_hinting_data(font)
 
     if subroutinize:
         logger.info("Subroutinizing...")

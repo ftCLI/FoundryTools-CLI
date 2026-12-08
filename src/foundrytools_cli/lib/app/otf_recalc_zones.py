@@ -428,7 +428,8 @@ def run(
     sample_chars = "".join(s.flat_chars + s.round_chars for s in specs)
     cmap = font.ttfont.getBestCmap() or {}
     fd_index = cff.get_fd_index(cmap[ord(c)] for c in sample_chars if ord(c) in cmap)
-    hinting_data = cff.get_hinting_data(fd_index)
+    # A value can be None after other operations restored the Private dict: treat it as missing.
+    hinting_data = {k: v for k, v in cff.get_hinting_data(fd_index).items() if v is not None}
     private = cff.private_dicts[fd_index]
 
     new_blue_scale: float | None = None

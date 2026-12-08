@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### `converter ttf2otf`
+
+- `--recalc-hinting-data` gives the converted fonts hinting zones and stems, as
+  `otf recalc-zones --replace` and `otf recalc-stems` compute them. Without it, their Private dict
+  is empty and `otf autohint` fails with "at least four values in its BlueValues array". In a test
+  on Source Sans 3 and Roboto rendered with FreeType at 9-24 px, recalculating and autohinting
+  aligned 100% of the x-height and cap height glyphs, as in the fonts hinted by Adobe; autohinting
+  without zones (`-nzs`) aligned 80-93%.
+
 ### `otf recalc-zones`
 
 - Zones are measured per category (descender, baseline, x-height, figures, cap height, ascender):
