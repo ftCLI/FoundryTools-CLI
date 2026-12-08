@@ -7,26 +7,26 @@ library and the command line interface are released together as `foundrytools-cl
 
 ### Migrating from 2.x
 
-- The `foundrytools` dependency is gone: the library ships inside `foundrytools-cli` as
-  `foundrytools_cli.lib`. The `ftcli` command is unchanged.
+The `foundrytools` dependency is gone: the library ships inside `foundrytools-cli` as
+`foundrytools_cli.lib`. The `ftcli` command is unchanged.
 
-- Code that imports the library needs new import paths:
+Code that imports the library needs new import paths:
 
-  | 2.x (`foundrytools`) | 3.0.0 | | ---------------------------------- |
-  ---------------------------------------------- | | `foundrytools.X` | `foundrytools_cli.lib.X` | |
-  `foundrytools.lib.<module>` | `foundrytools_cli.lib.outlines.<module>` | |
-  `foundrytools.lib.font_finder` | `foundrytools_cli.lib.utils.font_finder` | |
-  `foundrytools.lib.unicode` | `foundrytools_cli.lib.utils.unicode` | |
-  `foundrytools_cli.commands.X` | `foundrytools_cli.cli.commands.X` | | `foundrytools_cli.utils.X` |
-  `foundrytools_cli.cli.utils.X` |
+- `foundrytools.X` → `foundrytools_cli.lib.X`
+- `foundrytools.lib.<module>` → `foundrytools_cli.lib.outlines.<module>`
+- `foundrytools.lib.font_finder` → `foundrytools_cli.lib.utils.font_finder`
+- `foundrytools.lib.unicode` → `foundrytools_cli.lib.utils.unicode`
+- `foundrytools_cli.commands.X` → `foundrytools_cli.cli.commands.X`
+- `foundrytools_cli.utils.X` → `foundrytools_cli.cli.utils.X`
 
-  `from foundrytools_cli.lib import Font, FontFinder` replaces `from foundrytools import ...`.
+For example, `from foundrytools import Font, FontFinder` becomes
+`from foundrytools_cli.lib import Font, FontFinder`.
+
+Other notes:
 
 - The library never imports from the command line layer (click, rich, loguru); it logs with the
   standard `logging` module.
-
 - afdko stays pinned to 4.0.3: installing 5.x requires native build tools (several GB).
-
 - Python 3.11 or later is still supported.
 
 ### Conversions (improvements from Fontvertx)
