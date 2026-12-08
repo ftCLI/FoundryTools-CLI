@@ -613,33 +613,6 @@ def cmap_from_glyph_names(glyphs_list: list[str]) -> _CharacterMap:
     return new_mapping
 
 
-def update_character_map(
-    source_cmap: _CharacterMap, target_cmap: _CharacterMap
-) -> tuple[_CharacterMap, list[tuple[int, str]], list[tuple[int, str, str]]]:
-    """
-    Update the target character map with the source character map.
-
-    :param source_cmap: The source character map.
-    :type source_cmap: _CharacterMap
-    :param target_cmap: The target character map.
-    :type target_cmap: _CharacterMap
-    :return: A tuple containing the updated character map, remapped and duplicate glyphs.
-    :rtype: tuple[_CharacterMap, list[tuple[int, str]], list[tuple[int, str, str]]]
-    """
-    updated_cmap = target_cmap.copy()
-    duplicates: list[tuple[int, str, str]] = []
-    remapped: list[tuple[int, str]] = []
-
-    for codepoint, glyph_name in source_cmap.items():
-        if codepoint in updated_cmap:
-            duplicates.append((codepoint, glyph_name, updated_cmap[codepoint]))
-        else:
-            remapped.append((codepoint, glyph_name))
-            updated_cmap[codepoint] = glyph_name
-
-    return updated_cmap, remapped, duplicates
-
-
 def create_cmap_tables(
     subtable_format: int, platform_id: int, plat_enc_id: int, cmap: _CharacterMap
 ) -> CmapSubtable:

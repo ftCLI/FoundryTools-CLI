@@ -1,3 +1,5 @@
+from dataclasses import dataclass, field
+
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable, table__c_m_a_p
 
@@ -5,9 +7,23 @@ from foundrytools_cli.lib.constants import T_CMAP
 from foundrytools_cli.lib.core.tables.default import DefaultTbl
 from foundrytools_cli.lib.utils.unicode import (
     cmap_from_glyph_names,
+    create_cmap_tables,
     setup_character_map,
-    update_character_map,
 )
+
+
+@dataclass
+class CmapDiff:
+    """Differences between the Unicode mappings of a font and the ones its glyph names stand for."""
+
+    #: Mappings that are only in the new map, as ``(codepoint, glyph)``.
+    added: list[tuple[int, str]] = field(default_factory=list)
+    #: Mappings that are only in the current map, as ``(codepoint, glyph)``.
+    removed: list[tuple[int, str]] = field(default_factory=list)
+    #: Codepoints mapped to another glyph, as ``(codepoint, current glyph, new glyph)``.
+    changed: list[tuple[int, str, str]] = field(default_factory=list)
+    #: The new map.
+    mapping: dict[int, str] = field(default_factory=dict)
 
 
 def _is_symbol(table: CmapSubtable) -> bool:
@@ -125,57 +141,165 @@ class CmapTable(DefaultTbl):  # pylint: disable=too-few-public-methods
 
     def get_unmapped_glyphs(self) -> list[str]:
         """
-        Returns all the unmapped glyphs in the ``cmap`` table.
+        Returns the glyphs that are not mapped in any Unicode subtable (symbol and Macintosh
+        subtables are ignored), in glyph order.
 
-        :return: A set of glyph names
-        :rtype: set[str]
+        :return: A list of glyph names.
+        :rtype: list[str]
         """
-        glyph_order = self.ttfont.getGlyphOrder()
-        reversed_cmap = self.table.buildReversed()
-        unmapped_glyphs = []
+        mapped = set(self.get_glyph_codepoints())
+        return [name for name in self.ttfont.getGlyphOrder() if name not in mapped]
 
-        for glyf_name in glyph_order:
-            if reversed_cmap.get(glyf_name) is None:
-                unmapped_glyphs.append(glyf_name)
+    def find_mappings_from_glyph_names(
+        self,
+    ) -> tuple[dict[int, str], list[tuple[int, str, str]]]:
+        """
+        Finds the mappings that can be added for the unmapped glyphs whose name stands for a
+        codepoint (``eacute``, ``uni00E9``, ``u1F600``).
 
-        return unmapped_glyphs
+        :return: A tuple with the mappings that can be added (codepoint -> glyph name) and the
+            duplicates: unmapped glyphs whose codepoint is already mapped to another glyph, as
+            ``(codepoint, unmapped glyph, mapped glyph)`` tuples.
+        :rtype: tuple[dict[int, str], list[tuple[int, str, str]]]
+        """
+        current = self.get_unicode_map()
+        candidates = cmap_from_glyph_names(glyphs_list=self.get_unmapped_glyphs())
+        to_add: dict[int, str] = {}
+        duplicates: list[tuple[int, str, str]] = []
+        for codepoint, glyph_name in sorted(candidates.items()):
+            if codepoint in current:
+                duplicates.append((codepoint, glyph_name, current[codepoint]))
+            else:
+                to_add[codepoint] = glyph_name
+        return to_add, duplicates
+
+    def add_mappings(self, mapping: dict[int, str]) -> None:
+        """
+        Adds mappings to the existing Unicode subtables, keeping all the other subtables and
+        mappings. BMP codepoints are added to every format 4 and format 12 Unicode subtable;
+        codepoints above ``U+FFFF`` to the format 12 ones, which are created ((3, 10) and (0, 4))
+        if the font has none. If the font has no Unicode subtable, (3, 1) and (0, 3) subtables are
+        created.
+
+        :param mapping: The mappings to add (codepoint -> glyph name).
+        :type mapping: dict[int, str]
+        :raises ValueError: If the font has only a symbol (3, 0) subtable.
+        """
+        if not mapping:
+            return
+        if self.is_symbol_only():
+            raise ValueError("Mappings cannot be added to a symbol font")
+
+        subtables = [
+            t
+            for t in self.table.tables
+            if t.isUnicode() and not _is_symbol(t) and t.format in (4, 12)
+        ]
+        if not subtables:
+            setup_character_map(ttfont=self.ttfont, mapping={**self.get_unicode_map(), **mapping})
+            self.mark_modified()
+            return
+
+        has_supplementary = any(cp > 0xFFFF for cp in mapping)
+        if has_supplementary and not any(t.format == 12 for t in subtables):
+            full_map = {**self.get_unicode_map(), **mapping}
+            for platform_id, plat_enc_id in ((3, 10), (0, 4)):
+                self.table.tables.append(create_cmap_tables(12, platform_id, plat_enc_id, full_map))
+
+        for table in subtables:
+            for codepoint, glyph_name in mapping.items():
+                if table.format == 4 and codepoint > 0xFFFF:
+                    continue
+                table.cmap[codepoint] = glyph_name
+        self.mark_modified()
 
     def rebuild_character_map(
         self, remap_all: bool = False
     ) -> tuple[list[tuple[int, str]], list[tuple[int, str, str]]]:
         """
-        Rebuild the character map of the font.
+        Adds to the character map the unmapped glyphs whose name stands for a codepoint (see
+        :meth:`find_mappings_from_glyph_names` and :meth:`add_mappings`). Existing mappings and
+        subtables are kept.
 
-        :param remap_all: Whether to remap all glyphs. If ``False``, only the unmapped glyphs will
-            be remapped.
+        :param remap_all: Deprecated: use :meth:`rebuild_from_glyph_names`, which discards the
+            existing mappings.
         :type remap_all: bool
         :return: A tuple containing the remapped and duplicate glyphs.
         :rtype: tuple[list[tuple[int, str]], list[tuple[int, str, str]]]
         :raises ValueError: If the font has only a symbol (3, 0) subtable.
         """
-
         if self.is_symbol_only():
             raise ValueError(
                 "The font has only a symbol (3, 0) cmap subtable: the cmap cannot be rebuilt "
                 "from glyph names"
             )
+        if remap_all:
+            diff = self.rebuild_from_glyph_names()
+            return diff.added, []
 
-        glyph_order = self.ttfont.getGlyphOrder()
-        unmapped = self.get_unmapped_glyphs()
+        to_add, duplicates = self.find_mappings_from_glyph_names()
+        self.add_mappings(to_add)
+        return sorted(to_add.items()), duplicates
 
-        if not remap_all:
-            target_cmap = self.table.getBestCmap() or {}
-            source_cmap = cmap_from_glyph_names(glyphs_list=unmapped)
-        else:
-            target_cmap = {}
-            source_cmap = cmap_from_glyph_names(glyphs_list=glyph_order)
+    def diff_from_glyph_names(self) -> "CmapDiff":
+        """
+        Compares the Unicode mappings with the ones the glyph names stand for, without changing
+        the font (see :meth:`rebuild_from_glyph_names`).
 
-        updated_cmap, remapped, duplicates = update_character_map(
-            source_cmap=source_cmap, target_cmap=target_cmap
+        :return: The differences.
+        :rtype: CmapDiff
+        """
+        current = self.get_unicode_map()
+        new = cmap_from_glyph_names(glyphs_list=self.ttfont.getGlyphOrder())
+        return CmapDiff(
+            added=sorted((cp, g) for cp, g in new.items() if cp not in current),
+            removed=sorted((cp, g) for cp, g in current.items() if cp not in new),
+            changed=sorted(
+                (cp, current[cp], g) for cp, g in new.items() if cp in current and current[cp] != g
+            ),
+            mapping=new,
         )
-        setup_character_map(ttfont=self.ttfont, mapping=updated_cmap)
 
-        return remapped, duplicates
+    def rebuild_from_glyph_names(self) -> "CmapDiff":
+        """
+        Replaces the Unicode mappings with the ones the glyph names stand for: every mapping of a
+        glyph whose name does not stand for a codepoint is lost. Format 14 subtables (Unicode
+        Variation Sequences) are kept; Macintosh and symbol subtables are dropped.
+
+        :return: The differences between the old and the new mappings.
+        :rtype: CmapDiff
+        :raises ValueError: If the font has only a symbol (3, 0) subtable.
+        """
+        if self.is_symbol_only():
+            raise ValueError("A symbol font cannot be rebuilt from glyph names")
+        diff = self.diff_from_glyph_names()
+        if diff.added or diff.removed or diff.changed or self._has_other_subtables():
+            setup_character_map(ttfont=self.ttfont, mapping=diff.mapping)
+            self.mark_modified()
+        return diff
+
+    def _has_other_subtables(self) -> bool:
+        """``True`` if the cmap has subtables that ``setup_character_map`` would drop."""
+        kept = {(3, 1, 4), (0, 3, 4), (3, 10, 12), (0, 4, 12)}
+        return any(
+            (t.platformID, t.platEncID, t.format) not in kept and t.format != 14
+            for t in self.table.tables
+        )
+
+    def remove_mac_subtables(self) -> int:
+        """
+        Removes the legacy Macintosh (platform 1) subtables. Modern systems use the Unicode
+        subtables.
+
+        :return: The number of subtables removed.
+        :rtype: int
+        """
+        tables = [t for t in self.table.tables if t.platformID != 1]
+        removed = len(self.table.tables) - len(tables)
+        if removed:
+            self.table.tables = tables
+            self.mark_modified()
+        return removed
 
     def add_missing_nbsp(self) -> None:
         """Fixes the missing non-breaking space glyph by double mapping the space glyph."""
