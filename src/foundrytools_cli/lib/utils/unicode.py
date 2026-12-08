@@ -1,4 +1,5 @@
 import json
+import re
 
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
@@ -6,7 +7,6 @@ from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
 from foundrytools_cli.lib.constants import NAMES_TO_UNICODES_FILE, T_CMAP, UNICODES_TO_NAMES_FILE
 
 _CharacterMap = dict[int, str]
-_ReversedCmap = dict[str, set[int]]
 
 with open(NAMES_TO_UNICODES_FILE, encoding="utf-8") as f:
     NAMES_TO_UNICODES = json.load(f)
@@ -455,121 +455,91 @@ OS_2_UNICODE_RANGES = [
 ]
 
 
-def _uni_str_from_int(codepoint: int) -> str | None:
+_UNI_NAME_RE = re.compile(r"^uni([0-9A-Fa-f]{4})$")
+_U_NAME_RE = re.compile(r"^u([0-9A-F]{4,6})$")
+
+
+def _is_valid_codepoint(codepoint: int) -> bool:
+    """Return ``True`` if ``codepoint`` is a Unicode scalar value (not a surrogate)."""
+    return 0 <= codepoint <= 0x10FFFF and not 0xD800 <= codepoint <= 0xDFFF
+
+
+def _uni_str(codepoint: int) -> str:
     """
-    Get a Unicode string from an integer.
+    Return the key used in the JSON data files for a codepoint.
 
     :Example:
-        >>> _uni_str_from_int(65)
+        >>> _uni_str(0x41)
         '0x0041'
-        >>> _uni_str_from_int(0x10FFFF)
-        '0x10FFFF'
-
-    :param codepoint: The codepoint to convert.
-    :type codepoint: int
-    :return: The Unicode string of the codepoint.
-    :rtype: Optional[str]
+        >>> _uni_str(0x1F600)
+        '0x1F600'
     """
-    if codepoint < 0 or codepoint > 0x10FFFF:
-        return None
-
-    if codepoint > 0xFFFF:
-        return f"0x{codepoint:06x}"
-
-    return f"0x{codepoint:04x}"
+    return f"0x{codepoint:04X}"
 
 
 def _uni_str_from_glyph_name(glyph_name: str) -> str | None:
     """
-    Guess the Unicode value of a glyph from its name. If the glyph name is not in the expected
-    format (e.g. "uniXXXX" or "uXXXXXX"), it will return None.
+    Guess the Unicode value of a glyph from a ``uniXXXX`` or ``uXXXX``-``uXXXXXX`` name.
+
+    ``uniXXXX`` names are accepted with lowercase hex digits too, ``uXXXX`` names only with
+    uppercase ones (as the AGL specification requires), so that words like ``ubead`` are not read
+    as codepoints. Surrogates and values above ``U+10FFFF`` are rejected.
 
     :Example:
         >>> _uni_str_from_glyph_name("uni0041")
         '0x0041'
-        >>> _uni_str_from_glyph_name("u10FFFF")
-        '0x10FFFF'
-        >>> _uni_str_from_glyph_name("A")
-        None
+        >>> _uni_str_from_glyph_name("u1F600")
+        '0x1F600'
+        >>> _uni_str_from_glyph_name("A") is None
+        True
 
     :param glyph_name: The name of the glyph.
     :type glyph_name: str
     :return: The Unicode string of the glyph.
     :rtype: Optional[str]
     """
-
-    for prefix in ("uni", "u"):
-        if glyph_name.startswith(prefix) and len(glyph_name) == 7:
-            try:
-                _ = int(glyph_name.replace(prefix, ""), 16)
-                return glyph_name.replace(prefix, "0x")
-            except ValueError:
-                return None
-    return None
+    match = _UNI_NAME_RE.match(glyph_name) or _U_NAME_RE.match(glyph_name)
+    if not match:
+        return None
+    codepoint = int(match.group(1), 16)
+    if not _is_valid_codepoint(codepoint):
+        return None
+    return _uni_str(codepoint)
 
 
-def _uni_str_from_reversed_cmap(glyph_name: str, reversed_cmap: _ReversedCmap) -> str | None:
+def codepoint_from_glyph_name(glyph_name: str) -> int | None:
     """
-    Get the Unicode value of a glyph from the reversed cmap.
+    Guess the codepoint of a glyph from its name: a known name (``eacute``, ``Euro``...) or a
+    ``uniXXXX``/``uXXXXXX`` name.
 
     :Example:
-        >>> _uni_str_from_reversed_cmap("A", {"A": {65}})
-        '0x0041'
+        >>> codepoint_from_glyph_name("eacute")
+        233
+        >>> codepoint_from_glyph_name("uni00E9")
+        233
+        >>> codepoint_from_glyph_name("eacute.sc") is None
+        True
 
     :param glyph_name: The name of the glyph.
     :type glyph_name: str
-    :param reversed_cmap: The reversed character map.
-    :type reversed_cmap: _ReversedCmap
-    :return: The Unicode string of the glyph.
-    :rtype: Optional[str]
+    :return: The codepoint, or ``None`` if the name does not tell it.
+    :rtype: Optional[int]
     """
-    codepoints = reversed_cmap.get(glyph_name)
-    if not codepoints:
+    uni_str = NAMES_TO_UNICODES.get(glyph_name) or _uni_str_from_glyph_name(glyph_name)
+    if not uni_str:
         return None
-    return _uni_str_from_int(list(codepoints)[0])
-
-
-def _glyph_name_from_uni_str(uni_str: str) -> str | None:
-    """
-    Guess the name of a glyph from its Unicode value.
-
-    :Example:
-        >>> _glyph_name_from_uni_str("0x0041")
-        'uni0041'
-        >>> _glyph_name_from_uni_str("0x10FFFF")
-        'u10FFFF'
-        >>> _glyph_name_from_uni_str("0x1F600")
-        None
-
-    :param uni_str: The Unicode value of the glyph.
-    :type uni_str: str
-    :return: The name of the glyph.
-    :rtype: Optional[str]
-    """
-
-    try:
-        codepoint = int(uni_str, 16)
-    except ValueError:
-        return None
-
-    if 0 <= codepoint <= 0xFFFF:
-        return f"uni{uni_str.replace('0x', '').upper()}"
-    if 0x10000 <= codepoint <= 0x10FFFF:
-        return f"u{uni_str.replace('0x', '').upper()}"
-    return None
+    return int(uni_str, 16)
 
 
 def production_name_from_unicode(uni_str: str) -> str | None:
     """
-    Get the production name of a glyph from its Unicode value.
+    Get the production name of a glyph from its Unicode value, as stored in the data file.
 
     :Example:
         >>> production_name_from_unicode("0x0041")
         'A'
-        >>> production_name_from_unicode("0x10FFFF")
-        'u10FFFF'
         >>> production_name_from_unicode("0x1F600")
-        None
+        'u1F600'
 
     :param uni_str: The Unicode value of the glyph.
     :type uni_str: str
@@ -579,39 +549,50 @@ def production_name_from_unicode(uni_str: str) -> str | None:
     return UNICODES_TO_NAMES.get(uni_str, {}).get("production", None)
 
 
+def production_name_from_codepoint(codepoint: int) -> str:
+    """
+    Get the production name for a codepoint: the name from the data file (an AGLFN name such as
+    ``eacute`` where one exists, otherwise ``uniXXXX``), or ``uniXXXX``/``uXXXXX`` for codepoints
+    that are not in the data file (e.g. Private Use Area).
+
+    :Example:
+        >>> production_name_from_codepoint(0xE9)
+        'eacute'
+        >>> production_name_from_codepoint(0xF6D7)
+        'uniF6D7'
+        >>> production_name_from_codepoint(0x10FFFD)
+        'u10FFFD'
+
+    :param codepoint: The codepoint.
+    :type codepoint: int
+    :return: The production name.
+    :rtype: str
+    """
+    name = production_name_from_unicode(_uni_str(codepoint))
+    if name:
+        return name
+    return f"uni{codepoint:04X}" if codepoint <= 0xFFFF else f"u{codepoint:04X}"
+
+
 def prod_name_from_glyph_name(glyph_name: str) -> str | None:
     """
-    Get the production name of a glyph from its name.
+    Get the production name of a glyph from its name alone.
 
     :Example:
         >>> prod_name_from_glyph_name("uni0041")
         'A'
-        >>> prod_name_from_glyph_name("u10FFFF")
-        'u10FFFF'
+        >>> prod_name_from_glyph_name("u10FFFD")
+        'u10FFFD'
 
     :param glyph_name: The name of the glyph.
     :type glyph_name: str
     :return: The production name of the glyph.
     :rtype: Optional[str]
     """
-    uni_str = NAMES_TO_UNICODES.get(glyph_name)
-    if not uni_str:
-        uni_str = _uni_str_from_glyph_name(glyph_name)
-    if not uni_str:
+    codepoint = codepoint_from_glyph_name(glyph_name)
+    if codepoint is None:
         return None
-    return production_name_from_unicode(uni_str)
-
-
-def friendly_name_from_uni_str(uni_str: str) -> str | None:
-    """
-    Get the friendly name of a glyph from its Unicode value.
-
-    :param uni_str: The Unicode value of the glyph.
-    :type uni_str: str
-    :return: The friendly name of the glyph.
-    :rtype: Optional[str]
-    """
-    return UNICODES_TO_NAMES.get(uni_str, {}).get("friendly", [None])[0]
+    return production_name_from_codepoint(codepoint)
 
 
 def cmap_from_glyph_names(glyphs_list: list[str]) -> _CharacterMap:
@@ -625,35 +606,11 @@ def cmap_from_glyph_names(glyphs_list: list[str]) -> _CharacterMap:
     """
     new_mapping: _CharacterMap = {}
     for glyph_name in glyphs_list:
-        uni_str = NAMES_TO_UNICODES.get(glyph_name)
-        if not uni_str:
-            uni_str = _uni_str_from_glyph_name(glyph_name)
-        if uni_str:
-            codepoint = int(uni_str, 16)
+        codepoint = codepoint_from_glyph_name(glyph_name)
+        if codepoint is not None:
             new_mapping.setdefault(codepoint, glyph_name)
 
     return new_mapping
-
-
-def _cmap_from_reversed_cmap(reversed_cmap: dict[str, set[int]]) -> _CharacterMap:
-    """
-    Rebuild the cmap from the reversed cmap. Alternative to getBestCmap.
-
-    :param reversed_cmap: The reversed character map.
-    :type reversed_cmap: dict[str, set[int]]
-    :return: The character map.
-    :rtype: _CharacterMap
-    """
-    cmap_dict: _CharacterMap = {}
-
-    for glyph_name, codepoints in reversed_cmap.items():
-        for codepoint in codepoints:
-            cmap_dict[codepoint] = glyph_name
-
-    # Sort the dictionary by codepoint
-    cmap_dict = dict(sorted(cmap_dict.items(), key=lambda item: item[0]))
-
-    return cmap_dict
 
 
 def update_character_map(
@@ -712,6 +669,10 @@ def setup_character_map(ttfont: TTFont, mapping: _CharacterMap) -> None:
     """
     Set up the character map for the given ``TTFont`` object.
 
+    The Unicode subtables are replaced by (3, 1) and (0, 3) format 4 subtables and, if the mapping
+    has codepoints above ``U+FFFF``, (3, 10) and (0, 4) format 12 subtables. Format 14 subtables
+    (Unicode Variation Sequences) are kept; other subtables are dropped.
+
     :param ttfont: The ``TTFont`` object.
     :type ttfont: TTFont
     :param mapping: The character map.
@@ -735,50 +696,14 @@ def setup_character_map(ttfont: TTFont, mapping: _CharacterMap) -> None:
         out_tables.append(create_cmap_tables(12, 3, 10, cmap_3_10))
         out_tables.append(create_cmap_tables(12, 0, 4, cmap_3_10))
 
-    cmap_table = newTable(T_CMAP)
+    # Update the existing table in place, so that the objects holding it (e.g. the ``CmapTable``
+    # wrapper of a ``Font``) keep pointing to the table of the font.
+    if T_CMAP in ttfont:
+        cmap_table = ttfont[T_CMAP]
+        # Keep the Unicode Variation Sequences: they are not part of ``mapping``.
+        out_tables.extend(t for t in cmap_table.tables if t.format == 14)
+    else:
+        cmap_table = newTable(T_CMAP)
+        ttfont[T_CMAP] = cmap_table
     cmap_table.tableVersion = 0
     cmap_table.tables = out_tables
-
-    ttfont[T_CMAP] = cmap_table
-
-
-def _get_multi_mapped_glyphs(
-    reversed_cmap: dict[str, set[int]],
-) -> list[tuple[str, list[int]]]:
-    """
-    Get the glyphs that are mapped to multiple Unicode values.
-
-    :param reversed_cmap: The reversed character map.
-    :type reversed_cmap: dict[str, set[int]]
-    :return: The multi-mapped glyphs.
-    :rtype: list[tuple[str, list[int]]]
-    """
-    multi_mapped = []
-    for glyph_name, codepoints in reversed_cmap.items():
-        if len(codepoints) > 1:
-            multi_mapped.append((glyph_name, list(codepoints)))
-    return multi_mapped
-
-
-def unicode_from_glyph_name(glyph_name: str, reversed_cmap: _ReversedCmap) -> str | None:
-    """
-    Attempt to retrieve a Unicode string, using various fallback mechanisms.
-
-    It will try to:
-        * check if the glyph is present in the reversed cmap;
-        * check if the Unicode value is present in the JSON file;
-        * calculate the Unicode value from the glyph name;
-
-    :param glyph_name: The name of the glyph.
-    :type glyph_name: str
-    :param reversed_cmap: The reversed character map.
-    :type reversed_cmap: _ReversedCmap
-    :return: The Unicode string of the glyph.
-    :rtype: Optional[str]
-    """
-    unicode_string = _uni_str_from_reversed_cmap(glyph_name, reversed_cmap)
-    if not unicode_string:
-        unicode_string = NAMES_TO_UNICODES.get(glyph_name)
-    if not unicode_string:
-        unicode_string = _uni_str_from_glyph_name(glyph_name)
-    return unicode_string

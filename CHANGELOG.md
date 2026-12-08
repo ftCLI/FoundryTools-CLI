@@ -43,8 +43,38 @@
 - `--max-h-stems 1` / `--max-v-stems 1` write `[StdHW]` / `[StdVW]` instead of removing the array.
 - `--report` logs the most frequent stem widths and their glyphs without changing the fonts.
 
+### `font set-production-names`, `font rename-glyph(s)`
+
+- Renaming glyphs no longer rebuilds the cmap from glyph names: the existing mappings are renamed in
+  place, in every subtable. Before, every mapping that the glyph names did not explain was lost and
+  some wrong ones were added (on IBM Plex Sans: U+00B5, U+2126, U+2206, U+F6D7, U+F6D8 and U+0000
+  lost, U+1FED and U+1FEE added), Unicode Variation Sequences (format 14) and Macintosh subtables
+  were dropped and symbol fonts were turned into Unicode fonts.
+- Production names come from the cmap first (`Delta` mapped to U+2206 becomes `uni2206`, not
+  `uni0394`), then from the base glyph for suffixed names (`uni00E9.sc` → `eacute.sc`), from the
+  glyph name (`uni00e8`, `u1F600`) and from the components of ligatures (`uni0066_uni0069` → `f_i`).
+- Two glyphs no longer get the same name: a glyph whose production name is taken is left as it is,
+  with a warning (if only one of the glyphs that want the name is mapped, that one gets it).
+- Renaming no longer fails on save with `KeyError` when tables such as `hmtx`, `glyf`, `GSUB` or
+  `GPOS` were loaded before.
+- TrueType fonts with a format 3 `post` table, which do not store glyph names, are skipped with a
+  warning.
+
+### `cmap rebuild`
+
+- Symbol fonts (only a 3, 0 subtable) are skipped with a warning instead of failing.
+- Unicode Variation Sequences (format 14) are kept.
+
 ### Library
 
+- `CmapTable.rename_glyphs()`, `is_symbol_only()`, `get_unicode_map()` and `get_glyph_codepoints()`;
+  `CmapTable.table` stays the font's table after `rebuild_character_map()` (before, later changes
+  went to a detached copy).
+- `glyphs.has_stored_glyph_names()`, `unicode.codepoint_from_glyph_name()` and
+  `unicode.production_name_from_codepoint()`. Unused helpers in `lib.utils.unicode` were removed
+  (`unicode_from_glyph_name`, `friendly_name_from_uni_str`, `_cmap_from_reversed_cmap`,
+  `_get_multi_mapped_glyphs` and private helpers).
+- `Font.rename_glyphs()` raises `ValueError` if the new names are not unique.
 - `otf_recalc_zones.run` returns a `ZonesResult` (BlueValues, OtherBlues, the measured zones, the
   kept zones and the Font DICT index) and takes `specs`, `keep_existing` and `overrides` instead of
   glyph name lists.

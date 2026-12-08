@@ -24,6 +24,9 @@ def rebuild_cmap(input_path: Path, **options: dict[str, Any]) -> None:
     """
 
     def task(font: Font, remap_all: bool = False) -> bool:
+        if font.t_cmap.is_symbol_only():
+            logger.warning("Symbol fonts (cmap subtable 3, 0 only) are not supported")
+            return False
         remapped_glyphs, _ = font.t_cmap.rebuild_character_map(remap_all=remap_all)
         if remapped_glyphs:
             logger.info("Remapped glyphs:")
