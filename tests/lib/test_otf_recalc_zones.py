@@ -31,13 +31,23 @@ EXPECTED_BLUE_VALUES = [-12, 0, 500, 512, 650, 662, 700, 712, 750, 760]
 EXPECTED_OTHER_BLUES = [-212, -200]
 
 
-def build_font(path: Path, chars: str, private: dict | None = None, cid: bool = False) -> Path:
+def build_font(  # noqa: PLR0913
+    path: Path,
+    chars: str,
+    private: dict | None = None,
+    cid: bool = False,
+    weight: int = 400,
+    x_height_shift: int = 0,
+    family: str = "Synthetic Zones",
+) -> Path:
     # CID-keyed fonts name their glyphs after the CID; the samples are found through the cmap.
     names = {c: f"cid{i:05d}" if cid else c for i, c in enumerate(chars, start=1)}
     glyph_order = [".notdef", *names.values()]
     charstrings = {".notdef": T2CharStringPen(600, None).getCharString()}
     for char in chars:
         bottom, top = BOUNDS[char]
+        if top in (500, 512):
+            top += x_height_shift
         pen = T2CharStringPen(600, None)
         pen.moveTo((100, bottom))
         pen.lineTo((400, bottom))
@@ -52,8 +62,9 @@ def build_font(path: Path, chars: str, private: dict | None = None, cid: bool = 
     fb.setupCFF("SyntheticZones-Regular", {}, charstrings, private or {})
     fb.setupHorizontalMetrics(dict.fromkeys(glyph_order, (600, 100)))
     fb.setupHorizontalHeader(ascent=800, descent=-200)
-    fb.setupNameTable({"familyName": "Synthetic Zones", "styleName": "Regular"})
-    fb.setupOS2()
+    style = "Regular" if weight == 400 else "Bold"  # noqa: PLR2004
+    fb.setupNameTable({"familyName": family, "styleName": style})
+    fb.setupOS2(usWeightClass=weight, fsSelection=0x40 if weight == 400 else 0x20)  # noqa: PLR2004
     fb.setupPost()
     if cid:
         _make_cid(fb.font)
@@ -234,3 +245,44 @@ def test_fonts_with_blue_scale_keep_it(tmp_path: Path) -> None:
     font.t_cff_.get_hinting_data()  # reading the values must not hide that they are set
     result = m.run(font)
     assert (result.blue_scale, result.blue_shift) == (None, None)
+
+
+def test_standard_face_rank_prefers_upright_regular(tmp_path: Path) -> None:
+    regular = Font(build_font(tmp_path / "r.otf", ALL_CHARS))
+    bold = Font(build_font(tmp_path / "b.otf", ALL_CHARS, weight=700))
+    assert m.standard_face_rank(regular) < m.standard_face_rank(bold)
+
+
+def test_get_family_blues_scales_and_skips_equal_values() -> None:
+    family = m.FamilyZones([-12, 0, 500, 512], [-212, -200], 1000)
+    own = m.ZonesResult([-12, 0, 500, 512], [-212, -200], [], [], 0)
+    assert m.get_family_blues(family, own, 1000) == (None, None)
+    # Scaled to 2048 UPM: [-25, 0, 1024, 1049] and [-434, -410].
+    other = m.ZonesResult([-25, 0, 1030, 1054], [-434, -410], [], [], 0)
+    assert m.get_family_blues(family, other, 2048) == ([-25, 0, 1024, 1049], None)
+
+
+def test_cli_family_writes_family_blues_of_the_regular(tmp_path: Path) -> None:
+    from click.testing import CliRunner
+
+    from foundrytools_cli.__main__ import cli
+
+    family = tmp_path / "family"
+    family.mkdir()
+    build_font(family / "Regular.otf", ALL_CHARS)
+    build_font(family / "Bold.otf", ALL_CHARS, weight=700, x_height_shift=8)
+    build_font(family / "Other.otf", ALL_CHARS, weight=700, x_height_shift=8, family="Other")
+    out = tmp_path / "out"
+    result = CliRunner().invoke(
+        cli, ["otf", "recalc-zones", str(family), "--family", "-out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+
+    def private(name: str):  # type: ignore[no-untyped-def]
+        return TTFont(out / name)["CFF "].cff.topDictIndex[0].Private
+
+    assert private("Bold.otf").BlueValues[2:4] == [508, 520]
+    assert private("Bold.otf").FamilyBlues == EXPECTED_BLUE_VALUES
+    # The other family has its own standard face (itself), and the Regular needs no FamilyBlues.
+    assert "FamilyBlues" not in private("Other.otf").rawDict
+    assert "FamilyBlues" not in private("Regular.otf").rawDict

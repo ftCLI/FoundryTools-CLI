@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import click
 
@@ -462,7 +462,31 @@ def _parse_zone(ctx: click.Context, param: click.Parameter, value: tuple[str, ..
     be repeated. Known names: {", ".join(otf_recalc_zones.ZONE_NAMES)}. Other names add a zone.
     """,
 )
-def recalc_zones(input_path: Path, **options: dict[str, Any]) -> None:
+@click.option(
+    "--family",
+    "family_blues",
+    is_flag=True,
+    help="""
+    Also set FamilyBlues and FamilyOtherBlues: the zones of the standard face of each family (the
+    upright font with the weight closest to 400) are written to the other fonts of the family,
+    where they differ from their own zones. By default, FamilyBlues and FamilyOtherBlues are left
+    unchanged.
+    """,
+)
+@click.option(
+    "--single-family",
+    is_flag=True,
+    help="""
+    With --family, treat all the fonts found as one family. By default, fonts are grouped by their
+    typographic family name (name ID 16, or name ID 1).
+    """,
+)
+def recalc_zones(  # noqa: C901
+    input_path: Path,
+    family_blues: bool,
+    single_family: bool,
+    **options: dict[str, Any],
+) -> None:
     """
     Recalculate the hinting zones (BlueValues and OtherBlues) of OpenType-PS fonts.
 
@@ -471,8 +495,17 @@ def recalc_zones(input_path: Path, **options: dict[str, Any]) -> None:
     BlueScale. Fonts without BlueScale and BlueShift (such as fonts converted from TrueType) get
     the defaults scaled to their units per em.
     """
+    from foundrytools_cli.lib.app.fix_vertical_metrics import family_key
 
-    def task(font: Font, replace: bool = False, zones: dict | None = None) -> bool:
+    replace = bool(options.get("replace", False))
+    zone_overrides = cast(dict, options.get("zones") or {})
+
+    def key(font: Font) -> str:
+        return "" if single_family else family_key(font)
+
+    families: dict[str, tuple[tuple[Any, ...], otf_recalc_zones.FamilyZones]] = {}
+
+    def task(font: Font, replace: bool = False, zones: dict | None = None) -> bool:  # noqa: C901
         if not font.is_ps:
             logger.error("Font is not a PostScript font")
             return False
@@ -504,6 +537,22 @@ def recalc_zones(input_path: Path, **options: dict[str, Any]) -> None:
         if (current_blues, current_other_blues) != (result.blue_values, new_other_blues):
             new_values["BlueValues"] = result.blue_values
             new_values["OtherBlues"] = new_other_blues
+
+        if family_blues and key(font) in families:
+            family = families[key(font)][1]
+            new_family_blues, new_family_other_blues = otf_recalc_zones.get_family_blues(
+                family, result, font.t_head.units_per_em
+            )
+            if new_family_blues is None and new_family_other_blues is None:
+                logger.info(f"Standard face of the family ({family.name}): no FamilyBlues needed")
+            for name, value in (
+                ("FamilyBlues", new_family_blues),
+                ("FamilyOtherBlues", new_family_other_blues),
+            ):
+                if current.get(name) != value:
+                    logger.info(f"{name}: {current.get(name)} -> {value}")
+                    new_values[name] = value
+
         if not new_values:
             return False
 
@@ -513,4 +562,31 @@ def recalc_zones(input_path: Path, **options: dict[str, Any]) -> None:
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_tt = True
     runner.filter.filter_out_variable = True
+
+    if family_blues:
+        # First pass: find the standard face of each family, with the same finder options and
+        # filter used to save, and calculate its zones with the same options.
+        for font in runner.generate_fonts():
+            with font:
+                if not font.is_ps:
+                    continue
+                family = key(font)
+                rank = (*otf_recalc_zones.standard_face_rank(font), str(font.file))
+                if family in families and families[family][0] <= rank:
+                    continue
+                try:
+                    result = get_zones(font, keep_existing=not replace, overrides=zone_overrides)
+                except ValueError:
+                    continue
+                name = font.file.name if font.file else ""
+                families[family] = (
+                    rank,
+                    otf_recalc_zones.FamilyZones(
+                        result.blue_values, result.other_blues, font.t_head.units_per_em, name
+                    ),
+                )
+        for family, (_, zones) in families.items():
+            label = f"{family}: " if family else ""
+            logger.info(f"{label}standard face for FamilyBlues: {zones.name}")
+
     runner.run()

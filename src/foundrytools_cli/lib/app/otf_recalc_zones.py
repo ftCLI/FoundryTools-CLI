@@ -40,13 +40,16 @@ from foundrytools_cli.lib import Font
 
 __all__ = [
     "DEFAULT_ZONE_SPECS",
+    "FamilyZones",
     "ZoneSpec",
     "Zone",
     "ZonesResult",
     "get_default_blue_values",
+    "get_family_blues",
     "get_max_zone_height",
     "measure_zones",
     "run",
+    "standard_face_rank",
 ]
 
 logger = logging.getLogger(__name__)
@@ -474,4 +477,80 @@ def run(
     )
     return ZonesResult(
         blue_values, other_blues, zones, kept, fd_index, new_blue_scale, new_blue_shift
+    )
+
+
+@dataclass(frozen=True)
+class FamilyZones:
+    """
+    The zones of the standard face of a family, used as FamilyBlues and FamilyOtherBlues by the
+    other fonts of the family.
+
+    :param blue_values: The BlueValues of the standard face.
+    :param other_blues: The OtherBlues of the standard face.
+    :param units_per_em: The units per em of the standard face.
+    :param name: A name of the standard face, for messages (for example, its file name).
+    """
+
+    blue_values: list[int]
+    other_blues: list[int]
+    units_per_em: int
+    name: str = ""
+
+
+def standard_face_rank(font: Font) -> tuple[int, int, int]:
+    """
+    Returns a sort key that puts the standard face of a family first: an upright font, with the
+    weight closest to 400, with the Regular bit set.
+
+    The Type 1 specification describes FamilyBlues as the BlueValues of the standard face of the
+    family, usually the Regular (Adobe Type 1 Font Format, 5.5).
+
+    :param font: The Font object.
+    :type font: Font
+    :return: The sort key; lower is better.
+    :rtype: tuple[int, int, int]
+    """
+    italic_angle = font.ttfont["post"].italicAngle if "post" in font.ttfont else 0
+    os2 = font.ttfont.get("OS/2")
+    weight = os2.usWeightClass if os2 is not None else 400
+    italic_bit = bool(os2.fsSelection & (1 << 0)) if os2 is not None else False
+    regular_bit = bool(os2.fsSelection & (1 << 6)) if os2 is not None else False
+    is_italic = italic_bit or abs(italic_angle) >= 0.5  # noqa: PLR2004
+    return int(is_italic), abs(weight - 400), int(not regular_bit)
+
+
+def get_family_blues(
+    family: FamilyZones, result: ZonesResult, units_per_em: int
+) -> tuple[list[int] | None, list[int] | None]:
+    """
+    Returns the FamilyBlues and FamilyOtherBlues of a font from the zones of the standard face of
+    its family.
+
+    The values are scaled to the units per em of the font. An array equal to the BlueValues (or
+    OtherBlues) of the font is not needed, and is returned as ``None``: the standard face itself
+    gets no FamilyBlues.
+
+    :param family: The zones of the standard face.
+    :type family: FamilyZones
+    :param result: The zones of the font.
+    :type result: ZonesResult
+    :param units_per_em: The units per em of the font.
+    :type units_per_em: int
+    :return: FamilyBlues and FamilyOtherBlues, or ``None`` for an array that is not needed.
+    :rtype: tuple[list[int] | None, list[int] | None]
+    """
+
+    def scale(values: list[int]) -> list[int]:
+        if units_per_em == family.units_per_em:
+            return list(values)
+        return [round(v * units_per_em / family.units_per_em) for v in values]
+
+    family_blues = scale(family.blue_values)
+    family_other_blues = scale(family.other_blues)
+    return (
+        family_blues if family_blues and family_blues != result.blue_values else None,
+        family_other_blues
+        if family_other_blues and family_other_blues != result.other_blues
+        else None,
     )

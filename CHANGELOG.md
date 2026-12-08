@@ -27,6 +27,10 @@
 - The result no longer depends on the order of a set (it changed between runs), the first pair of
   BlueValues is always the baseline zone, and zones that are too close are merged or dropped without
   errors.
+- `--family` also sets FamilyBlues and FamilyOtherBlues: the zones of the standard face of each
+  family (the upright font with the weight closest to 400) go to the other fonts of the family,
+  where they differ from their own zones, as Adobe does in Source Sans 3. Fonts are grouped by
+  typographic family name, or all together with `--single-family`.
 
 ### `otf recalc-stems`
 
