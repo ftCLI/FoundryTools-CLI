@@ -139,9 +139,11 @@ class ZonesResult:
     :param fd_index: The index of the Private dict the values are meant for (always 0 for
         name-keyed fonts).
     :param blue_scale: The BlueScale to write, or ``None`` to keep the current one. It is set only
-        when the Private dict has none, as in fonts converted from TrueType.
+        when the Private dict has none, as in fonts converted from TrueType, and the default for the
+        units per em of the font is not the Type 1 default.
     :param blue_shift: The BlueShift to write, or ``None`` to keep the current one. It is set only
-        when the Private dict has none.
+        when the Private dict has none and the default for the units per em of the font is not the
+        Type 1 default.
     """
 
     blue_values: list[int]
@@ -438,10 +440,13 @@ def run(
     new_blue_scale: float | None = None
     new_blue_shift: int | None = None
     default_scale, default_shift = get_default_blue_values(font.t_head.units_per_em)
-    if not _is_set(private, "BlueScale"):
+    # A value equal to the Type 1 default (as at 1000 UPM) is not written: a missing key already
+    # means the default, and fontTools does not save it, so writing it would change the font on
+    # every run.
+    if not _is_set(private, "BlueScale") and default_scale != DEFAULT_BLUE_SCALE:
         new_blue_scale = default_scale
         logger.info("No BlueScale in the font: setting it to %s", new_blue_scale)
-    if not _is_set(private, "BlueShift"):
+    if not _is_set(private, "BlueShift") and default_shift != DEFAULT_BLUE_SHIFT:
         new_blue_shift = default_shift
     blue_scale = new_blue_scale or hinting_data.get("BlueScale", DEFAULT_BLUE_SCALE)
     blue_fuzz = hinting_data.get("BlueFuzz", DEFAULT_BLUE_FUZZ)

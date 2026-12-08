@@ -232,7 +232,8 @@ def test_cid_fonts_use_the_private_dict_of_the_letters(tmp_path: Path) -> None:
 def test_fonts_without_blue_scale_get_defaults_scaled_to_the_upm(tmp_path: Path) -> None:
     path = build_font(tmp_path / "f.otf", ALL_CHARS)
     result = m.run(Font(path))
-    assert (result.blue_scale, result.blue_shift) == (0.039625, 7)
+    # At 1000 UPM the defaults are the Type 1 defaults: a missing key already means them.
+    assert (result.blue_scale, result.blue_shift) == (None, None)
 
     assert m.get_default_blue_values(2048) == (0.019348, 14)
     # BlueScale 0.019348 allows zones up to 51 units tall.

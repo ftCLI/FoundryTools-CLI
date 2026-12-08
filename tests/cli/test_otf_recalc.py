@@ -6,6 +6,7 @@ from click.testing import CliRunner
 from fontTools.ttLib import TTFont
 
 from foundrytools_cli.__main__ import cli
+from foundrytools_cli.lib import Font
 
 
 def _run(*args: str, exit_code: int = 0) -> str:
@@ -70,3 +71,24 @@ def test_recalc_zones_sets_blue_scale_when_missing(otf_path: Path, tmp_path: Pat
     assert private.BlueScale == 0.039625
     assert private.BlueShift == 7
     assert private.BlueValues[:2] == [-12, 0]
+
+
+def test_recalc_zones_second_run_changes_nothing(otf_path: Path, tmp_path: Path) -> None:
+    # A font converted from TrueType: an empty Private dict, at 1000 and at 2048 UPM.
+    for upm in (1000, 2048):
+        with TTFont(otf_path) as font:
+            private = font["CFF "].cff.topDictIndex[0].Private
+            for key in ("BlueValues", "OtherBlues", "BlueScale", "BlueShift", "BlueFuzz"):
+                private.rawDict.pop(key, None)
+                vars(private).pop(key, None)
+            path = tmp_path / f"font-{upm}.otf"
+            font.save(path)
+        if upm != 1000:  # noqa: PLR2004
+            scaled = Font(path)
+            scaled.scale_upm(upm)
+            scaled.save(path)
+        _run("recalc-zones", str(path))
+        before = path.stat().st_mtime_ns
+        _run("recalc-zones", str(path))
+        # The second run finds nothing to change and does not save the font.
+        assert path.stat().st_mtime_ns == before
