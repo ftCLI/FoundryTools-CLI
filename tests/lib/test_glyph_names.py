@@ -221,3 +221,31 @@ def test_rebuild_keeps_uvs() -> None:
     remapped, _ = font.t_cmap.rebuild_character_map()
     assert remapped == [(0x42, "uni0042")]
     assert font.ttfont["cmap"].getcmap(0, 5) is not None
+
+
+@pytest.mark.parametrize(
+    ("name", "codepoint"),
+    [("nonmarkingreturn", 0x0D), ("division", None), ("dash", None), ("divisionslash", 0x2215)],
+)
+def test_ambiguous_aliases(name: str, codepoint: int | None) -> None:
+    assert codepoint_from_glyph_name(name) == codepoint
+
+
+def test_production_names_store_names() -> None:
+    font = build_font(["uni2206", "uni0042"], {0x2206: "uni2206", 0x42: "uni0042"}, post_format=3.0)
+    # Without stored names, fontTools derives them from the cmap with the AGL.
+    assert font.ttfont.getGlyphOrder() == [".notdef", "Delta", "B"]
+    assert font.set_production_names(store_names=True) == [("Delta", "uni2206")]
+    result = saved(font)
+    assert result["post"].formatType == 2.0
+    assert result.getGlyphOrder() == [".notdef", "uni2206", "B"]
+
+
+def test_sort_glyphs_in_memory() -> None:
+    """Sorting used to read the font file, ignoring unsaved changes and fonts without a file."""
+    font = build_font(["C", "B", "A"], {0x43: "C", 0x42: "B", 0x41: "A"})
+    font.rename_glyph("A", "zzz")
+    assert font.sort_glyphs(sort_by="unicode")
+    assert font.ttfont.getGlyphOrder() == [".notdef", "zzz", "B", "C"]
+    assert font.sort_glyphs(sort_by="alphabetical")
+    assert font.ttfont.getGlyphOrder() == [".notdef", "B", "C", "zzz"]

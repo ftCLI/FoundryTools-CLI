@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, Literal, TypedDict
 import defcon
 from cffsubr import desubroutinize as _desubroutinize
 from cffsubr import subroutinize as _subroutinize
-from extractor import extractUFO
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.statisticsPen import StatisticsPen
 from fontTools.subset import Options, Subsetter
@@ -36,6 +35,7 @@ __all__ = [
     "get_glyph_bounds",
     "get_glyph_bounds_many",
     "has_stored_glyph_names",
+    "store_glyph_names",
     "remove_glyphs",
     "remove_unused_glyphs",
     "rename_glyph",
@@ -384,6 +384,27 @@ def has_stored_glyph_names(font: "Font") -> bool:
     return "post" in font.ttfont and font.ttfont["post"].formatType != 3.0
 
 
+def store_glyph_names(font: "Font") -> bool:
+    """
+    Make a font store its glyph names: set the ``post`` table of a TrueType or CFF2 font to
+    format 2. The names are the ones fontTools gives the glyphs when the font has none (derived
+    from the cmap, or ``glyphXXXXX``).
+
+    :return: ``True`` if the ``post`` table was changed, ``False`` if the font already stores its
+        glyph names.
+    :rtype: bool
+    :raises KeyError: If the font has no ``post`` table.
+    """
+    if has_stored_glyph_names(font):
+        return False
+    if "post" not in font.ttfont:
+        raise KeyError("The font has no post table")
+    font.ttfont.getGlyphOrder()  # names derived while the table is still format 3
+    PostProcessor.set_post_table_format(font.ttfont, 2.0)
+    font.mark_modified()
+    return True
+
+
 def _from_glyph_name(name: str) -> str | None:
     """Return the production name for the codepoint a glyph name stands for, if any."""
     codepoint = codepoint_from_glyph_name(name)
@@ -487,7 +508,7 @@ def _drop_conflicting_renames(
             del rename_map[name]
 
 
-def set_production_names(font: "Font") -> list[tuple[str, str]]:
+def set_production_names(font: "Font", store_names: bool = False) -> list[tuple[str, str]]:
     """
     Set the production names for the glyphs in the font.
 
@@ -498,11 +519,16 @@ def set_production_names(font: "Font") -> list[tuple[str, str]]:
     is logged for each glyph that is not renamed. The ``cmap`` mappings are kept.
 
     Nothing is done if the font does not store glyph names (TrueType fonts with a format 3
-    ``post`` table): see :func:`has_stored_glyph_names`.
+    ``post`` table, see :func:`has_stored_glyph_names`), unless ``store_names`` is ``True``: then
+    the ``post`` table is set to format 2 first (see :func:`store_glyph_names`).
+
+    :param store_names: Set the ``post`` table of fonts that do not store glyph names to format 2.
 
     :return: A list of tuples containing the old and new glyph names.
     :rtype: List[Tuple[str, str]]
     """
+    if store_names:
+        store_glyph_names(font)
     if not has_stored_glyph_names(font):
         logger.warning("The font does not store glyph names (post table format 3): skipping")
         return []
@@ -541,9 +567,13 @@ def sort_glyphs(
     :return: ``True`` if the glyphs were reordered, ``False`` otherwise.
     :rtype: bool
     """
-    ufo = defcon.Font()
-    extractUFO(font.file, destination=ufo, doFeatures=False, doInfo=False, doKerning=False)
+    # The sort only needs the glyph names and their codepoints: build them in memory, so that
+    # changes not yet saved are taken into account and fonts without a file can be sorted.
     old_glyph_order = font.ttfont.getGlyphOrder()
+    codepoints = font.t_cmap.get_glyph_codepoints() if T_CMAP in font.ttfont else {}
+    ufo = defcon.Font()
+    for glyph_name in old_glyph_order:
+        ufo.newGlyph(glyph_name).unicodes = codepoints.get(glyph_name, [])
     new_glyph_order = ufo.unicodeData.sortGlyphNames(
         glyphNames=old_glyph_order,
         sortDescriptors=[{"type": sort_by}],
