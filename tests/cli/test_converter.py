@@ -1,0 +1,69 @@
+"""End-to-end checks of the ``ftcli converter`` commands."""
+
+import shutil
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+from fontTools.ttLib import TTFont
+
+from foundrytools_cli.__main__ import cli
+
+
+def _run(*args: str) -> None:
+    result = CliRunner().invoke(cli, ["converter", *args], catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+
+
+def test_ttf2otf(ttf_path: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    _run("ttf2otf", str(ttf_path), "-out", str(out), "--simplify", "2")
+    with TTFont(out / "test.otf") as font:
+        assert "CFF " in font
+
+
+def test_otf2ttf(otf_path: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    _run("otf2ttf", str(otf_path), "-out", str(out))
+    with TTFont(out / "test.ttf") as font:
+        assert "glyf" in font
+
+
+def test_ft2wf_with_web_options(ttf_path: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    _run(
+        "ft2wf",
+        str(ttf_path),
+        "-out",
+        str(out),
+        "--obfuscate-names",
+        "--remove-unused-glyphs",
+        "--remove-non-windows-names",
+        "--css-kit",
+    )
+    css = (out / "fonts.css").read_text(encoding="utf-8")
+    web_fonts = sorted(p.name for p in out.iterdir() if p.suffix in (".woff", ".woff2"))
+    assert len(web_fonts) == 2
+    assert all(name in css for name in web_fonts)
+    assert "IBM" not in css
+
+
+def test_ttc2sfnt(fonts_dir: Path, tmp_path: Path) -> None:
+    ttc = tmp_path / "fonts.ttc"
+    shutil.copy(fonts_dir / "IBMPlexSans.ttc", ttc)
+    out = tmp_path / "out"
+    out.mkdir()
+    _run("ttc2sfnt", str(ttc), "-out", str(out))
+    assert len(list(out.iterdir())) >= 2
+
+
+@pytest.mark.parametrize("output_in_input_dir", [True, False])
+def test_var2static(vf_path: Path, tmp_path: Path, output_in_input_dir: bool) -> None:
+    args = ["var2static", str(vf_path)]
+    out = vf_path.parent
+    if not output_in_input_dir:
+        out = tmp_path / "out"
+        args += ["-out", str(out)]
+    _run(*args)
+    statics = [p for p in out.iterdir() if p.name != vf_path.name]
+    assert len(statics) == 1

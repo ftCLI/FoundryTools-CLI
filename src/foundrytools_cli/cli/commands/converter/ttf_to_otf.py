@@ -38,6 +38,7 @@ def _build_out_file_name(font: Font, output_dir: Path | None, overwrite: bool = 
 def ttf2otf(
     font: Font,
     tolerance: float = 1.0,
+    simplify: int = 0,
     target_upm: int | None = None,
     correct_contours: bool = True,
     check_outlines: bool = False,
@@ -54,6 +55,9 @@ def ttf2otf(
         points but keeps shapes. High tolerance adds few points but may change shape. This option is
         only used in the ``qu2cu`` mode. Defaults to 1.0.
     :type tolerance: float
+    :param simplify: Merge adjacent smooth cubic segments to reduce the number of nodes; the
+        maximum deviation of a merge, as a multiple of ``tolerance``. 0 disables it.
+    :type simplify: int
     :param target_upm: The target UPM value for the converted font. Scaling is applied to the
         TrueTypefont before conversion, to avoid scaling a PostScript font (which in some cases can
         lead to corrupted outlines). Defaults to ``None``.
@@ -86,7 +90,7 @@ def ttf2otf(
     tolerance = tolerance / 1000 * font.t_head.units_per_em
 
     logger.info("Converting to OTF...")
-    font.to_otf(tolerance=tolerance, correct_contours=correct_contours)
+    font.to_otf(tolerance=tolerance, correct_contours=correct_contours, simplify=simplify)
 
     if check_outlines:
         logger.info("Checking outlines...")
