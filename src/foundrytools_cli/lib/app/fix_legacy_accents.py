@@ -1,6 +1,5 @@
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.constants import T_CMAP, T_GDEF, T_HMTX
-from foundrytools_cli.lib.core.tables import GdefTable
 
 # Code points of the legacy (spacing) accents.
 LEGACY_ACCENTS = frozenset(
@@ -55,11 +54,13 @@ def run(font: Font) -> set[str]:
     if T_GDEF not in font.ttfont or not font.ttfont[T_GDEF].table.GlyphClassDef:
         return set()
 
-    gdef = GdefTable(ttfont=font.ttfont)
+    gdef = font.t_gdef
     class_defs = gdef.table.table.GlyphClassDef.classDefs
     deleted = set()
     for name in _legacy_accent_glyphs(font):
         if class_defs.get(name) == 3:
             del class_defs[name]
             deleted.add(name)
+    if deleted:
+        gdef.mark_modified()
     return deleted

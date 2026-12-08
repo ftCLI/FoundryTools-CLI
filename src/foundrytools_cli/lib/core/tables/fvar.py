@@ -30,3 +30,4 @@ class FvarTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         Wraps a new ``table__f_v_a_r`` object.
         """
         self._table = value
+        self.mark_modified()

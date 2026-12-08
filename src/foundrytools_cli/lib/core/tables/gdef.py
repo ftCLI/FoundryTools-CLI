@@ -8,6 +8,8 @@ from foundrytools_cli.lib.core.tables.default import DefaultTbl
 class GdefTable(DefaultTbl):  # pylint: disable=too-few-public-methods
     """This class is a wrapper for the ``GDEF`` table."""
 
+    track_snapshot = False
+
     def __init__(self, ttfont: TTFont) -> None:
         """
         Initializes the ``GSUB`` table handler.
@@ -30,3 +32,4 @@ class GdefTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         Wraps a new ``table_G_D_E_F_`` object.
         """
         self._table = value
+        self.mark_modified()

@@ -428,9 +428,8 @@ def set_fs_selection(input_path: Path, **options: dict[str, Any]) -> None:
                     setattr(font.flags, attr, value)
                 elif hasattr(font.t_os_2.fs_selection, attr):
                     setattr(font.t_os_2.fs_selection, attr, value)
-        # IMPORTANT: 'head' is a dependency of 'OS/2'. If 'font.t_head.is_modified' is evaluated
-        # 'font.t_os_2.is_modified' to suppress fontTools warning about non-matching bits.
-        return font.t_head.is_modified or font.t_os_2.is_modified
+        # The style flags live in both OS/2 and head.
+        return font.is_modified
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()

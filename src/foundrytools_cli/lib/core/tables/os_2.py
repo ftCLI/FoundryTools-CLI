@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 from fontTools.misc.roundTools import otRound
 from fontTools.misc.textTools import num2binary
 from fontTools.otlLib.maxContextCalc import maxCtxFont
@@ -243,7 +241,6 @@ class OS2Table(DefaultTbl):  # pylint: disable=too-many-public-methods, too-many
         """
         super().__init__(ttfont=ttfont, table_tag=T_OS_2)
         self.fs_selection = FsSelection(self)
-        self._copy = deepcopy(self.table)
 
     @property
     def table(self) -> table_O_S_2f_2:
@@ -258,16 +255,7 @@ class OS2Table(DefaultTbl):  # pylint: disable=too-many-public-methods, too-many
         Wraps a new ``table_O_S_2f_2`` object.
         """
         self._table = value
-
-    @property
-    def is_modified(self) -> bool:
-        """
-        A property that returns True if the OS/2 table has been modified.
-
-        :return: True if the OS/2 table has been modified, False otherwise.
-        :rtype: bool
-        """
-        return self._copy.compile(self.ttfont) != self.table.compile(self.ttfont)
+        self.mark_modified()
 
     @property
     def version(self) -> int:

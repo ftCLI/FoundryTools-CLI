@@ -12,6 +12,8 @@ logger = logging.getLogger(__name__)
 class GsubTable(DefaultTbl):  # pylint: disable=too-few-public-methods
     """This class extends the fontTools ``GSUB`` table."""
 
+    track_snapshot = False
+
     def __init__(self, ttfont: TTFont) -> None:
         """
         Initializes the ``GSUB`` table handler.
@@ -34,6 +36,7 @@ class GsubTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         Wraps a new ``table_G_S_U_B_`` object.
         """
         self._table = value
+        self.mark_modified()
 
     def get_feature_tags(self) -> set[str]:
         """
@@ -66,9 +69,11 @@ class GsubTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         """
         for record in self.table.table.FeatureList.FeatureRecord:
             if record.Feature.FeatureParams and hasattr(record.Feature.FeatureParams, "UINameID"):
-                record.Feature.FeatureParams.UINameID = name_ids_map.get(
-                    record.Feature.FeatureParams.UINameID, record.Feature.FeatureParams.UINameID
-                )
+                old_id = record.Feature.FeatureParams.UINameID
+                new_id = name_ids_map.get(old_id, old_id)
+                if new_id != old_id:
+                    record.Feature.FeatureParams.UINameID = new_id
+                    self.mark_modified()
 
     def rename_feature(self, feature_tag: str, new_feature_tag: str) -> bool:
         """
@@ -102,6 +107,7 @@ class GsubTable(DefaultTbl):  # pylint: disable=too-few-public-methods
                 if feature_record.FeatureTag == feature_tag:
                     feature_record.FeatureTag = new_feature_tag
                     modified = True
+                    self.mark_modified()
 
             # Sort the feature records by tag. OTS warns if they are not sorted.
             self.sort_feature_records()
@@ -111,4 +117,8 @@ class GsubTable(DefaultTbl):  # pylint: disable=too-few-public-methods
     def sort_feature_records(self) -> None:
         """Sorts the feature records in the GSUB table by tag."""
         if hasattr(self.table.table, "FeatureList"):
-            self.table.table.FeatureList.FeatureRecord.sort(key=lambda x: x.FeatureTag)
+            records = self.table.table.FeatureList.FeatureRecord
+            old_order = [id(record) for record in records]
+            records.sort(key=lambda x: x.FeatureTag)
+            if [id(record) for record in records] != old_order:
+                self.mark_modified()

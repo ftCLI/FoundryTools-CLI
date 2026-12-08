@@ -12,6 +12,8 @@ from foundrytools_cli.lib.outlines.pathops import correct_glyf_contours
 class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
     """This class extends the fontTools ``glyf`` table."""
 
+    track_snapshot = False
+
     def __init__(self, ttfont: TTFont) -> None:
         """
         Initializes the ``glyf`` table handler.
@@ -34,6 +36,7 @@ class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         Wraps a new ``table__g_l_y_f`` object.
         """
         self._table = value
+        self.mark_modified()
 
     def correct_contours(
         self, remove_hinting: bool = True, ignore_errors: bool = True, min_area: int = 25
@@ -52,12 +55,15 @@ class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         :return: A set of glyph names that were modified.
         :rtype: set[str]
         """
-        return correct_glyf_contours(
+        fixed_glyphs = correct_glyf_contours(
             font=self.ttfont,
             remove_hinting=remove_hinting,
             ignore_errors=ignore_errors,
             min_area=min_area,
         )
+        if fixed_glyphs:
+            self.mark_modified()
+        return fixed_glyphs
 
     def add_extremes(self, remove_hinting: bool = True, tolerance: float = 1) -> set[str]:
         """
@@ -71,9 +77,12 @@ class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         :return: A set of glyph names that were modified.
         :rtype: set[str]
         """
-        return add_extremes_to_glyf(
+        modified_glyphs = add_extremes_to_glyf(
             font=self.ttfont, remove_hinting=remove_hinting, tolerance=tolerance
         )
+        if modified_glyphs:
+            self.mark_modified()
+        return modified_glyphs
 
     def decompose_glyph(self, glyph_name: str) -> None:
         """
@@ -89,6 +98,7 @@ class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         tt_pen = TTGlyphPen(None)
         dc_pen.replay(tt_pen)
         self.table[glyph_name] = tt_pen.glyph()
+        self.mark_modified()
 
     def decompose_all(self) -> set[str]:
         """
@@ -159,4 +169,6 @@ class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
             glyph.components = components
             self.table[glyph_name] = glyph
 
+        if fixed_glyphs:
+            self.mark_modified()
         return fixed_glyphs

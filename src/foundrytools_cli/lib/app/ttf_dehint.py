@@ -21,6 +21,7 @@ def run(font: Font) -> bool:
 
     try:
         dehint(font.ttfont, verbose=False)
+        font.mark_modified()
         return True
     except Exception as e:
         raise TTFDehintError(e) from e

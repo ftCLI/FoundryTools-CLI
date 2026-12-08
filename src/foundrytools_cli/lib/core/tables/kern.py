@@ -30,6 +30,7 @@ class KernTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         Wraps a new ``table__k_e_r_n`` object.
         """
         self._table = value
+        self.mark_modified()
 
     def remove_unmapped_glyphs(self) -> bool:
         """Removes unmapped glyphs from the ``kern`` table."""

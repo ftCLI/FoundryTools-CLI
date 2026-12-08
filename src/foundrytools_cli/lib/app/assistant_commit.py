@@ -62,7 +62,10 @@ def _set_cff_names(font: Font, name_set: NameSet) -> bool:
     top_dict.FamilyName = name_set.cff_family_name
     top_dict.Weight = name_set.cff_weight
     top_dict.version = name_set.cff_version
-    return _cff_names(font) != before
+    changed = _cff_names(font) != before
+    if changed:
+        font.t_cff_.mark_modified()
+    return changed
 
 
 def run(font: Font, row: FontRow, options: NamingOptions) -> tuple[bool, NameSet]:

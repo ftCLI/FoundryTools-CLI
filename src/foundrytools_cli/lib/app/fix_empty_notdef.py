@@ -151,10 +151,12 @@ def run(font: Font) -> bool:
             )
             charstring.compile()
             font.t_cff_.top_dict.CharStrings[NOTDEF].setBytecode(charstring.bytecode)
+            font.t_cff_.mark_modified()
 
         if font.is_tt:
             glyph = draw_notdef_glyf(font=font, width=width, height=height, thickness=thickness)
             font.t_glyf.table[NOTDEF] = glyph
+            font.t_glyf.mark_modified()
 
         font.t_hmtx.table[NOTDEF] = (width, 0)
 

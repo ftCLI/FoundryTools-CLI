@@ -30,12 +30,16 @@ HINTING_ATTRS = (
     "ExpansionFactor",
 )
 
+_NAME_ATTRS = ("version", "Notice", "Copyright", "FullName", "FamilyName", "Weight", "UniqueID")
+
 
 class CFFTable(DefaultTbl):
     """
     A class that wraps and manages the CFF table of a font, providing methods to manipulate
     hinting data, font names, and glyph contours.
     """
+
+    track_snapshot = False
 
     def __init__(self, ttfont: TTFont) -> None:
         """
@@ -60,6 +64,7 @@ class CFFTable(DefaultTbl):
         Wraps a new ``table_C_F_F_`` object.
         """
         self._table = value
+        self.mark_modified()
 
     @property
     def top_dict(self) -> TopDict:
@@ -103,27 +108,53 @@ class CFFTable(DefaultTbl):
         """
         for attr, value in kwargs.items():
             setattr(self.private_dict, attr, value)
+        if kwargs:
+            self.mark_modified()
 
     def _restore_hinting_data(self) -> None:
         """Restore the original hinting data to the ``CFF`` table."""
         for attr in HINTING_ATTRS:
             setattr(self.private_dict, attr, self._raw_dict_copy.get(attr))
 
-    def set_names(self, **kwargs: dict[str, str]) -> None:
+    def _names_state(self) -> tuple[Any, ...]:
+        """Return the font names and the name values of ``topDictIndex[0]``."""
+        top_dict = self.top_dict
+        loaded = vars(top_dict)
+        values = []
+        for attr in _NAME_ATTRS:
+            # Avoid getattr(), which loads the value from rawDict into an attribute.
+            if attr in loaded:
+                values.append(loaded[attr])
+            elif attr in top_dict.rawDict:
+                values.append(top_dict.converters[attr].read(top_dict, top_dict.rawDict[attr]))
+            else:
+                values.append(None)
+        return tuple(self.table.cff.fontNames), tuple(values)
+
+    def set_names(self, **kwargs: dict[str, str]) -> bool:
         """
         Sets the ``cff.fontNames[0]`` and ``topDictIndex[0]`` values.
 
         :param kwargs: The values to set in the CFF table.
         :type kwargs: dict[str, str]
+        :return: ``True`` if the names were changed, ``False`` otherwise.
+        :rtype: bool
         """
-        font_name = str(kwargs.get("fontNames"))
-        if font_name:
-            self._set_cff_font_names(font_name=font_name)
-            del kwargs["fontNames"]
+        before = self._names_state()
+        font_name = kwargs.pop("fontNames", None)
+        if font_name is not None:
+            self._set_cff_font_names(font_name=str(font_name))
 
         top_dict_names: dict[str, str] = {k: str(v) for k, v in kwargs.items() if v is not None}
         if top_dict_names:
             self._set_top_dict_names(top_dict_names)
+        return self._mark_if_changed(before)
+
+    def _mark_if_changed(self, before: tuple[Any, ...]) -> bool:
+        changed = self._names_state() != before
+        if changed:
+            self.mark_modified()
+        return changed
 
     def _set_cff_font_names(self, font_name: str) -> None:
         """
@@ -144,19 +175,25 @@ class CFFTable(DefaultTbl):
         for attr_name, attr_value in names.items():
             setattr(self.top_dict, attr_name, attr_value)
 
-    def del_names(self, **kwargs: dict[str, str]) -> None:
+    def del_names(self, **kwargs: dict[str, str]) -> bool:
         """
         Deletes names from ``topDictIndex[0]`` using the provided keyword arguments.
 
         :param kwargs: The names to delete from the ``CFF`` table ``TopDict``.
         :type kwargs: dict[str, str]
+        :return: ``True`` if the names were changed, ``False`` otherwise.
+        :rtype: bool
         """
+        before = self._names_state()
         for k, v in kwargs.items():
             if v is not None:
                 with contextlib.suppress(KeyError):
                     del self.top_dict.rawDict[k]
+                # A value already read is stored as an attribute, which is what gets compiled.
+                vars(self.top_dict).pop(k, None)
+        return self._mark_if_changed(before)
 
-    def find_replace(self, old_string: str, new_string: str) -> None:
+    def find_replace(self, old_string: str, new_string: str) -> bool:
         """
         Find and replace a string in the ``CFF`` table.
 
@@ -164,9 +201,13 @@ class CFFTable(DefaultTbl):
         :type old_string: str
         :param new_string: The string to replace the old string with.
         :type new_string: str
+        :return: ``True`` if the names were changed, ``False`` otherwise.
+        :rtype: bool
         """
+        before = self._names_state()
         self._find_replace_in_font_names(old_string=old_string, new_string=new_string)
         self._find_replace_in_top_dict(old_string=old_string, new_string=new_string)
+        return self._mark_if_changed(before)
 
     def _find_replace_in_font_names(self, old_string: str, new_string: str) -> None:
         cff_font_names = self.table.cff.fontNames[0]
@@ -201,6 +242,7 @@ class CFFTable(DefaultTbl):
         self.table.cff.remove_hints()
         if not drop_hinting_data:
             self._restore_hinting_data()
+        self.mark_modified()
 
     def round_coordinates(self, drop_hinting_data: bool = False) -> set[str]:
         """
@@ -250,6 +292,8 @@ class CFFTable(DefaultTbl):
         if not drop_hinting_data:
             self._restore_hinting_data()
 
+        if rounded_charstrings:
+            self.mark_modified()
         return rounded_charstrings
 
     def correct_contours(
@@ -287,6 +331,8 @@ class CFFTable(DefaultTbl):
         )
         if not drop_hinting_data:
             self._restore_hinting_data()
+        if fixed_glyphs:
+            self.mark_modified()
         return fixed_glyphs
 
     def add_extremes(
@@ -319,4 +365,6 @@ class CFFTable(DefaultTbl):
         )
         if not drop_hinting_data:
             self._restore_hinting_data()
+        if modified_glyphs:
+            self.mark_modified()
         return modified_glyphs
