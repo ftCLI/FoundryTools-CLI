@@ -7,6 +7,7 @@ import pytest
 from click.testing import CliRunner
 
 from foundrytools_cli.__main__ import cli
+from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.assistant.fonts_data import read_fonts_data, write_fonts_data
 
@@ -106,3 +107,43 @@ def test_ui_styles_mapping_editor(family_dir: Path) -> None:
     invoke("ui", str(family_dir), input_=keys)
     text = (family_dir / "ftCLI_files" / "styles_mapping.json").read_text(encoding="utf-8")
     assert '"450"' in text and "Kursiv" in text
+
+
+def test_optical_sizes_and_collisions(tmp_path: Path, fonts_dir: Path) -> None:
+    folder = tmp_path / "tribune"
+    folder.mkdir()
+    styles = ("Black", "BlackCaption", "BlackDisplayItalic")
+    for style in styles:
+        shutil.copy(fonts_dir / "IBMPlexSans-Regular.ttf", folder / f"TribuneVariable-{style}.ttf")
+    invoke("init", str(folder))
+    before = {p.name: p.read_bytes() for p in folder.glob("*.ttf")}
+
+    # Every font has the same names: commit refuses to write.
+    messages: list[str] = []
+    sink = logger.add(messages.append, level="ERROR", format="{message}")
+    try:
+        invoke("commit", str(folder))
+    finally:
+        logger.remove(sink)
+    assert any("Same PostScript name" in m for m in messages)
+    assert {p.name: p.read_bytes() for p in folder.glob("*.ttf")} == before
+
+    # Set the family name and recalculate from the file names: optical sizes are recognized.
+    invoke("ui", str(folder), input_="f\nTribune\ny\nc\n0\ny\nx\n")
+    rows = read_fonts_data(folder / "ftCLI_files" / "fonts_data.csv")
+    assert [r.optical for r in rows] == ["", "Caption", "Display"]
+
+    invoke("commit", str(folder))
+    with Font(folder / "TribuneVariable-BlackDisplayItalic.ttf") as font:
+        assert font.t_name.get_debug_name(6) == "TribuneDisplay-BlackItalic"
+        assert font.t_name.get_debug_name(16) == "Tribune Display"
+        assert font.t_name.get_debug_name(17) == "Black Italic"
+    with Font(folder / "TribuneVariable-Black.ttf") as font:
+        assert font.t_name.get_debug_name(6) == "Tribune-Black"
+
+
+def test_ui_set_optical_size(family_dir: Path) -> None:
+    # Select only the first row, set its optical size to Caption, exit.
+    invoke("ui", str(family_dir), input_="d\n2\n2\np\ncapt\ny\nx\n")
+    rows = read_fonts_data(family_dir / "ftCLI_files" / "fonts_data.csv")
+    assert [(r.opt, r.optical) for r in rows] == [("Capt", "Caption"), ("", "")]

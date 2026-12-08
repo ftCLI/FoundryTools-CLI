@@ -292,3 +292,106 @@ def test_commit(fixture: str, request: pytest.FixtureRequest) -> None:
     with Font(path) as font:
         modified, _ = assistant_commit.run(font, row, options)
         assert not modified
+
+
+# Optical sizes ----------------------------------------------------------------------------------
+
+
+def optical_row(weight: int = 900, optical: str = "", italic: bool = False) -> FontRow:
+    row = make_row(family="Tribune", weight=weight, italic=italic)
+    row.set_optical(optical, MAPPING)
+    return row
+
+
+@pytest.mark.parametrize(
+    ("string", "weight", "optical", "italic"),
+    [
+        ("TribuneVariable-BlackCaptionItalic", 900, "Caption", True),
+        ("TribuneVariable-ExtraLightDisplay", 275, "Display", False),
+        ("TribuneVariable-Headline", None, "Headline", False),
+        ("TribuneVariable-Black", 900, None, False),
+        ("tribunevariable-boldsubheaditalic", 700, "Subhead", True),
+    ],
+)
+def test_match_optical_size(string: str, weight: int, optical: str, italic: bool) -> None:
+    match = match_style_words(string, MAPPING, "Tribune Variable")
+    assert match.weight_class == weight
+    assert match.italic == italic
+    found = None if match.optical is None else MAPPING.optical_sizes[match.optical][1]
+    assert found == optical
+
+
+def test_optical_size_in_family() -> None:
+    names = build_names(optical_row(optical="Caption", italic=True), INFO, NamingOptions()).names
+    assert names[1] == "Tribune Caption Black"
+    assert names[2] == "Italic"
+    assert names[4] == "Tribune Caption Black Italic"
+    assert names[6] == "TribuneCaption-BlackItalic"
+    assert names[16] == "Tribune Caption"
+    assert names[17] == "Black Italic"
+
+
+def test_optical_size_super_family_and_shortening() -> None:
+    row = optical_row(optical="Caption")
+    names = build_names(row, INFO, NamingOptions(super_family=True)).names
+    assert names[16] == "Tribune"
+    assert names[17] == "Caption Black"
+    assert names[6] == "Tribune-CaptionBlack"
+    names = build_names(row, INFO, NamingOptions(shorten_optical={6, 16})).names
+    assert names[6] == "TribuneCapt-Black"
+    assert names[16] == "Tribune Capt"
+
+
+def test_text_optical_size_is_elided() -> None:
+    names = build_names(optical_row(optical="Text"), INFO, NamingOptions()).names
+    assert names[16] == "Tribune"
+    names = build_names(
+        optical_row(optical="Text"), INFO, NamingOptions(keep_optical_elidable=True)
+    )
+    assert names.names[16] == "Tribune Text"
+
+
+def test_name_collisions() -> None:
+    from foundrytools_cli.lib.assistant.naming import find_name_collisions
+
+    rows = [optical_row(), optical_row(), optical_row(optical="Caption")]
+    for i, row in enumerate(rows):
+        row.file_name = f"{i}.ttf"
+    collisions = find_name_collisions(rows, NamingOptions())
+    assert len(collisions) == 2  # PostScript name and family/subfamily
+    assert all("0.ttf, 1.ttf" in c for c in collisions)
+    rows[1].set_optical("Display", MAPPING)
+    assert find_name_collisions(rows, NamingOptions()) == []
+
+
+def test_optical_size_from_stat(ttf_path: Path) -> None:
+    from fontTools.otlLib.builder import buildStatTable
+
+    with Font(ttf_path) as font:
+        assert row_from_font(font, MAPPING, ttf_path.parent).optical == ""
+        axes = [
+            {"tag": "opsz", "name": "Optical size", "values": [{"value": 8, "name": "Caption"}]}
+        ]
+        buildStatTable(font.ttfont, axes)
+        row = row_from_font(font, MAPPING, ttf_path.parent)
+        assert (row.opt, row.optical) == ("Capt", "Caption")
+        # An elidable value (the text size) means no optical size word.
+        axes[0]["values"] = [{"value": 12, "name": "Text", "flags": 0x2}]
+        buildStatTable(font.ttfont, axes)
+        assert row_from_font(font, MAPPING, ttf_path.parent).optical == ""
+
+
+def test_files_without_optical_sizes(tmp_path: Path) -> None:
+    mapping_file = tmp_path / "styles_mapping.json"
+    StylesMapping().save(mapping_file)
+    data = json.loads(mapping_file.read_text())
+    del data["optical_sizes"]
+    mapping_file.write_text(json.dumps(data))
+    assert StylesMapping.load(mapping_file).optical_sizes == MAPPING.optical_sizes
+
+    csv_file = tmp_path / "fonts_data.csv"
+    write_fonts_data(csv_file, [make_row()])
+    lines = csv_file.read_text().splitlines()
+    csv_file.write_text("\n".join(",".join(line.split(",")[:-2]) for line in lines) + "\n")
+    (row,) = read_fonts_data(csv_file)
+    assert (row.opt, row.optical) == ("", "")
