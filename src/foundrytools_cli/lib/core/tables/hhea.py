@@ -1,5 +1,4 @@
 import math
-from copy import deepcopy
 
 from fontTools.misc.roundTools import otRound
 from fontTools.ttLib import TTFont
@@ -20,7 +19,6 @@ class HheaTable(DefaultTbl):
         :type ttfont: TTFont
         """
         super().__init__(ttfont=ttfont, table_tag=T_HHEA)
-        self._copy = deepcopy(self.table)
 
     @property
     def table(self) -> table__h_h_e_a:
@@ -35,16 +33,7 @@ class HheaTable(DefaultTbl):
         Wraps a new ``table__h_h_e_a`` object.
         """
         self._table = value
-
-    @property
-    def is_modified(self) -> bool:
-        """
-        A read-only property that returns whether the ``hhea`` table has been modified.
-
-        :return: Whether the ``hhea`` table has been modified.
-        :rtype: bool
-        """
-        return self._copy.compile(self.ttfont) != self.table.compile(self.ttfont)
+        self.mark_modified()
 
     @property
     def ascent(self) -> int:

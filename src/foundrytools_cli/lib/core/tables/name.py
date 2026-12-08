@@ -1,6 +1,5 @@
 # pylint: disable=too-many-public-methods
 from collections.abc import Iterable
-from copy import deepcopy
 
 from fontTools.misc.timeTools import timestampToString
 from fontTools.ttLib import TTFont
@@ -15,6 +14,15 @@ from foundrytools_cli.lib.constants import T_HEAD, T_NAME, T_OS_2, NameIds
 from foundrytools_cli.lib.core.tables.default import DefaultTbl
 
 
+def _encoded(record: NameRecord) -> bytes:
+    """Return the string of a name record as it is compiled."""
+    try:
+        return bytes(record.toBytes())
+    except (UnicodeError, LookupError):
+        # A string that cannot be encoded can't be compiled either: compare its repr.
+        return repr(record.string).encode()
+
+
 class NameTable(DefaultTbl):
     """This class extends the fontTools ``name`` table."""
 
@@ -26,8 +34,17 @@ class NameTable(DefaultTbl):
         :type ttfont: TTFont
         """
         super().__init__(ttfont=ttfont, table_tag=T_NAME)
-        self._copy = deepcopy(self.table)
-        self._is_modified = False
+
+    def _state(self) -> list[tuple[int, int, int, int, bytes]]:
+        """
+        The name records as they are compiled: sorted, so that records only moved within the list
+        are not reported as a change, and encoded, so that a ``str`` and the ``bytes`` decompiled
+        from the file compare equal.
+        """
+        return sorted(
+            (rec.platformID, rec.platEncID, rec.langID, rec.nameID, _encoded(rec))
+            for rec in self.table.names
+        )
 
     @property
     def table(self) -> table__n_a_m_e:
@@ -42,17 +59,7 @@ class NameTable(DefaultTbl):
         Wraps a new ``table__n_a_m_e`` object.
         """
         self._table = value
-
-    @property
-    def is_modified(self) -> bool:
-        """
-        Compiles the original and current ``name`` tables and compares them to determine if the
-        table has been modified.
-
-        :return: Whether the ``name`` table has been modified.
-        :rtype: bool
-        """
-        return self._copy.compile(self.ttfont) != self.table.compile(self.ttfont)
+        self.mark_modified()
 
     def set_name(
         self,

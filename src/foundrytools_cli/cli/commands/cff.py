@@ -57,8 +57,7 @@ def set_names(input_path: Path, **options: dict[str, Any]) -> None:
     ensure_at_least_one_param(click.get_current_context())
 
     def task(font: Font, **kwargs: dict[str, str]) -> bool:
-        font.t_cff_.set_names(**kwargs)
-        return True
+        return font.t_cff_.set_names(**kwargs)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_tt = True
@@ -81,8 +80,7 @@ def del_names(input_path: Path, **options: dict[str, Any]) -> None:
     ensure_at_least_one_param(click.get_current_context())
 
     def task(font: Font, **kwargs: dict[str, str]) -> bool:
-        font.t_cff_.del_names(**kwargs)
-        return True
+        return font.t_cff_.del_names(**kwargs)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_tt = True
@@ -117,8 +115,7 @@ def find_replace(input_path: Path, **options: dict[str, Any]) -> None:
     """
 
     def task(font: Font, old_string: str, new_string: str) -> bool:
-        font.t_cff_.find_replace(old_string, new_string)
-        return True
+        return font.t_cff_.find_replace(old_string, new_string)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_tt = True

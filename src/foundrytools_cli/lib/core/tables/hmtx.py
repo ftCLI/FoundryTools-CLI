@@ -30,6 +30,7 @@ class HmtxTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         Wraps a new ``table__h_m_t_x`` object.
         """
         self._table = value
+        self.mark_modified()
 
     def fix_non_breaking_space_width(self) -> bool:
         """

@@ -2,7 +2,7 @@ import hashlib
 from io import BytesIO
 from pathlib import Path
 from types import TracebackType
-from typing import Literal
+from typing import Literal, TypeVar
 
 from fontTools.misc.cliTools import makeOutputFileName
 from fontTools.ttLib import TTFont
@@ -29,6 +29,9 @@ from foundrytools_cli.lib.core.tables import (
     OS2Table,
     PostTable,
 )
+from foundrytools_cli.lib.core.tables.default import DefaultTbl
+
+_R = TypeVar("_R")
 
 __all__ = [
     "SUBSETTER_DEFAULTS",
@@ -75,6 +78,7 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         self._file: Path | None = None
         self._bytesio: BytesIO | None = None
         self._ttfont: TTFont | None = None
+        self._modified = False
         self._init_font(font_source, lazy, recalc_bboxes, recalc_timestamp)
         self._init_tables()  # Ensure tables are initialized before flags
         self.flags = StyleFlags(self)
@@ -132,7 +136,11 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         """
         Initialize all font table attributes to None. This method sets up the initial state
         for each table in the font, ensuring that they are ready to be loaded when accessed.
+
+        Before the wrappers are dropped, their modified state is stored in the font, so that
+        ``is_modified`` survives a reload.
         """
+        self._store_tables_state()
         self._cff: CFFTable | None = None
         self._cmap: CmapTable | None = None
         self._fvar: FvarTable | None = None
@@ -146,6 +154,66 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         self._name: NameTable | None = None
         self._os_2: OS2Table | None = None
         self._post: PostTable | None = None
+
+    def _loaded_tables(self) -> list[DefaultTbl]:
+        """Return the table wrappers that have been loaded."""
+        tables = (getattr(self, attr, None) for attr, _ in TABLES_LOOKUP.values())
+        return [table for table in tables if table is not None]
+
+    def _store_tables_state(self) -> None:
+        """Store the modified state of the loaded table wrappers in the font."""
+        if any(table.is_modified for table in self._loaded_tables()):
+            self._modified = True
+
+    def _reset_table(self, table_tag: str) -> None:
+        """
+        Drop the wrapper of a table that has been replaced in the ``TTFont``, storing its modified
+        state first.
+        """
+        table_attr, _ = TABLES_LOOKUP[table_tag]
+        table = getattr(self, table_attr, None)
+        if table is not None and table.is_modified:
+            self._modified = True
+        setattr(self, table_attr, None)
+
+    def _replace_ttfont(self, value: TTFont, modified: bool) -> None:
+        """
+        Replace the ``TTFont`` object and drop the table wrappers bound to the old one.
+
+        :param value: The new ``TTFont`` object.
+        :param modified: Whether the replacement is a modification of the font (``False`` for a
+            plain reload).
+        """
+        self._init_tables()
+        self._ttfont = value
+        if modified:
+            self._modified = True
+        self.flags = StyleFlags(self)
+
+    @property
+    def is_modified(self) -> bool:
+        """
+        ``True`` if the font has been modified since it was loaded.
+
+        The font is modified if any loaded table wrapper reports a modification (see
+        :attr:`foundrytools_cli.lib.core.tables.default.DefaultTbl.is_modified`), if
+        :meth:`mark_modified` was called, or if a ``Font`` method that changes the font reported a
+        change. The state survives :meth:`reload`.
+
+        :return: Whether the font has been modified.
+        :rtype: bool
+        """
+        return self._modified or any(table.is_modified for table in self._loaded_tables())
+
+    def mark_modified(self) -> None:
+        """Flag the font as modified, e.g. after changing ``self.ttfont`` directly."""
+        self._modified = True
+
+    def _mark_if(self, result: _R) -> _R:
+        """Flag the font as modified if ``result`` is truthy, and return ``result``."""
+        if result:
+            self._modified = True
+        return result
 
     def _get_table(self, table_tag: str):  # type: ignore
         table_attr, table_cls = TABLES_LOOKUP[table_tag]
@@ -235,10 +303,13 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         """
         Set the underlying ``TTFont`` object of the font.
 
+        The table wrappers bound to the old ``TTFont`` are dropped and the font is flagged as
+        modified.
+
         Args:
             value: The ``TTFont`` object of the font.
         """
-        self._ttfont = value
+        self._replace_ttfont(value, modified=True)
 
     @property
     def t_cff_(self) -> CFFTable:
@@ -477,9 +548,10 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         buf = BytesIO()
         self.ttfont.save(buf)
         buf.seek(0)
-        self.ttfont = TTFont(buf, recalcBBoxes=recalc_bboxes, recalcTimestamp=recalc_timestamp)
-        self._init_tables()
-        self.flags = StyleFlags(self)
+        self._replace_ttfont(
+            TTFont(buf, recalcBBoxes=recalc_bboxes, recalcTimestamp=recalc_timestamp),
+            modified=False,
+        )
         buf.close()
 
     def rebuild(self) -> None:
@@ -489,10 +561,9 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         buf = BytesIO()
         self.ttfont.saveXML(buf)
         buf.seek(0)
-        self.ttfont = TTFont(recalcBBoxes=recalc_bboxes, recalcTimestamp=recalc_timestamp)
-        self.ttfont.importXML(buf)
-        self._init_tables()
-        self.flags = StyleFlags(self)
+        ttfont = TTFont(recalcBBoxes=recalc_bboxes, recalcTimestamp=recalc_timestamp)
+        ttfont.importXML(buf)
+        self._replace_ttfont(ttfont, modified=True)
         buf.close()
 
     def get_file_ext(self) -> str:
@@ -587,10 +658,12 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
     def to_woff(self) -> None:
         """Convert a font to WOFF. See :func:`foundrytools_cli.lib.core.conversion.to_woff`."""
         conversion.to_woff(self)
+        self._modified = True
 
     def to_woff2(self) -> None:
         """Convert a font to WOFF2. See :func:`foundrytools_cli.lib.core.conversion.to_woff2`."""
         conversion.to_woff2(self)
+        self._modified = True
 
     def to_ttf(
         self, max_err: float = 1.0, reverse_direction: bool = True, correct_contours: bool = True
@@ -605,6 +678,7 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
             reverse_direction=reverse_direction,
             correct_contours=correct_contours,
         )
+        self._modified = True
 
     def to_otf(
         self, tolerance: float = 1.0, correct_contours: bool = True, simplify: int = 0
@@ -616,12 +690,15 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         conversion.to_otf(
             self, tolerance=tolerance, correct_contours=correct_contours, simplify=simplify
         )
+        self._modified = True
 
     def ensure_postscript_name(self) -> None:
         """
         Build the PostScript name (name ID 6) from the family and subfamily names if it is missing.
         See :func:`foundrytools_cli.lib.core.conversion.ensure_postscript_name`.
         """
+        if const.T_NAME in self.ttfont:
+            _ = self.t_name  # load the wrapper, so that its snapshot sees the change
         conversion.ensure_postscript_name(self)
 
     def obfuscate_names(self) -> tuple[str, str]:
@@ -657,6 +734,7 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
             top_dict = cff.topDictIndex[0]
             top_dict.FullName = new_ps
             top_dict.FamilyName = new_family
+        self._modified = True
         return new_family, new_ps
 
     def remove_non_windows_names(self) -> int:
@@ -669,7 +747,7 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         name_table = self.ttfont[const.T_NAME]
         before = len(name_table.names)
         name_table.names = [record for record in name_table.names if record.platformID == 3]
-        return before - len(name_table.names)
+        return self._mark_if(before - len(name_table.names))
 
     def get_features(self) -> tuple[str, ...]:
         """
@@ -690,6 +768,7 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
     def to_sfnt(self) -> None:
         """Convert a font to SFNT. See :func:`foundrytools_cli.lib.core.conversion.to_sfnt`."""
         conversion.to_sfnt(self)
+        self._modified = True
 
     def calc_italic_angle(self, min_slant: float = 2.0) -> float:
         """
@@ -729,6 +808,7 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
             return
 
         scale_upem(self.ttfont, new_upem=target_upm)
+        self._modified = True
 
     def correct_contours(
         self,
@@ -765,10 +845,12 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         Removes glyphs from the font using the fontTools subsetter. See
         :func:`foundrytools_cli.lib.core.glyphs.remove_glyphs`.
         """
-        return glyphs.remove_glyphs(
-            self,
-            glyph_names_to_remove=glyph_names_to_remove,
-            glyph_ids_to_remove=glyph_ids_to_remove,
+        return self._mark_if(
+            glyphs.remove_glyphs(
+                self,
+                glyph_names_to_remove=glyph_names_to_remove,
+                glyph_ids_to_remove=glyph_ids_to_remove,
+            )
         )
 
     def remove_unused_glyphs(self) -> set[str]:
@@ -776,28 +858,28 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         Remove glyphs that are not reachable by Unicode values or by substitution rules in the font.
         See :func:`foundrytools_cli.lib.core.glyphs.remove_unused_glyphs`.
         """
-        return glyphs.remove_unused_glyphs(self)
+        return self._mark_if(glyphs.remove_unused_glyphs(self))
 
     def rename_glyph(self, old_name: str, new_name: str) -> bool:
         """
         Rename a single glyph in the font. See
         :func:`foundrytools_cli.lib.core.glyphs.rename_glyph`.
         """
-        return glyphs.rename_glyph(self, old_name=old_name, new_name=new_name)
+        return self._mark_if(glyphs.rename_glyph(self, old_name=old_name, new_name=new_name))
 
     def rename_glyphs(self, new_glyph_order: list[str]) -> bool:
         """
         Rename the glyphs in the font based on the new glyph order. See
         :func:`foundrytools_cli.lib.core.glyphs.rename_glyphs`.
         """
-        return glyphs.rename_glyphs(self, new_glyph_order=new_glyph_order)
+        return self._mark_if(glyphs.rename_glyphs(self, new_glyph_order=new_glyph_order))
 
     def set_production_names(self) -> list[tuple[str, str]]:
         """
         Set the production names for the glyphs in the font. See
         :func:`foundrytools_cli.lib.core.glyphs.set_production_names`.
         """
-        return glyphs.set_production_names(self)
+        return self._mark_if(glyphs.set_production_names(self))
 
     def sort_glyphs(
         self, sort_by: Literal["unicode", "alphabetical", "cannedDesign"] = "unicode"
@@ -806,21 +888,29 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         Reorder the glyphs based on the Unicode values, alphabetical order, or canned design order.
         See :func:`foundrytools_cli.lib.core.glyphs.sort_glyphs`.
         """
-        return glyphs.sort_glyphs(self, sort_by=sort_by)
+        return self._mark_if(glyphs.sort_glyphs(self, sort_by=sort_by))
 
     def subroutinize(self) -> bool:
         """
         Subroutinize the CFF table of a font. See
         :func:`foundrytools_cli.lib.core.glyphs.subroutinize`.
         """
-        return glyphs.subroutinize(self)
+        result = glyphs.subroutinize(self)
+        # cffsubr replaces the CFF table: drop the wrapper bound to the old one.
+        self._reset_table(const.T_CFF)
+        self._modified = True
+        return result
 
     def desubroutinize(self) -> bool:
         """
         Desubroutinize the CFF table of a font. See
         :func:`foundrytools_cli.lib.core.glyphs.desubroutinize`.
         """
-        return glyphs.desubroutinize(self)
+        result = glyphs.desubroutinize(self)
+        # cffsubr replaces the CFF table: drop the wrapper bound to the old one.
+        self._reset_table(const.T_CFF)
+        self._modified = True
+        return result
 
     def del_table(self, table_tag: str) -> bool:
         """
@@ -829,8 +919,13 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         :param table_tag: The table tag.
         :type table_tag: str
         """
-        if table_tag not in self.ttfont.reader.tables:
+        if table_tag not in self.ttfont:
             return False
 
-        self.ttfont.reader.tables.pop(table_tag, None)
+        # ``del`` removes the table whether it has been loaded or not; popping it from
+        # ``reader.tables`` alone leaves a loaded table in the font.
+        del self.ttfont[table_tag]
+        if table_tag in TABLES_LOOKUP:
+            self._reset_table(table_tag)
+        self._modified = True
         return True

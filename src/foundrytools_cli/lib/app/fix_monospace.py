@@ -101,6 +101,7 @@ def run(font: Font) -> bool:
 
             if font.is_ps and not font.t_cff_.top_dict.isFixedPitch:
                 font.t_cff_.top_dict.isFixedPitch = True
+                font.t_cff_.mark_modified()
                 modified = True
 
             return modified
