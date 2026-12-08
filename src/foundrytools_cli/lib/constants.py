@@ -15,6 +15,9 @@ TTF_EXTENSION = ".ttf"
 WOFF_EXTENSION = ".woff"
 WOFF2_EXTENSION = ".woff2"
 
+WINDOWS_EN_US = (3, 1, 0x409)  # Windows, Unicode BMP, English (US)
+MAC_ROMAN_ENGLISH = (1, 0, 0)  # Macintosh, Roman, English
+
 MIN_UPM = 16
 MAX_UPM = 16384
 MIN_US_WEIGHT_CLASS = 1
@@ -26,6 +29,7 @@ MAX_US_WIDTH_CLASS = 9
 T_CFF = "CFF "
 T_CMAP = "cmap"
 T_CVAR = "cvar"
+T_DSIG = "DSIG"
 T_FPGM = "fpgm"
 T_FVAR = "fvar"
 T_GDEF = "GDEF"

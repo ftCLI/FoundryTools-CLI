@@ -23,16 +23,18 @@ def run(font: Font) -> bool:
     if not font.is_tt:
         raise NotImplementedError("Not a TrueType font.")
 
+    flavor = font.ttfont.flavor
     try:
         with BytesIO() as buffer:
-            flavor = font.ttfont.flavor
             font.ttfont.flavor = None
             font.save(buffer, reorder_tables=None)
             data = ttfautohint(in_buffer=buffer.getvalue(), no_info=True)
-            hinted_font = TTFont(BytesIO(data), recalcTimestamp=False)
-            hinted_font[T_HEAD].modified = font.t_head.modified_timestamp
-            font.ttfont = hinted_font
-            font.ttfont.flavor = flavor
-            return True
+        hinted_font = TTFont(BytesIO(data), recalcTimestamp=False)
+        hinted_font[T_HEAD].modified = font.t_head.modified_timestamp
     except Exception as e:
+        # Leave the font as it was, WOFF/WOFF2 flavor included.
+        font.ttfont.flavor = flavor
         raise TTFAutohintError(e) from e
+    hinted_font.flavor = flavor
+    font.ttfont = hinted_font
+    return True

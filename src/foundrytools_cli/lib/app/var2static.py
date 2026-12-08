@@ -108,6 +108,7 @@ def create_static_instance(
             optimize=True,
             overlap=overlap,
             updateFontNames=update_font_names,
+            downgradeCFF2="CFF2" in var_font.ttfont,
         )
     )
 
@@ -210,14 +211,21 @@ def run(
         # and subfamilyNameID and to update the name table.
         is_existing_instance, instance = get_existing_instance(var_font, instance)
 
-        if is_existing_instance:
-            static_font = create_static_instance(var_font, instance, update_font_names, overlap)
-        else:
+        names_updated = False
+        static_font = None
+        if is_existing_instance and update_font_names:
+            try:
+                static_font = create_static_instance(var_font, instance, True, overlap)
+                names_updated = True
+            except (ValueError, AttributeError, KeyError):
+                # Incomplete STAT/name data for this instance: rebuild the names below.
+                static_font = None
+        if static_font is None:
             static_font = create_static_instance(var_font, instance, False, overlap)
 
         # We update the name table with the instance coordinates if the instance is non-existing or
         # if the name table cannot be updated.
-        if not is_existing_instance or not update_font_names:
+        if not names_updated:
             update_name_table(var_font, static_font, instance)
 
         cleanup_static_font(static_font)

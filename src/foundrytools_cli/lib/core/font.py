@@ -1,4 +1,6 @@
 import contextlib
+import hashlib
+import logging
 import math
 from collections.abc import Generator
 from io import BytesIO
@@ -41,6 +43,31 @@ from foundrytools_cli.lib.utils.misc import restore_flavor
 from foundrytools_cli.lib.utils.unicode import prod_name_from_glyph_name
 
 __all__ = ["Font", "FontConversionError", "FontError"]
+
+logger = logging.getLogger(__name__)
+
+
+def _rename_glyph_refs(obj: object, old: str, new: str, seen: set[int]) -> None:  # noqa: C901
+    """Replace glyph name ``old`` with ``new`` throughout an OpenType layout object tree."""
+    if id(obj) in seen:
+        return
+    seen.add(id(obj))
+    if isinstance(obj, dict):
+        if old in obj:
+            obj[new] = obj.pop(old)
+        for key, value in list(obj.items()):
+            if value == old:
+                obj[key] = new
+            elif not isinstance(value, str):
+                _rename_glyph_refs(value, old, new, seen)
+    elif isinstance(obj, list):
+        for i, value in enumerate(obj):
+            if value == old:
+                obj[i] = new
+            elif not isinstance(value, str):
+                _rename_glyph_refs(value, old, new, seen)
+    elif hasattr(obj, "__dict__"):
+        _rename_glyph_refs(vars(obj), old, new, seen)
 
 
 SUBSETTER_DEFAULTS = {
@@ -841,7 +868,9 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
 
         self.ttfont.flavor = const.WOFF2_FLAVOR
 
-    def to_ttf(self, max_err: float = 1.0, reverse_direction: bool = True) -> None:
+    def to_ttf(
+        self, max_err: float = 1.0, reverse_direction: bool = True, correct_contours: bool = True
+    ) -> None:
         """
         Converts a PostScript font to TrueType.
 
@@ -851,6 +880,9 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         :param reverse_direction: If ``True``, reverse the direction of the contours. Defaults to
             ``True``.
         :type reverse_direction: bool
+        :param correct_contours: If ``True``, remove overlaps and tiny paths and correct the
+            direction of the converted contours, dropping hinting. Defaults to ``True``.
+        :type correct_contours: bool
         :raises FontConversionError: If the font is already a TrueType font or if the font is a
             variable font.
         """
@@ -860,10 +892,18 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
             raise FontConversionError("Conversion to TrueType is not supported for variable fonts.")
 
         build_ttf(font=self.ttfont, max_err=max_err, reverse_direction=reverse_direction)
+        self._init_tables()
+        if correct_contours:
+            self.t_glyf.correct_contours(remove_hinting=True, ignore_errors=True)
 
-    def to_otf(self, tolerance: float = 1.0, correct_contours: bool = True) -> None:
+    def to_otf(
+        self, tolerance: float = 1.0, correct_contours: bool = True, simplify: int = 0
+    ) -> None:
         """
         Converts a TrueType font to PostScript.
+
+        If the font has no PostScript name (name ID 6), it is built from the family and subfamily
+        names. If glyph 0 is not named ``.notdef``, as CFF requires, it is renamed.
 
         :param tolerance: The tolerance value used to convert quadratic curves to cubic curves.
             Defaults to 1.0.
@@ -871,6 +911,10 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         :param correct_contours: If ``True``, correct the contours of the font by removing overlaps
             and tiny paths and correcting the direction of contours. Defaults to ``True``.
         :type correct_contours: bool
+        :param simplify: Merge adjacent smooth cubic segments to reduce the number of nodes. The
+            value is the maximum deviation of a merge, as a multiple of ``tolerance``; 0 (the
+            default) disables it. Only used when ``correct_contours`` is ``True``.
+        :type simplify: int
         :raises FontConversionError: If the font is already a PostScript font or if the font is a
             variable font.
         """
@@ -880,14 +924,137 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
             raise FontConversionError(
                 "Conversion to PostScript is not supported for variable fonts."
             )
+        self.ensure_postscript_name()
+        self._ensure_notdef_first()
         self.t_glyf.decompose_all()
 
         charstrings = quadratics_to_cubics(
-            font=self.ttfont, tolerance=tolerance, correct_contours=correct_contours
+            font=self.ttfont,
+            tolerance=tolerance,
+            correct_contours=correct_contours,
+            simplify=simplify,
         )
         build_otf(font=self.ttfont, charstrings_dict=charstrings)
+        self._init_tables()
 
         self.t_os_2.recalc_avg_char_width()
+
+    def ensure_postscript_name(self) -> None:
+        """
+        Build the PostScript name (name ID 6) from the family and subfamily names if it is missing.
+
+        :raises FontConversionError: If the font has no family name.
+        """
+        name_table = self.ttfont[const.T_NAME]
+        if name_table.getDebugName(6):
+            return
+        family = name_table.getBestFamilyName()
+        if not family:
+            raise FontConversionError(
+                "Cannot build the PostScript name: the font has no family name."
+            )
+        subfamily = name_table.getBestSubFamilyName() or "Regular"
+        ps_name = f"{family}-{subfamily}".replace(" ", "").replace(".", "_")
+        logger.debug("Built missing PostScript name %r from the name table", ps_name)
+        name_table.removeNames(nameID=6)
+        name_table.addMultilingualName(
+            {"en": ps_name}, ttFont=self.ttfont, nameID=6, windows=True, mac=True
+        )
+
+    def _ensure_notdef_first(self) -> None:  # noqa: C901
+        """
+        CFF requires glyph 0 to be named ``.notdef``, while TrueType fonts may name it freely.
+        Rename glyph 0 (and every reference to it) when needed.
+        """
+        order = list(self.ttfont.getGlyphOrder())
+        old = order[0]
+        if old == ".notdef":
+            return
+        if ".notdef" in order:
+            raise FontConversionError("The .notdef glyph is not the first glyph of the font.")
+        new = ".notdef"
+        order[0] = new
+        self.ttfont.setGlyphOrder(order)
+
+        glyf = self.ttfont[const.T_GLYF]
+        glyf.glyphOrder = order
+        glyf.glyphs = {(new if k == old else k): v for k, v in glyf.glyphs.items()}
+        for tag in ("hmtx", "vmtx"):
+            if tag in self.ttfont:
+                metrics = self.ttfont[tag].metrics
+                if old in metrics:
+                    metrics[new] = metrics.pop(old)
+        if const.T_CMAP in self.ttfont:
+            for subtable in self.ttfont[const.T_CMAP].tables:
+                for code, name in subtable.cmap.items():
+                    if name == old:
+                        subtable.cmap[code] = new
+        for tag in ("GSUB", "GPOS", "GDEF"):
+            if tag in self.ttfont:
+                _rename_glyph_refs(self.ttfont[tag].table, old, new, set())
+
+    def obfuscate_names(self) -> tuple[str, str]:
+        """
+        Replace the family, full, unique and PostScript names with hashes, so that a web font does
+        not reveal the original font name.
+
+        The style name (name ID 2) is kept and the other records (copyright, license...) are not
+        touched.
+
+        :return: The obfuscated family name and PostScript name.
+        :rtype: tuple[str, str]
+        """
+        name_table = self.ttfont[const.T_NAME]
+        family = str(name_table.getBestFamilyName() or "")
+        original_ps = str(name_table.getDebugName(6) or family)
+        subfamily = str(name_table.getDebugName(2) or "Regular")
+
+        def digest(value: str, length: int) -> str:
+            return hashlib.sha256(value.encode("utf-8")).hexdigest()[:length]
+
+        new_family = f"f{digest(family, 10)}"
+        new_ps = f"{new_family}-{digest(original_ps, 8)}"
+        for name_id in (1, 2, 3, 4, 6, 16, 17, 21, 22, 25):
+            name_table.removeNames(nameID=name_id)
+        entries = {1: new_family, 2: subfamily, 3: new_ps, 4: new_ps, 6: new_ps}
+        for name_id, value in entries.items():
+            name_table.setName(value, name_id, *const.WINDOWS_EN_US)
+            name_table.setName(value, name_id, *const.MAC_ROMAN_ENGLISH)
+        if const.T_CFF in self.ttfont:
+            cff = self.ttfont[const.T_CFF].cff
+            cff.fontNames = [new_ps]
+            top_dict = cff.topDictIndex[0]
+            top_dict.FullName = new_ps
+            top_dict.FamilyName = new_family
+        return new_family, new_ps
+
+    def remove_non_windows_names(self) -> int:
+        """
+        Remove the name records whose platform ID is not 3 (Windows).
+
+        :return: The number of records removed.
+        :rtype: int
+        """
+        name_table = self.ttfont[const.T_NAME]
+        before = len(name_table.names)
+        name_table.names = [record for record in name_table.names if record.platformID == 3]
+        return before - len(name_table.names)
+
+    def get_features(self) -> tuple[str, ...]:
+        """
+        Return the sorted OpenType feature tags defined in the GSUB and GPOS tables.
+
+        :return: The feature tags.
+        :rtype: tuple[str, ...]
+        """
+        tags: set[str] = set()
+        for table_tag in ("GSUB", "GPOS"):
+            if table_tag not in self.ttfont:
+                continue
+            feature_list = self.ttfont[table_tag].table.FeatureList
+            if feature_list is not None:
+                tags.update(record.FeatureTag for record in feature_list.FeatureRecord)
+        return tuple(sorted(tags))
 
     def to_sfnt(self) -> None:
         """
@@ -973,7 +1140,7 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
 
         if target_upm < const.MIN_UPM or target_upm > const.MAX_UPM:
             raise ValueError(
-                f"units_per_em must be in the range {const.MAX_UPM} to {const.MAX_UPM}."
+                f"units_per_em must be in the range {const.MIN_UPM} to {const.MAX_UPM}."
             )
 
         if self.t_head.units_per_em == target_upm:
