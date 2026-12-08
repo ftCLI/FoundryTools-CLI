@@ -9,12 +9,12 @@
 project = "FoundryTools-CLI"
 copyright = "2025, Cesare Gilento"
 author = "Cesare Gilento"
-release = "2.2.2"
+release = "3.0.0"
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
 
-extensions = ["sphinx_click"]
+extensions = ["sphinx.ext.autodoc", "sphinx.ext.viewcode", "sphinx_click"]
 
 exclude_patterns: list[str] = []
 

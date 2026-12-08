@@ -1,3 +1,3 @@
-.. click:: foundrytools_cli.commands.cmap:cli
+.. click:: foundrytools_cli.cli.commands.cmap:cli
    :prog: ftcli cmap
    :nested: full

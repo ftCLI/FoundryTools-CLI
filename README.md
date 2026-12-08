@@ -1,13 +1,12 @@
 # FoundryTools-CLI
 
-FoundryTools-CLI is a command line interface for the
-[FoundryTools](https://github.com/ftCLI/FoundryTools) library, which provides a set of tools for
-working with font files. It is designed to be used from the command line, allowing users to perform
-various operations on font files without the need for a graphical user interface.
+FoundryTools-CLI is a command line interface and a Python library for working with font files. It is
+designed to be used from the command line, allowing users to perform various operations on font
+files without the need for a graphical user interface.
 
 The CLI provides a range of commands for manipulating font files, including converting between
 different font formats, extracting and modifying font metadata, and performing various font-related
-operations. It is built on top of the FoundryTools library, which provides a comprehensive set of
+operations. It is built on top of `foundrytools_cli.lib`, which provides a comprehensive set of
 tools for working with font files in Python.
 
 The CLI is designed to be easy to use and provides a consistent interface for working with different
@@ -19,6 +18,15 @@ their own commands and functionality as needed.
 
 The command line interface is built with [click](https://github.com/pallets/click/) and tables are
 rendered by [rich](https://github.com/Textualize/rich).
+
+## Project layout
+
+- `src/foundrytools_cli/cli`: the `ftcli` commands (click, rich, loguru).
+- `src/foundrytools_cli/lib`: the font library. It was the standalone
+  [FoundryTools](https://github.com/ftCLI/FoundryTools) package (`import foundrytools`), merged here
+  with its full git history. Replace `foundrytools.` imports with `foundrytools_cli.lib.`; the
+  former `foundrytools.lib` subpackage is now `foundrytools_cli.lib.outlines`, and `font_finder` and
+  `unicode` moved to `foundrytools_cli.lib.utils`. The library never imports from the `cli` layer.
 
 ## Installation
 

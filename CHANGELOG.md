@@ -1,0 +1,94 @@
+# Changelog
+
+## 3.0.0
+
+FoundryTools, the font library that FoundryTools-CLI was built on, is now part of this package. The
+library and the command line interface are released together as `foundrytools-cli`.
+
+### Migrating from 2.x
+
+The `foundrytools` dependency is gone: the library ships inside `foundrytools-cli` as
+`foundrytools_cli.lib`. The `ftcli` command is unchanged.
+
+Code that imports the library needs new import paths:
+
+- `foundrytools.X` → `foundrytools_cli.lib.X`
+- `foundrytools.lib.<module>` → `foundrytools_cli.lib.outlines.<module>`
+- `foundrytools.lib.font_finder` → `foundrytools_cli.lib.utils.font_finder`
+- `foundrytools.lib.unicode` → `foundrytools_cli.lib.utils.unicode`
+- `foundrytools_cli.commands.X` → `foundrytools_cli.cli.commands.X`
+- `foundrytools_cli.utils.X` → `foundrytools_cli.cli.utils.X`
+
+For example, `from foundrytools import Font, FontFinder` becomes
+`from foundrytools_cli.lib import Font, FontFinder`.
+
+Other notes:
+
+- The library never imports from the command line layer (click, rich, loguru); it logs with the
+  standard `logging` module.
+- afdko stays pinned to 4.0.3: installing 5.x requires native build tools (several GB).
+- Python 3.11 or later is still supported.
+
+### Conversions (improvements from Fontvertx)
+
+- `ttf2otf`: the quadratic-to-cubic conversion handles contours without on-curve points exactly,
+  decomposes composite glyphs in a single pass and lists the glyphs with such contours.
+- `ttf2otf --simplify` (0-3, experimental): merges adjacent smooth curve segments to reduce the
+  number of points. Extrema and corners are always kept.
+- `ttf2otf` builds a missing PostScript name from the family and style names, and renames glyph 0 to
+  `.notdef` when needed, as CFF requires.
+- `otf2ttf` removes overlaps and fixes the contour direction after the conversion.
+- Fixed: the minimum contour area was scaled linearly with unitsPerEm instead of quadratically, so
+  fonts above 1000 UPM lost larger contours than intended.
+- Fixed: the CFF version of a font at 1.010 was written as "1.10"; the italic angle in the `post`
+  table is no longer rounded.
+- Fixed: a failed TrueType autohint no longer turns a WOFF or WOFF2 font into an SFNT.
+- Fonts are found before processing starts, so files saved into the input folder are not processed
+  again; fonts are opened one at a time, and unreadable files and folders are skipped.
+- `ft2wf`: new `--obfuscate-names`, `--remove-unused-glyphs`, `--remove-non-windows-names`,
+  `--remove-dsig` and `--css-kit` (writes a `fonts.css` with `@font-face` rules and feature
+  classes).
+- `var2static` also converts CFF2 variable fonts, and rebuilds the names of an instance when the
+  STAT table cannot provide them.
+- `ttc2sfnt` builds a missing PostScript name before using it as file name.
+
+### fix vertical-metrics
+
+- New `--method`: `gf` (default, the Google Fonts scheme), `bbox` (the previous behaviour) and
+  `keep-line-height`.
+- With `gf`, a line height below `--min-line-height` (default 1.2 em, 0 disables it) is enlarged,
+  splitting the extra space between ascender and descender.
+- New `--ascender`, `--descender` and `--line-gap` overrides, and `--single-family`.
+- Fonts are grouped by typographic family, and the glyphs are measured instead of trusting
+  `head.yMin`/`yMax`; variable fonts are measured at their named instances and axis corners.
+  Families with mixed unitsPerEm are supported.
+- Fixed: with `-r`, fonts in subfolders were saved with metrics measured on the parent folder only.
+- OS/2 is upgraded to version 4 when needed, so that USE_TYPO_METRICS can be set. Family-wide
+  warnings are printed once per family.
+
+### ftcli assistant
+
+- `ftcli assistant` (`init`, `ui`, `commit`) is back, ported from version 1.
+- Optical sizes (Caption, Text, Display...) are read from the STAT table, recognized in names and
+  placed in the family names; new `--optical-elidable`, `-kopt` and `-sopt`.
+- The WWS bit and nameID 21/22 are set from the optical size.
+- `commit` stops without writing anything when two fonts would get the same names.
+- Many bugs of version 1 are fixed; see [#447](https://github.com/ftCLI/FoundryTools-CLI/pull/447)
+  for the list.
+- Default widths now follow the OpenType specification; existing `styles_mapping.json` files keep
+  working.
+
+### Other changes
+
+- Commands no longer save a font when nothing changed: they print "No changes made" (for example a
+  repeated `os2 fsselection`, or `cff find-replace` with no match). Library: new `Font.is_modified`
+  and `Font.mark_modified()`.
+- Fixed: `cff set-names` without `--font-name` set the font name to "None".
+- Fixed: `cff del-names` did not remove a name that had already been read.
+- Fixed: `Font.del_table` did not remove a table that was already loaded.
+- Fixed: `hhea recalc-caret-offset` saved WOFF and WOFF2 fonts without their flavor.
+- The font operations of `hhea recalc-caret-offset` and `fix legacy-accents` moved to the library
+  (`foundrytools_cli.lib.app`).
+- Library: `Font` is split into the `conversion`, `glyphs` and `style_flags` modules;
+  `foundrytools_cli.lib.core.font` still exports every name and `Font` keeps all its methods.
+- The test suite runs in CI on Python 3.11 to 3.15.

@@ -1,3 +1,3 @@
-.. click:: foundrytools_cli.commands.utils:cli
+.. click:: foundrytools_cli.cli.commands.utils:cli
    :prog: ftcli utils
    :nested: full

@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -864,35 +864,22 @@ woff = [
 ]
 
 [[package]]
-name = "foundrytools"
-version = "0.1.8"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "afdko" },
-    { name = "cffsubr" },
-    { name = "defcon" },
-    { name = "dehinter" },
-    { name = "fonttools", extra = ["pathops", "unicode", "woff"] },
-    { name = "ttfautohint-py" },
-    { name = "ufo-extractor" },
-    { name = "ufo2ft" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/9c/64/5d98c60da4e5029b87ce6d3e84647597bb5807d9cd2b92950f4deed2e54d/foundrytools-0.1.8.tar.gz", hash = "sha256:2043dfdd516f9b26b0c7b502859e86a7c32d93c2e612d422fe13cbb12a50c640", size = 1425401, upload-time = "2026-10-19T18:41:02.587Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/65/8b/8fb209def9496448da9b343613153af7eaf071be37da8547d2292f23a2a0/foundrytools-0.1.8-py3-none-any.whl", hash = "sha256:d8fabf40ea564a5a7ab6691e7f431e15304eab7ebe623ea111774eb72a0738c9", size = 1432826, upload-time = "2026-10-19T18:41:00.982Z" },
-]
-
-[[package]]
 name = "foundrytools-cli"
-version = "2.2.2"
+version = "3.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "afdko" },
+    { name = "cffsubr" },
     { name = "click" },
-    { name = "foundrytools" },
+    { name = "defcon" },
+    { name = "dehinter" },
+    { name = "fonttools", extra = ["pathops", "unicode", "woff"] },
     { name = "loguru" },
     { name = "pathvalidate" },
     { name = "rich" },
+    { name = "ttfautohint-py" },
+    { name = "ufo-extractor" },
+    { name = "ufo2ft" },
     { name = "ufolib2" },
     { name = "win32-setctime", marker = "sys_platform == 'win32'" },
 ]
@@ -908,6 +895,7 @@ dev = [
     { name = "bump-my-version" },
     { name = "mypy" },
     { name = "pre-commit" },
+    { name = "pytest" },
     { name = "ruff" },
 ]
 security = [
@@ -918,13 +906,19 @@ security = [
 [package.metadata]
 requires-dist = [
     { name = "afdko", specifier = "==4.0.3" },
+    { name = "cffsubr", specifier = ">=0.4.0" },
     { name = "click", specifier = ">=8.5.0" },
-    { name = "foundrytools", specifier = ">=0.1.8" },
+    { name = "defcon", specifier = ">=0.12.2" },
+    { name = "dehinter", specifier = ">=4.0.0" },
+    { name = "fonttools", extras = ["woff", "pathops", "unicode"], specifier = ">=4.68.0" },
     { name = "loguru", specifier = ">=0.7.3" },
     { name = "pathvalidate", specifier = ">=3.3.1" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "sphinx-click", marker = "extra == 'docs'", specifier = ">=6.2.0" },
     { name = "sphinx-rtd-theme", marker = "extra == 'docs'", specifier = ">=3.0.2" },
+    { name = "ttfautohint-py", specifier = ">=0.6.1" },
+    { name = "ufo-extractor", specifier = ">=0.8.1" },
+    { name = "ufo2ft", specifier = ">=3.9.0" },
     { name = "ufolib2", specifier = ">=0.19.0" },
     { name = "win32-setctime", marker = "sys_platform == 'win32'", specifier = ">=1.2.0" },
 ]
@@ -935,6 +929,7 @@ dev = [
     { name = "bump-my-version", specifier = ">=1.6.0" },
     { name = "mypy", specifier = ">=2.4.0" },
     { name = "pre-commit", specifier = ">=4.6.2" },
+    { name = "pytest", specifier = ">=9.1.1" },
     { name = "ruff", specifier = ">=0.11.0" },
 ]
 security = [
@@ -1015,6 +1010,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/fb/5e/513ff06670c84e7b9887c1fdf61b2d42b4f574a831f2f1d2222023049d8a/imagesize-2.0.1.tar.gz", hash = "sha256:b2ba6a4dea487a7ebcd53248d3476aca449d30db12a2dde5e0c5ca9624fd77e5", size = 1883774, upload-time = "2026-08-24T12:35:19.13Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/01/f9/575c8d760eae1fc99651b7cc5efd96ad5379ca4d6b53750b0fb4fe983f34/imagesize-2.0.1-py3-none-any.whl", hash = "sha256:ea0c9a0384df69ed86a943a15cde37d0360b82491b3910dc2215e202e62b5b02", size = 14794, upload-time = "2026-08-24T12:35:12.548Z" },
+]
+
+[[package]]
+name = "iniconfig"
+version = "2.3.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/01/e1/2069291243c926a2ff1cd706c7f3eeb9b62144bf60f77c9fb9ff2fb26bd3/iniconfig-2.3.1.tar.gz", hash = "sha256:67f4b9c50da0dedf52af349e7749a80a9057a5031199791b906c3bb3ae878960", size = 21209, upload-time = "2026-10-06T22:48:38.076Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/56/43/4ca9e49d27a1fcf6bece6f6aec0ea46bb9112489b93d4b688fb415457bdb/iniconfig-2.3.1-py3-none-any.whl", hash = "sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7", size = 7552, upload-time = "2026-10-06T22:48:36.959Z" },
 ]
 
 [[package]]
@@ -1735,6 +1739,15 @@ wheels = [
 ]
 
 [[package]]
+name = "pluggy"
+version = "1.7.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/db/7fc19e6f2dc92a966727031389fc2e08b558f0f25eb7403c1119ad4713cd/pluggy-1.7.0.tar.gz", hash = "sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8", size = 123304, upload-time = "2026-10-15T09:50:58.343Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/40/9e/2b38731e0fc536806f16490e1a12d7f0dc2a1235aa8cc07bcc75416a7daa/pluggy-1.7.0-py3-none-any.whl", hash = "sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec", size = 27082, upload-time = "2026-10-15T09:50:56.808Z" },
+]
+
+[[package]]
 name = "pre-commit"
 version = "4.7.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2002,6 +2015,22 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/e4/11/b213bebff182584360cb8d17c72c1677fec5c5c228de439e63bcf8ab1c8f/pyparsing-3.3.3.tar.gz", hash = "sha256:928ae7e20211f3b6f3915a72f06a0cfd29ab9d24279dd6346b6b1a7146397d36", size = 1050487, upload-time = "2026-09-20T20:59:05.609Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/38/bb/d215ee7c73b61497b28a5503f9f53523f294fcc936762b7caf90e0c1c2b5/pyparsing-3.3.3-py3-none-any.whl", hash = "sha256:ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4", size = 126420, upload-time = "2026-09-20T20:59:04.025Z" },
+]
+
+[[package]]
+name = "pytest"
+version = "9.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "iniconfig" },
+    { name = "packaging" },
+    { name = "pluggy" },
+    { name = "pygments" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/79/42/bb4641652e58dedeac2ec51abc1f8cae4fee4ec63899a0999016229a0f2a/pytest-9.2.0.tar.gz", hash = "sha256:97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b", size = 1797555, upload-time = "2026-10-27T21:30:20.728Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/51/39/1f5d8c8877a0fa327db959c19341d4be61660de1ab6b7391f9eb805bcd67/pytest-9.2.0-py3-none-any.whl", hash = "sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588", size = 411776, upload-time = "2026-10-27T21:30:19.131Z" },
 ]
 
 [[package]]
