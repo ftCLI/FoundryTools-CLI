@@ -2,11 +2,11 @@ from shutil import get_terminal_size
 from typing import Any
 
 from fontTools.misc.timeTools import timestampToString
-from foundrytools import Font
 from rich.console import Console
 from rich.table import Table
 
-from foundrytools_cli.utils import wrap_string
+from foundrytools_cli.cli.utils import wrap_string
+from foundrytools_cli.lib import Font
 
 TERMINAL_WIDTH = 120
 FONT_STYLE = "[bold cyan]Font file: {name}[reset]"

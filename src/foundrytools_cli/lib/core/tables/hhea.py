@@ -5,8 +5,8 @@ from fontTools.misc.roundTools import otRound
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._h_h_e_a import table__h_h_e_a
 
-from foundrytools.constants import T_HEAD, T_HHEA, T_POST
-from foundrytools.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.constants import T_HEAD, T_HHEA, T_POST
+from foundrytools_cli.lib.core.tables.default import DefaultTbl
 
 
 class HheaTable(DefaultTbl):

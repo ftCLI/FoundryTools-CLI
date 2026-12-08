@@ -2,7 +2,7 @@ from typing import Any
 
 from fontTools.misc.roundTools import otRound
 
-from foundrytools import Font
+from foundrytools_cli.lib import Font
 
 
 class FixItalicAngleError(Exception):

@@ -3,8 +3,8 @@ import logging
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables.G_S_U_B_ import table_G_S_U_B_
 
-from foundrytools.constants import T_GSUB
-from foundrytools.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.constants import T_GSUB
+from foundrytools_cli.lib.core.tables.default import DefaultTbl
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +76,7 @@ class GsubTable(DefaultTbl):  # pylint: disable=too-few-public-methods
 
         :Example:
 
-        >>> from foundrytools import Font
+        >>> from foundrytools_cli.lib import Font
         >>> font = Font("path/to/font.ttf")
         >>> font.t_gsub.rename_feature("smcp", "ss20")
         >>> font.save("path/to/font.ttf")

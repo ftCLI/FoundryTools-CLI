@@ -9,7 +9,7 @@ from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
-from foundrytools.constants import T_CFF, T_GLYF
+from foundrytools_cli.lib.constants import T_CFF, T_GLYF
 
 __all__ = ["AddExtremesPen", "add_extremes_to_cff", "add_extremes_to_glyf"]
 

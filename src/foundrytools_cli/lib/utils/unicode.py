@@ -3,7 +3,7 @@ import json
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
 
-from foundrytools.constants import NAMES_TO_UNICODES_FILE, T_CMAP, UNICODES_TO_NAMES_FILE
+from foundrytools_cli.lib.constants import NAMES_TO_UNICODES_FILE, T_CMAP, UNICODES_TO_NAMES_FILE
 
 _CharacterMap = dict[int, str]
 _ReversedCmap = dict[str, set[int]]

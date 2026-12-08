@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from foundrytools_cli.commands.utils.font_organizer import (
+from foundrytools_cli.cli.commands.utils.font_organizer import (
     _remove_empty_directories,
 )
 

@@ -1,18 +1,18 @@
 from shutil import get_terminal_size
 
 from fontTools.ttLib.tables._n_a_m_e import _MAC_LANGUAGES, _WINDOWS_LANGUAGES, NameRecord
-from foundrytools import Font
-from foundrytools.constants import (
+from rich.console import Console
+from rich.table import Table
+
+from foundrytools_cli.cli.utils import wrap_string
+from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.constants import (
     MAC_ENCODING_IDS,
     NAME_IDS_TO_DESCRIPTION,
     PLATFORMS,
     WINDOWS_ENCODING_IDS,
 )
-from foundrytools.core.tables import CFFTable, NameTable
-from rich.console import Console
-from rich.table import Table
-
-from foundrytools_cli.utils import wrap_string
+from foundrytools_cli.lib.core.tables import CFFTable, NameTable
 
 __all__ = ["main"]
 

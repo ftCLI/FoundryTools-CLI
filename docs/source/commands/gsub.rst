@@ -1,3 +1,3 @@
-.. click:: foundrytools_cli.commands.gsub:cli
+.. click:: foundrytools_cli.cli.commands.gsub:cli
    :prog: ftcli gsub
    :nested: full

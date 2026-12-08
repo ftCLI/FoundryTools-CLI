@@ -7,7 +7,7 @@ from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib.tables._g_l_y_f import Glyph
 
-from foundrytools import Font
+from foundrytools_cli.lib import Font
 
 logger = logging.getLogger(__name__)
 

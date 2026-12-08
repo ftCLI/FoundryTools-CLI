@@ -1,8 +1,8 @@
 from afdko import checkoutlinesufo
 
-from foundrytools import Font
-from foundrytools.utils.misc import restore_flavor
-from foundrytools.utils.path_tools import get_temp_file_path
+from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.utils.misc import restore_flavor
+from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
 
 class CheckOutlinesError(Exception):

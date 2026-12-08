@@ -1,11 +1,11 @@
 from pathlib import Path
 
 import click
-from foundrytools import FontFinder
 
-from foundrytools_cli.commands.print.font_info import main as print_font_info
-from foundrytools_cli.commands.print.font_names import main as print_names
-from foundrytools_cli.commands.print.vf_instances import main as print_vf_instances
+from foundrytools_cli.cli.commands.print.font_info import main as print_font_info
+from foundrytools_cli.cli.commands.print.font_names import main as print_names
+from foundrytools_cli.cli.commands.print.vf_instances import main as print_vf_instances
+from foundrytools_cli.lib import FontFinder
 
 cli = click.Group(help="Prints various font's information.")
 

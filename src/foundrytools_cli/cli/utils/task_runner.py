@@ -3,16 +3,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, get_type_hints
 
-from foundrytools import Font
-from foundrytools.lib.font_finder import (
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.timer import Timer
+from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.utils.font_finder import (
     FinderError,
     FinderFilter,
     FinderOptions,
     FontFinder,
 )
-
-from foundrytools_cli.utils.logger import logger
-from foundrytools_cli.utils.timer import Timer
 
 
 class FontSaveError(Exception):

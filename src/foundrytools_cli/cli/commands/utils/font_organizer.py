@@ -1,10 +1,10 @@
 from pathlib import Path
 
-from foundrytools import Font
-from foundrytools.constants import T_HEAD, T_NAME
 from pathvalidate import sanitize_filename, sanitize_filepath
 
-from foundrytools_cli.utils.logger import logger
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.constants import T_HEAD, T_NAME
 
 __all__ = ["main"]
 

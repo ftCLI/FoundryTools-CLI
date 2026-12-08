@@ -1,7 +1,7 @@
 from collections import Counter
 from typing import Literal
 
-from foundrytools import Font
+from foundrytools_cli.lib import Font
 
 UPPERCASE_LETTERS = [chr(i) for i in range(65, 91)]  # A-Z
 UPPERCASE_DESCENDERS = ["J", "Q"]

@@ -3,12 +3,16 @@ from typing import Any
 
 import click
 from fontTools.misc.roundTools import otRound
-from foundrytools import Font
-from foundrytools.core.tables.os_2 import InvalidOS2VersionError
 
-from foundrytools_cli.utils import BaseCommand, choice_to_int_callback, ensure_at_least_one_param
-from foundrytools_cli.utils.logger import logger
-from foundrytools_cli.utils.task_runner import TaskRunner
+from foundrytools_cli.cli.utils import (
+    BaseCommand,
+    choice_to_int_callback,
+    ensure_at_least_one_param,
+)
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.task_runner import TaskRunner
+from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.core.tables.os_2 import InvalidOS2VersionError
 
 cli = click.Group(help="Utilities for editing the ``OS/2`` table.")
 

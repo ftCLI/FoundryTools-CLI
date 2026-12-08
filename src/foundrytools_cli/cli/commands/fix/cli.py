@@ -3,11 +3,11 @@ from typing import Any, cast
 
 import click
 from fontTools.misc.roundTools import otRound
-from foundrytools import Font
 
-from foundrytools_cli.utils import BaseCommand
-from foundrytools_cli.utils.logger import logger
-from foundrytools_cli.utils.task_runner import TaskRunner
+from foundrytools_cli.cli.utils import BaseCommand
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.task_runner import TaskRunner
+from foundrytools_cli.lib import Font
 
 cli = click.Group(help="Fix font errors.")
 
@@ -59,7 +59,7 @@ def fix_empty_notdef(input_path: Path, **options: dict[str, Any]) -> None:
     an outline as the user will only see what looks like a space if a glyph is missing and not be
     aware of the active font’s limitation.
     """
-    from foundrytools.app.fix_empty_notdef import run as task
+    from foundrytools_cli.lib.app.fix_empty_notdef import run as task
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()
@@ -177,7 +177,7 @@ def fix_italic_angle(input_path: Path, **options: dict[str, Any]) -> None:
     The italic and oblique bits are then set based on the calculated italic angle and the provided
     mode.
     """
-    from foundrytools.app.fix_italic_angle import run as run_fix_italic_angle
+    from foundrytools_cli.lib.app.fix_italic_angle import run as run_fix_italic_angle
 
     def task(font: Font, min_slant: float = 2.0, mode: int = 1) -> bool:
         if mode not in {1, 2, 3}:
@@ -219,7 +219,7 @@ def fix_legacy_accents(input_path: Path, **options: dict[str, Any]) -> None:
 
     More info: https://github.com/googlefonts/fontbakery/issues/4310
     """
-    from foundrytools_cli.commands.fix.legacy_accents import fix_legacy_accents as task
+    from foundrytools_cli.cli.commands.fix.legacy_accents import fix_legacy_accents as task
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()
@@ -337,7 +337,7 @@ def fix_monospace(input_path: Path, **options: dict[str, Any]) -> None:
 
     * Set ``CFF.cff.TopDictIndex[0].isFixedPitch`` to ``True`` for CFF fonts
     """
-    from foundrytools.app.fix_monospace import run as task
+    from foundrytools_cli.lib.app.fix_monospace import run as task
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()
@@ -475,7 +475,7 @@ def fix_vertical_metrics(input_path: Path, **options: dict[str, Any]) -> None:
     This task calculates the minimum y_min and maximum y_max values from the head table of all
     fonts in the family and sets the vertical metrics accordingly.
     """
-    from foundrytools import FontFinder
+    from foundrytools_cli.lib import FontFinder
 
     fonts = FontFinder(input_path).find_fonts()
     if not fonts:
@@ -492,7 +492,7 @@ def fix_vertical_metrics(input_path: Path, **options: dict[str, Any]) -> None:
     options["safe_bottom"] = cast(Any, safe_bottom)
     options["safe_top"] = cast(Any, safe_top)
 
-    from foundrytools_cli.commands.fix.vertical_metrics import main as task
+    from foundrytools_cli.cli.commands.fix.vertical_metrics import main as task
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()

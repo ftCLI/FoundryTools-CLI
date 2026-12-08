@@ -246,7 +246,7 @@ def _get_first_n_stems(
     return sorted(stem_snap[:number_of_stems])
 
 
-def run(
+def run(  # noqa: C901
     file_path: Path,
     report_all_stems: bool = False,
     max_distance: int = 1,

@@ -1,3 +1,3 @@
-from foundrytools_cli.commands.print.cli import cli
+from foundrytools_cli.cli.commands.print.cli import cli
 
 __all__ = ["cli"]

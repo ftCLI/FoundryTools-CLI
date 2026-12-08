@@ -1,7 +1,7 @@
 # pylint: disable=import-outside-toplevel
 from collections import Counter
 
-from foundrytools import Font
+from foundrytools_cli.lib import Font
 
 
 class FixMonospaceError(Exception):

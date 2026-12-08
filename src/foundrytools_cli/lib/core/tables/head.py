@@ -4,9 +4,9 @@ from fontTools.misc.textTools import num2binary
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._h_e_a_d import table__h_e_a_d
 
-from foundrytools.constants import T_HEAD
-from foundrytools.core.tables.default import DefaultTbl
-from foundrytools.utils.bits_tools import is_nth_bit_set
+from foundrytools_cli.lib.constants import T_HEAD
+from foundrytools_cli.lib.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.utils.bits_tools import is_nth_bit_set
 
 BOLD_BIT = 0
 ITALIC_BIT = 1

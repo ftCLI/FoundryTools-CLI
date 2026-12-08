@@ -8,10 +8,10 @@ from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables.C_F_F_ import table_C_F_F_
 
-from foundrytools.constants import T_CFF
-from foundrytools.core.tables.default import DefaultTbl
-from foundrytools.lib.extremes import add_extremes_to_cff
-from foundrytools.lib.pathops import correct_cff_contours
+from foundrytools_cli.lib.constants import T_CFF
+from foundrytools_cli.lib.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.outlines.extremes import add_extremes_to_cff
+from foundrytools_cli.lib.outlines.pathops import correct_cff_contours
 
 HINTING_ATTRS = (
     "BlueValues",

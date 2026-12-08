@@ -3,10 +3,10 @@ import platform
 from pathlib import Path
 
 from fontTools.misc.timeTools import epoch_diff, timestampToString
-from foundrytools import FontFinder
-from foundrytools.constants import T_HEAD
 
-from foundrytools_cli.utils.logger import logger
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.lib import FontFinder
+from foundrytools_cli.lib.constants import T_HEAD
 
 # Placeholder for `setctime`, and `import_error`
 SETCTIME = None

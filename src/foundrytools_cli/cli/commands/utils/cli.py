@@ -4,8 +4,8 @@ from typing import Any, cast
 
 import click
 
-from foundrytools_cli.utils import choice_to_int_callback, make_options
-from foundrytools_cli.utils.task_runner import TaskRunner
+from foundrytools_cli.cli.utils import choice_to_int_callback, make_options
+from foundrytools_cli.cli.utils.task_runner import TaskRunner
 
 
 def recursive_flag() -> Callable:
@@ -60,7 +60,7 @@ def font_renamer(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Renames the given font files.
     """
-    from foundrytools_cli.commands.utils.font_renamer import main as task
+    from foundrytools_cli.cli.commands.utils.font_renamer import main as task
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.save_if_modified = False
@@ -101,7 +101,7 @@ def font_organizer(input_path: Path, **options: dict[str, Any]) -> None:
     # This is a workaround to make the task work with the current TaskRunner
     options["in_path"] = cast(Any, input_path)
 
-    from foundrytools_cli.commands.utils.font_organizer import main as task
+    from foundrytools_cli.cli.commands.utils.font_organizer import main as task
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.save_if_modified = False
@@ -117,6 +117,6 @@ def align_timestamps(input_path: Path, recursive: bool = False) -> None:
     created and modified timestamps stored in their head table.
     """
 
-    from foundrytools_cli.commands.utils.sync_timestamps import main as task
+    from foundrytools_cli.cli.commands.utils.sync_timestamps import main as task
 
     task(input_path, recursive=recursive)

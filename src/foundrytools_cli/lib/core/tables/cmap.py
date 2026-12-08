@@ -3,9 +3,9 @@ from copy import deepcopy
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._c_m_a_p import table__c_m_a_p
 
-from foundrytools.constants import T_CMAP
-from foundrytools.core.tables.default import DefaultTbl
-from foundrytools.lib.unicode import (
+from foundrytools_cli.lib.constants import T_CMAP
+from foundrytools_cli.lib.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.utils.unicode import (
     cmap_from_glyph_names,
     setup_character_map,
     update_character_map,

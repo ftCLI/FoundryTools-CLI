@@ -1,4 +1,4 @@
-from foundrytools import Font
+from foundrytools_cli.lib import Font
 
 
 def main(font: Font, safe_bottom: int, safe_top: int) -> bool:

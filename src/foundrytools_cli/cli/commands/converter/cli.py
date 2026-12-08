@@ -4,22 +4,22 @@ from typing import Any, Literal
 import click
 from fontTools.misc.cliTools import makeOutputFileName
 from fontTools.ttLib.tables._f_v_a_r import Axis, NamedInstance
-from foundrytools import Font, FontFinder
-from foundrytools.app.var2static import (
+from pathvalidate import sanitize_filename
+
+from foundrytools_cli.cli.commands.converter.ttf_to_otf import ttf2otf, ttf2otf_with_tx
+from foundrytools_cli.cli.utils import BaseCommand, choice_to_int_callback
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.task_runner import TaskRunner
+from foundrytools_cli.cli.utils.timer import Timer
+from foundrytools_cli.lib import Font, FontFinder
+from foundrytools_cli.lib.app.var2static import (
     BadInstanceError,
     UpdateNameTableError,
     Var2StaticError,
     check_update_name_table,
 )
-from foundrytools.app.var2static import run as var2static
-from foundrytools.constants import WOFF2_FLAVOR, WOFF_FLAVOR
-from pathvalidate import sanitize_filename
-
-from foundrytools_cli.commands.converter.ttf_to_otf import ttf2otf, ttf2otf_with_tx
-from foundrytools_cli.utils import BaseCommand, choice_to_int_callback
-from foundrytools_cli.utils.logger import logger
-from foundrytools_cli.utils.task_runner import TaskRunner
-from foundrytools_cli.utils.timer import Timer
+from foundrytools_cli.lib.app.var2static import run as var2static
+from foundrytools_cli.lib.constants import WOFF2_FLAVOR, WOFF_FLAVOR
 
 
 def _select_instance_coordinates(axes: list[Axis]) -> NamedInstance:

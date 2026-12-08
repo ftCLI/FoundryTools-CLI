@@ -2,10 +2,10 @@
 import re
 from pathlib import Path
 
-from foundrytools import Font
 from pathvalidate import sanitize_filename
 
-from foundrytools_cli.utils.logger import logger
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.lib import Font
 
 
 def _apply_533_rule(postscript_name: str) -> str:

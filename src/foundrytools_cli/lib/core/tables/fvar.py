@@ -1,8 +1,8 @@
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._f_v_a_r import table__f_v_a_r
 
-from foundrytools.constants import T_FVAR
-from foundrytools.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.constants import T_FVAR
+from foundrytools_cli.lib.core.tables.default import DefaultTbl
 
 
 class FvarTable(DefaultTbl):  # pylint: disable=too-few-public-methods

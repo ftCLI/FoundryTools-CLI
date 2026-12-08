@@ -1,6 +1,6 @@
 from dehinter.font import dehint
 
-from foundrytools import Font
+from foundrytools_cli.lib import Font
 
 
 class TTFDehintError(Exception):

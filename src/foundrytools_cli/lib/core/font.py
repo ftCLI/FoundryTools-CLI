@@ -17,8 +17,8 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.scaleUpem import scale_upem
 from ufo2ft.postProcessor import PostProcessor
 
-from foundrytools import constants as const
-from foundrytools.core.tables import (
+from foundrytools_cli.lib import constants as const
+from foundrytools_cli.lib.core.tables import (
     TABLES_LOOKUP,
     CFFTable,
     CmapTable,
@@ -34,11 +34,11 @@ from foundrytools.core.tables import (
     OS2Table,
     PostTable,
 )
-from foundrytools.lib.otf_builder import build_otf
-from foundrytools.lib.qu2cu import quadratics_to_cubics
-from foundrytools.lib.ttf_builder import build_ttf
-from foundrytools.lib.unicode import prod_name_from_glyph_name
-from foundrytools.utils.misc import restore_flavor
+from foundrytools_cli.lib.outlines.otf_builder import build_otf
+from foundrytools_cli.lib.outlines.qu2cu import quadratics_to_cubics
+from foundrytools_cli.lib.outlines.ttf_builder import build_ttf
+from foundrytools_cli.lib.utils.misc import restore_flavor
+from foundrytools_cli.lib.utils.unicode import prod_name_from_glyph_name
 
 __all__ = ["Font", "FontConversionError", "FontError"]
 
@@ -99,7 +99,7 @@ class StyleFlags:
 
     .. code-block:: python
 
-        from foundrytools import Font, Flags
+        from foundrytools_cli.lib import Font, Flags
 
         font = Font("path/to/font.ttf")
         flags = Flags(font)

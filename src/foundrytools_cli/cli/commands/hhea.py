@@ -3,12 +3,12 @@ from typing import Any
 
 import click
 from afdko.fdkutils import run_shell_command
-from foundrytools import Font
-from foundrytools.utils.path_tools import get_temp_file_path
 
-from foundrytools_cli.utils import BaseCommand, ensure_at_least_one_param
-from foundrytools_cli.utils.logger import logger
-from foundrytools_cli.utils.task_runner import TaskRunner
+from foundrytools_cli.cli.utils import BaseCommand, ensure_at_least_one_param
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.task_runner import TaskRunner
+from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
 cli = click.Group(help="Utilities for editing the ``hhea`` table.")
 

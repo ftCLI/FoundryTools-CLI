@@ -7,7 +7,7 @@ from fontTools.pens.boundsPen import BoundsPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables.O_S_2f_2 import table_O_S_2f_2
 
-from foundrytools.constants import (
+from foundrytools_cli.lib.constants import (
     MAX_US_WEIGHT_CLASS,
     MAX_US_WIDTH_CLASS,
     MIN_US_WEIGHT_CLASS,
@@ -15,13 +15,13 @@ from foundrytools.constants import (
     T_CMAP,
     T_OS_2,
 )
-from foundrytools.core.tables.default import DefaultTbl
-from foundrytools.lib.unicode import (
+from foundrytools_cli.lib.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.utils.bits_tools import is_nth_bit_set
+from foundrytools_cli.lib.utils.unicode import (
     OS_2_UNICODE_RANGES,
     check_block_support,
     count_block_codepoints,
 )
-from foundrytools.utils.bits_tools import is_nth_bit_set
 
 ITALIC_BIT = 0
 UNDERSCORE_BIT = 1

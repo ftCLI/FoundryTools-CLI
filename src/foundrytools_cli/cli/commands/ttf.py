@@ -2,13 +2,13 @@ from pathlib import Path
 from typing import Any
 
 import click
-from foundrytools import Font
-from foundrytools.app.ttf_autohint import run as ttf_autohint
-from foundrytools.app.ttf_dehint import run as ttf_dehint
 
-from foundrytools_cli.utils import BaseCommand
-from foundrytools_cli.utils.logger import logger
-from foundrytools_cli.utils.task_runner import TaskRunner
+from foundrytools_cli.cli.utils import BaseCommand
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.task_runner import TaskRunner
+from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.app.ttf_autohint import run as ttf_autohint
+from foundrytools_cli.lib.app.ttf_dehint import run as ttf_dehint
 
 cli = click.Group(help="Utilities for editing OpenType-TT fonts.")
 

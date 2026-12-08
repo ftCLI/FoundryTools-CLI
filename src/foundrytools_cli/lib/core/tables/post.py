@@ -3,8 +3,8 @@ from copy import deepcopy
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._p_o_s_t import table__p_o_s_t
 
-from foundrytools.constants import T_POST
-from foundrytools.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.constants import T_POST
+from foundrytools_cli.lib.core.tables.default import DefaultTbl
 
 
 class PostTable(DefaultTbl):

@@ -3,8 +3,8 @@ from typing import cast
 from fontTools.ttLib.tables._f_v_a_r import Axis, NamedInstance
 from fontTools.varLib.instancer import OverlapMode, instantiateVariableFont
 
-from foundrytools import Font
-from foundrytools.constants import T_GSUB, NameIds
+from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.constants import T_GSUB, NameIds
 
 
 class Var2StaticError(Exception):

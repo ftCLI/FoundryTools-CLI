@@ -1,8 +1,8 @@
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables.G_D_E_F_ import table_G_D_E_F_
 
-from foundrytools.constants import T_GDEF
-from foundrytools.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.constants import T_GDEF
+from foundrytools_cli.lib.core.tables.default import DefaultTbl
 
 
 class GdefTable(DefaultTbl):  # pylint: disable=too-few-public-methods

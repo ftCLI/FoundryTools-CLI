@@ -1,12 +1,12 @@
 from pathlib import Path
 
 from afdko.fdkutils import run_shell_command
-from foundrytools import Font
-from foundrytools.app.otf_check_outlines import run as otf_check_outlines
-from foundrytools.lib.otf_builder import build_otf
-from foundrytools.lib.qu2cu import quadratics_to_cubics_2
 
-from foundrytools_cli.utils.logger import logger
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.app.otf_check_outlines import run as otf_check_outlines
+from foundrytools_cli.lib.outlines.otf_builder import build_otf
+from foundrytools_cli.lib.outlines.qu2cu import quadratics_to_cubics_2
 
 
 def _build_out_file_name(font: Font, output_dir: Path | None, overwrite: bool = True) -> Path:

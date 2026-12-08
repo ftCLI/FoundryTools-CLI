@@ -3,10 +3,10 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._g_l_y_f import table__g_l_y_f
 
-from foundrytools.constants import T_FPGM, T_GLYF
-from foundrytools.core.tables.default import DefaultTbl
-from foundrytools.lib.extremes import add_extremes_to_glyf
-from foundrytools.lib.pathops import correct_glyf_contours
+from foundrytools_cli.lib.constants import T_FPGM, T_GLYF
+from foundrytools_cli.lib.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.outlines.extremes import add_extremes_to_glyf
+from foundrytools_cli.lib.outlines.pathops import correct_glyf_contours
 
 
 class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods

@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from foundrytools.app import otf_recalc_stems as m
+from foundrytools_cli.lib.app import otf_recalc_stems as m
 
 from .conftest import BAR, STEM
 

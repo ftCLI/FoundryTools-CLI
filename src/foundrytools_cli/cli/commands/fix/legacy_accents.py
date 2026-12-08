@@ -1,8 +1,7 @@
-from foundrytools import Font
-from foundrytools.constants import T_CMAP, T_GDEF, T_HMTX
-from foundrytools.core.tables import GdefTable
-
-from foundrytools_cli.utils.logger import logger
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.constants import T_CMAP, T_GDEF, T_HMTX
+from foundrytools_cli.lib.core.tables import GdefTable
 
 
 def fix_legacy_accents(font: Font) -> bool:

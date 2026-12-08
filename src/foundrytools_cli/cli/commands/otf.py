@@ -3,18 +3,18 @@ from pathlib import Path
 from typing import Any, cast
 
 import click
-from foundrytools import Font
-from foundrytools.app.otf_autohint import OTFAutohintError
-from foundrytools.app.otf_autohint import run as otf_autohint
-from foundrytools.app.otf_check_outlines import run as otf_check_outlines
-from foundrytools.app.otf_dehint import run as otf_dehint
-from foundrytools.app.otf_recalc_stems import run as get_stems
-from foundrytools.app.otf_recalc_zones import run as get_zones
-from foundrytools.utils.path_tools import get_temp_file_path
 
-from foundrytools_cli.utils import BaseCommand, make_options
-from foundrytools_cli.utils.logger import logger
-from foundrytools_cli.utils.task_runner import TaskRunner
+from foundrytools_cli.cli.utils import BaseCommand, make_options
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.task_runner import TaskRunner
+from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.app.otf_autohint import OTFAutohintError
+from foundrytools_cli.lib.app.otf_autohint import run as otf_autohint
+from foundrytools_cli.lib.app.otf_check_outlines import run as otf_check_outlines
+from foundrytools_cli.lib.app.otf_dehint import run as otf_dehint
+from foundrytools_cli.lib.app.otf_recalc_stems import run as get_stems
+from foundrytools_cli.lib.app.otf_recalc_zones import run as get_zones
+from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
 cli = click.Group(help="Utilities for editing OpenType-PS fonts.")
 

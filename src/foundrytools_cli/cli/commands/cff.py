@@ -3,11 +3,11 @@ from pathlib import Path
 from typing import Any
 
 import click
-from foundrytools import Font
-from foundrytools.constants import TOP_DICT_NAMES
 
-from foundrytools_cli.utils import BaseCommand, ensure_at_least_one_param, make_options
-from foundrytools_cli.utils.task_runner import TaskRunner
+from foundrytools_cli.cli.utils import BaseCommand, ensure_at_least_one_param, make_options
+from foundrytools_cli.cli.utils.task_runner import TaskRunner
+from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.constants import TOP_DICT_NAMES
 
 
 def _top_dict_names_flags() -> Callable:

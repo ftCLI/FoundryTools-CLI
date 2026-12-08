@@ -60,7 +60,7 @@ def build_font(path: Path, chars: str) -> Path:
 
 @pytest.fixture(scope="session")
 def full_font(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    from foundrytools.app import otf_recalc_stems
+    from foundrytools_cli.lib.app import otf_recalc_stems
 
     chars = otf_recalc_stems.SNAP_H_CHARS + otf_recalc_stems.SNAP_V_CHARS
     return build_font(tmp_path_factory.mktemp("fonts") / "full.otf", "".join(sorted(set(chars))))

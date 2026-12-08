@@ -2,11 +2,11 @@ from pathlib import Path
 from typing import Any
 
 import click
-from foundrytools import Font
 
-from foundrytools_cli.utils import BaseCommand
-from foundrytools_cli.utils.logger import logger
-from foundrytools_cli.utils.task_runner import TaskRunner
+from foundrytools_cli.cli.utils import BaseCommand
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.task_runner import TaskRunner
+from foundrytools_cli.lib import Font
 
 cli = click.Group(help="Utilities for editing the ``GSUB`` table.")
 

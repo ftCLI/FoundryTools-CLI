@@ -3,7 +3,7 @@ from typing import Generic, TypeVar
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables.DefaultTable import DefaultTable
 
-from foundrytools.utils.bits_tools import update_bit
+from foundrytools_cli.lib.utils.bits_tools import update_bit
 
 T = TypeVar("T", bound=DefaultTable)
 

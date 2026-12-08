@@ -2,11 +2,11 @@ from pathlib import Path
 from typing import Any, Literal
 
 import click
-from foundrytools.core.font import Font
 
-from foundrytools_cli.utils import BaseCommand, tuple_to_set_callback
-from foundrytools_cli.utils.logger import logger
-from foundrytools_cli.utils.task_runner import TaskRunner
+from foundrytools_cli.cli.utils import BaseCommand, tuple_to_set_callback
+from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.task_runner import TaskRunner
+from foundrytools_cli.lib.core.font import Font
 
 cli = click.Group(help="Font level utilities.")
 

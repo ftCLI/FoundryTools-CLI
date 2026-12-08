@@ -14,7 +14,7 @@ release = "2.2.2"
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
 
-extensions = ["sphinx_click"]
+extensions = ["sphinx.ext.autodoc", "sphinx.ext.viewcode", "sphinx_click"]
 
 exclude_patterns: list[str] = []
 

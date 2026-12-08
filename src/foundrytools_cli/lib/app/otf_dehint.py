@@ -1,4 +1,4 @@
-from foundrytools import Font
+from foundrytools_cli.lib import Font
 
 
 class OTFDehintError(Exception):

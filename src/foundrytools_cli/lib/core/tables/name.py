@@ -11,8 +11,8 @@ from fontTools.ttLib.tables._n_a_m_e import (
     table__n_a_m_e,
 )
 
-from foundrytools.constants import T_HEAD, T_NAME, T_OS_2, NameIds
-from foundrytools.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.constants import T_HEAD, T_NAME, T_OS_2, NameIds
+from foundrytools_cli.lib.core.tables.default import DefaultTbl
 
 
 class NameTable(DefaultTbl):

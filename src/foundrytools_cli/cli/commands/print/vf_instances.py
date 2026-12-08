@@ -1,7 +1,8 @@
 from fontTools.ttLib.tables._f_v_a_r import Axis, NamedInstance
-from foundrytools import Font
 from rich.console import Console
 from rich.table import Table
+
+from foundrytools_cli.lib import Font
 
 __all__ = ["main"]
 
