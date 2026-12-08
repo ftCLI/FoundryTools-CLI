@@ -1,4 +1,5 @@
-from collections.abc import Callable, Generator
+import logging
+from collections.abc import Callable, Generator, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -7,7 +8,43 @@ from fontTools.ttLib.ttFont import TTLibError
 
 from foundrytools_cli.lib.core.font import Font
 
-__all__ = ["FinderError", "FinderFilter", "FinderOptions", "FontFinder"]
+logger = logging.getLogger(__name__)
+
+__all__ = ["FinderError", "FinderFilter", "FinderOptions", "FontFinder", "iter_files"]
+
+
+def iter_files(sources: Iterable[Path], recursive: bool) -> Generator[Path, None, None]:
+    """
+    Yield the files of the given sources, scanning folders recursively when asked.
+
+    Unreadable sources and folders (permissions, broken links, I/O errors) are skipped,
+    so that a single bad entry does not abort the whole scan.
+    """
+    for source in sources:
+        try:
+            if source.is_file():
+                yield source
+            elif source.is_dir():
+                yield from _iter_folder(source, recursive)
+        except OSError as error:
+            logger.debug("Skipping unreadable source %s: %s", source, error)
+            continue
+
+
+def _iter_folder(source: Path, recursive: bool) -> Generator[Path, None, None]:
+    glob = source.rglob if recursive else source.glob
+    try:
+        for path in glob("*"):
+            try:
+                if path.is_file():
+                    yield path
+            except OSError as error:
+                logger.debug("Skipping unreadable file %s: %s", path, error)
+                continue
+    except OSError as error:
+        # The scan can fail mid-iteration (e.g. a protected subfolder); keep what we have.
+        logger.debug("Scan of %s stopped early: %s", source, error)
+        return
 
 
 @dataclass
@@ -47,6 +84,14 @@ class FontFinder:
     ``None``).
 
     The class returns a list or a generator of Font objects that meet the specified criteria.
+
+    The returned ``Font`` and ``TTCollection`` objects keep their files open until they are closed
+    by the caller (``close()`` or a ``with`` block). Prefer the generator methods when processing
+    many files, so that only one font at a time is open::
+
+        for font in finder.generate_fonts():
+            with font:
+                ...
     """
 
     def __init__(
@@ -68,12 +113,10 @@ class FontFinder:
             defaults to a FinderFilter instance.
         :type filter_: Optional[FinderFilter]
         """
-        # self.input_path = input_path
-
         try:
             self.input_path = Path(input_path).resolve(strict=True)
         except Exception as e:
-            raise FinderError(f"Invalid input path: {self.input_path}") from e
+            raise FinderError(f"Invalid input path: {input_path}") from e
 
         self.filter = filter_ or FinderFilter()
         self.options = options or FinderOptions()
@@ -106,7 +149,8 @@ class FontFinder:
         :return: A generator yielding Font objects
         :rtype: Generator[Font, None, None]
         """
-        files = self._generate_files()
+        # Collect the paths first, so that files saved while iterating are not found again.
+        files = list(self._generate_files())
         for file in files:
             try:
                 font = Font(
@@ -115,10 +159,13 @@ class FontFinder:
                     recalc_timestamp=self.options.recalc_timestamp,
                     recalc_bboxes=self.options.recalc_bboxes,
                 )
-                if not any(condition and func(font) for condition, func in self._filter_conditions):
-                    yield font
-            except (TTLibError, PermissionError):
-                pass
+            except (TTLibError, OSError) as error:
+                logger.debug("Skipping unreadable font %s: %s", file, error)
+                continue
+            if any(condition and func(font) for condition, func in self._filter_conditions):
+                font.close()
+            else:
+                yield font
 
     def generate_collections(self) -> Generator[TTCollection, None, None]:
         """
@@ -128,25 +175,17 @@ class FontFinder:
         :return: A generator yielding TTCollection objects
         :rtype: Generator[TTCollection, None, None]
         """
-        files = self._generate_files()
+        files = list(self._generate_files())
         for file in files:
             try:
-                ttc = TTCollection(file)
-                yield ttc
-            except (TTLibError, PermissionError):
-                pass
+                ttc = TTCollection(file, lazy=self.options.lazy)
+            except (TTLibError, OSError) as error:
+                logger.debug("Skipping unreadable collection %s: %s", file, error)
+                continue
+            yield ttc
 
     def _generate_files(self) -> Generator[Path, None, None]:
-        is_file = self.input_path.is_file()
-        is_dir = self.input_path.is_dir()
-
-        if is_file:
-            yield self.input_path
-        elif is_dir:
-            if self.options.recursive:
-                yield from (x for x in self.input_path.rglob("*") if x.is_file())
-            else:
-                yield from (x for x in self.input_path.glob("*") if x.is_file())
+        yield from iter_files((self.input_path,), self.options.recursive)
 
     def _validate_filter_conditions(self) -> None:
         if self.filter.filter_out_tt and self.filter.filter_out_ps:
@@ -156,13 +195,15 @@ class FontFinder:
             and self.filter.filter_out_woff2
             and self.filter.filter_out_sfnt
         ):
-            raise FinderError("Cannot filter out both web fonts and SFNT fonts.")
+            raise FinderError("Cannot filter out WOFF, WOFF2, TTF and OTF fonts at the same time.")
         if self.filter.filter_out_static and self.filter.filter_out_variable:
             raise FinderError("Cannot filter out both static and variable fonts.")
 
     @staticmethod
-    def _generate_filter_conditions(filter_: FinderFilter) -> list[tuple[bool, Callable]]:
-        conditions = [
+    def _generate_filter_conditions(
+        filter_: FinderFilter,
+    ) -> list[tuple[bool, Callable[[Font], bool]]]:
+        conditions: list[tuple[bool, Callable[[Font], bool]]] = [
             (filter_.filter_out_tt, _is_tt),
             (filter_.filter_out_ps, _is_ps),
             (filter_.filter_out_woff, _is_woff),

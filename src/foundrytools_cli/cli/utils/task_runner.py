@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, get_type_hints
@@ -127,27 +127,26 @@ class TaskRunner:
         """
         Executes a task processing multiple fonts.
         """
-        try:
-            fonts = self._find_fonts()
-        except (FinderError, NoFontsFoundError) as e:
-            logger.error(e)
-            return
-
         timer = Timer(
             logger=logger.opt(colors=True).info,
             text="Processing time: <cyan>{:0.4f} seconds</>",
         )
-        for font in fonts:
-            self._process_font(font, timer=timer)
+        # Fonts are opened one at a time, so that large folders do not keep every file open.
+        found = 0
+        try:
+            for font in self._generate_fonts():
+                found += 1
+                self._process_font(font, timer=timer)
+            if not found:
+                raise NoFontsFoundError(f"No fonts found in {self.input_path}")
+        except (FinderError, NoFontsFoundError) as e:
+            logger.error(e)
 
-    def _find_fonts(self) -> list[Font]:
+    def _generate_fonts(self) -> Generator[Font, None, None]:
         finder = FontFinder(
             input_path=self.input_path, options=self.config.finder_options, filter_=self.filter
         )
-        fonts = finder.find_fonts()
-        if not fonts:
-            raise NoFontsFoundError(f"No fonts found in {self.input_path}")
-        return fonts
+        yield from finder.generate_fonts()
 
     def _process_font(self, font: Font, timer: Timer) -> None:
         with font:
