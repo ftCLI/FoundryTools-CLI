@@ -60,13 +60,30 @@
 - TrueType fonts with a format 3 `post` table, which do not store glyph names, are skipped with a
   warning.
 
-### `cmap rebuild`
+### `cmap`
 
+- `cmap rebuild` no longer rewrites the cmap: the new mappings are added to the existing Unicode
+  subtables, and the other subtables (Macintosh, Unicode Variation Sequences) are kept. Format 12
+  subtables are created only when a codepoint above U+FFFF is added. Unmapped glyphs whose codepoint
+  is already used by another glyph are listed (before, they were ignored silently).
+- `cmap rebuild --dry-run` logs the changes without saving the fonts.
+- `cmap rebuild --from-glyph-names` replaces `--remap-all` (still accepted, with a deprecation
+  warning). It replaces the cmap with the mappings the glyph names stand for, and lists the mappings
+  that are removed, changed and added.
 - Symbol fonts (only a 3, 0 subtable) are skipped with a warning instead of failing.
-- Unicode Variation Sequences (format 14) are kept.
+- New `cmap check`: subtables, missing Windows Unicode subtables, legacy Macintosh subtables,
+  Unicode subtables that disagree with each other, unmapped glyphs that `cmap rebuild` would map,
+  unmapped glyphs whose codepoint is taken, glyph names that stand for another codepoint than the
+  mapped one, glyphs mapped to several codepoints. The fonts are not changed.
+- New `cmap drop-mac`: removes the legacy Macintosh (platform 1) subtables.
 
 ### Library
 
+- `CmapTable.find_mappings_from_glyph_names()`, `add_mappings()`, `diff_from_glyph_names()`,
+  `rebuild_from_glyph_names()` (returns a `CmapDiff`) and `remove_mac_subtables()`;
+  `rebuild_character_map()` keeps the existing subtables, and its `remap_all` argument is
+  deprecated. `get_unmapped_glyphs()` ignores symbol and Macintosh subtables. New
+  `lib.app.cmap_check.run()` returns a `CmapReport`. `unicode.update_character_map()` was removed.
 - `CmapTable.rename_glyphs()`, `is_symbol_only()`, `get_unicode_map()` and `get_glyph_codepoints()`;
   `CmapTable.table` stays the font's table after `rebuild_character_map()` (before, later changes
   went to a detached copy).
