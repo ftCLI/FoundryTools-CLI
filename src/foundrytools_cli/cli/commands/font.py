@@ -266,27 +266,39 @@ def rename_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
 
 
 @cli.command("set-production-names", cls=BaseCommand)
+@click.option(
+    "--store-names",
+    is_flag=True,
+    help="""
+    Set the post table of TrueType fonts that do not store glyph names (format 3) to format 2, so
+    that the production names are saved. Without it, those fonts are skipped.
+    """,
+)
 def set_production_names(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Set the production names of glyphs in a font file.
+
+    Names come from the cmap first (the lowest codepoint of each glyph), then from the base glyph
+    of suffixed names (``uni00E9.sc`` becomes ``eacute.sc``), from the glyph name itself and from
+    the components of ligatures. A glyph whose production name is already used keeps its name.
     """
 
-    def task(font: Font) -> bool:
-        if not has_stored_glyph_names(font):
+    def task(font: Font, store_names: bool = False) -> bool:
+        if not store_names and not has_stored_glyph_names(font):
             logger.warning(
-                "The font does not store glyph names (TrueType font with a format 3 post table)"
+                "The font does not store glyph names (TrueType font with a format 3 post table): "
+                "use --store-names to set the post table to format 2"
             )
             return False
 
-        renamed_glyphs = font.set_production_names()
+        renamed_glyphs = font.set_production_names(store_names=store_names)
 
         if renamed_glyphs:
             logger.info("Renamed glyphs:")
             for old_name, new_name in renamed_glyphs:
                 logger.opt(colors=True).info(f"  {old_name} -> <lc>{new_name}</lc>")
-            return True
 
-        return False
+        return font.is_modified
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()

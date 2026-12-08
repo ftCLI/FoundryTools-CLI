@@ -874,12 +874,12 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         """
         return self._mark_if(glyphs.rename_glyphs(self, new_glyph_order=new_glyph_order))
 
-    def set_production_names(self) -> list[tuple[str, str]]:
+    def set_production_names(self, store_names: bool = False) -> list[tuple[str, str]]:
         """
         Set the production names for the glyphs in the font. See
         :func:`foundrytools_cli.lib.core.glyphs.set_production_names`.
         """
-        return self._mark_if(glyphs.set_production_names(self))
+        return self._mark_if(glyphs.set_production_names(self, store_names=store_names))
 
     def sort_glyphs(
         self, sort_by: Literal["unicode", "alphabetical", "cannedDesign"] = "unicode"

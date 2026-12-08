@@ -59,6 +59,18 @@
   `GPOS` were loaded before.
 - TrueType fonts with a format 3 `post` table, which do not store glyph names, are skipped with a
   warning.
+- `--store-names` sets the `post` table of those fonts to format 2, so that the production names are
+  saved.
+- Glyph names `division` and `dash` no longer stand for U+2215 and U+00AD (a `division` glyph is
+  more often ÷), and `nonmarkingreturn` stands for U+000D (the Macintosh name of the carriage
+  return) instead of U+00AD. This affects `set-production-names` and `cmap rebuild` for unmapped
+  glyphs with those names.
+
+### `font sort-glyphs`
+
+- The glyphs are sorted from the font in memory instead of the file on disk: changes made before
+  sorting are taken into account, and fonts opened from a stream can be sorted. The `ufo-extractor`
+  dependency was removed.
 
 ### `cmap`
 
@@ -87,6 +99,7 @@
 - `CmapTable.rename_glyphs()`, `is_symbol_only()`, `get_unicode_map()` and `get_glyph_codepoints()`;
   `CmapTable.table` stays the font's table after `rebuild_character_map()` (before, later changes
   went to a detached copy).
+- `glyphs.store_glyph_names()` and `Font.set_production_names(store_names=...)`.
 - `glyphs.has_stored_glyph_names()`, `unicode.codepoint_from_glyph_name()` and
   `unicode.production_name_from_codepoint()`. Unused helpers in `lib.utils.unicode` were removed
   (`unicode_from_glyph_name`, `friendly_name_from_uni_str`, `_cmap_from_reversed_cmap`,

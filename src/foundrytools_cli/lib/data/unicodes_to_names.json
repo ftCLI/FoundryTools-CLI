@@ -6,7 +6,8 @@
         ],
         "alternative": [
             "uni000D",
-            "controlCR"
+            "controlCR",
+            "nonmarkingreturn"
         ],
         "fallback": ""
     },
@@ -753,9 +754,7 @@
         ],
         "alternative": [
             "hyphensoft",
-            "dash",
             "hyphen_",
-            "nonmarkingreturn",
             "softhyphen",
             "sfthyphen"
         ],
@@ -78244,8 +78243,7 @@
         ],
         "alternative": [
             "slashmath",
-            "divisionslash",
-            "division"
+            "divisionslash"
         ],
         "fallback": ""
     },

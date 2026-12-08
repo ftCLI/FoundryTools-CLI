@@ -721,19 +721,6 @@ wheels = [
 ]
 
 [[package]]
-name = "fontfeatures"
-version = "1.10.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "fonttools" },
-    { name = "lxml" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/9a/a0/fdfa7b171184fa4a82c73b3cf92c1f9df9a7da6bb3dcc650a0996c86cad0/fontfeatures-1.10.2.tar.gz", hash = "sha256:402e33962f8c9145e6954bd747c2620a277d437a6eaf3966634dc45d1d7fb7c1", size = 1245824, upload-time = "2026-11-20T08:18:10.858Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/e4/ba/d97faf9503f5ba246d92c8645544a926a04338800d5559cd2c7a9b229b08/fontfeatures-1.10.2-py3-none-any.whl", hash = "sha256:c0b455a5f5de51eb39972fcf124a551943cc73c43f0c9a01b0fb653ac83d6c0b", size = 105818, upload-time = "2026-11-20T08:18:09.677Z" },
-]
-
-[[package]]
 name = "fontmath"
 version = "0.11.0"
 source = { registry = "https://pypi.org/simple" }
@@ -851,9 +838,6 @@ lxml = [
 pathops = [
     { name = "skia-pathops" },
 ]
-type1 = [
-    { name = "xattr", marker = "sys_platform == 'darwin'" },
-]
 unicode = [
     { name = "unicodedata2", marker = "python_full_version < '3.16'" },
 ]
@@ -878,7 +862,6 @@ dependencies = [
     { name = "pathvalidate" },
     { name = "rich" },
     { name = "ttfautohint-py" },
-    { name = "ufo-extractor" },
     { name = "ufo2ft" },
     { name = "ufolib2" },
     { name = "win32-setctime", marker = "sys_platform == 'win32'" },
@@ -917,7 +900,6 @@ requires-dist = [
     { name = "sphinx-click", marker = "extra == 'docs'", specifier = ">=6.2.0" },
     { name = "sphinx-rtd-theme", marker = "extra == 'docs'", specifier = ">=3.0.2" },
     { name = "ttfautohint-py", specifier = ">=0.6.1" },
-    { name = "ufo-extractor", specifier = ">=0.8.1" },
     { name = "ufo2ft", specifier = ">=3.9.0" },
     { name = "ufolib2", specifier = ">=0.19.0" },
     { name = "win32-setctime", marker = "sys_platform == 'win32'", specifier = ">=1.2.0" },
@@ -2601,19 +2583,6 @@ wheels = [
 ]
 
 [[package]]
-name = "ufo-extractor"
-version = "0.8.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "fontfeatures" },
-    { name = "fonttools", extra = ["lxml", "type1", "unicode", "woff"] },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/2d/3b/22225ded69f50bc61840d88c9bcaa852eb8a27a4be8a3a41c9d58a7cad42/ufo_extractor-0.8.1.zip", hash = "sha256:e4c2ba3458dcc0ee203a3a16d886f3736e50c36b5a4e906b97e5dcc486e1863d", size = 3112684, upload-time = "2024-10-29T16:25:38.87Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/cd/cf/34b74c79439ac47ee16e129b709b1fe61ef20211175ac358a252ae50dd3b/ufo_extractor-0.8.1-py2.py3-none-any.whl", hash = "sha256:8b3b0bb2d81f7802203e940851b07ce4559b67d627ef33034e8bbd8fad66d5a7", size = 24912, upload-time = "2024-10-29T16:25:34.658Z" },
-]
-
-[[package]]
 name = "ufo2ft"
 version = "3.11.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2821,38 +2790,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/1a/e4/f0f252c65f9bf7c4042b1f707ef338d49f799da582234e1d3e6e2cfca291/win32_setctime-1.2.1.tar.gz", hash = "sha256:077b35471bf1ff1d71e165c919ddc0cecf51b8e1802f5d820d33a96e2f6717dd", size = 4983, upload-time = "2026-10-25T18:21:32.318Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/bd/df/5593480bc1e932eeae28e4fa182ab68174edd0d77409ced3b6491d02d1d5/win32_setctime-1.2.1-py3-none-any.whl", hash = "sha256:a9edc685b35414bec69392c866ed82456ad125ac4a6a4b703ec1d8b462d4f477", size = 4215, upload-time = "2026-10-25T18:21:30.939Z" },
-]
-
-[[package]]
-name = "xattr"
-version = "1.3.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "cffi" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/7d/52/0f200beac11d7b6bb6fca01601154369420bcac5551f903894cbc17c8b3e/xattr-1.3.1.tar.gz", hash = "sha256:55003624ea1d4a0e769d803892dd66697fb485f1aab7269dfcfab68ea5bd72f4", size = 17442, upload-time = "2026-11-10T18:12:26.215Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/dd/86/61bf2a9a8968a06c72675950149fe9c0da809a9c493c6998f124ed9a89fc/xattr-1.3.1-cp311-cp311-macosx_10_9_universal2.whl", hash = "sha256:68a024c182684e9cd85e93677f5ebb64d07ee27ba4e8248109013ff5f7b5e376", size = 23450, upload-time = "2026-11-10T18:11:24.998Z" },
-    { url = "https://files.pythonhosted.org/packages/ff/a7/359c3935804bacfde05468b98110295a5aab6d7ac6cb3e3d2114268eda0d/xattr-1.3.1-cp311-cp311-macosx_10_9_x86_64.whl", hash = "sha256:8676f71095914d98ae28e648d687bb6fdc758abacf438a9e7fbcef7eb3cc0086", size = 18558, upload-time = "2026-11-10T18:11:26.224Z" },
-    { url = "https://files.pythonhosted.org/packages/d0/33/e25b5a005971758511a51831f22ecb0e03c4dd38073d6e74f2a1a6709fec/xattr-1.3.1-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:1f77800caa3093da691514cb1d65e50c1f4acc7b9e8b3bc929468d7ba551a0a5", size = 18846, upload-time = "2026-11-10T18:11:27.515Z" },
-    { url = "https://files.pythonhosted.org/packages/08/09/bc63f2c4e78073d5695e6c2bf09b3d54a20c6305890b8c3190b3db2310ae/xattr-1.3.1-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:28bed6b239858828f35a5cf7d893a5c0de38bfb4b4e04e8dd43ba332c638807b", size = 23485, upload-time = "2026-11-10T18:11:32.602Z" },
-    { url = "https://files.pythonhosted.org/packages/86/35/9e409adbbb4b21ac6cd6afb45c432b8327541c112f982d767058f3d07433/xattr-1.3.1-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:ed2d2ee558be9c85c12c3dec3765b6010b887cfc47993a7f578082253d9375b3", size = 18567, upload-time = "2026-11-10T18:11:34.586Z" },
-    { url = "https://files.pythonhosted.org/packages/38/63/5622da4088dc241b31f19c1e47575bd4e8ca10fd016aadfc5905f18424c5/xattr-1.3.1-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:a7d7e59bf5877fcc9e34a253e548bd8409da1317816cf4207bc9bbc7071c75e1", size = 18865, upload-time = "2026-11-10T18:11:35.785Z" },
-    { url = "https://files.pythonhosted.org/packages/25/0f/b31964c643ce1daf51418681d2ee16c104aa11f3951e71b59bc40462e8d0/xattr-1.3.1-cp313-cp313-macosx_10_13_universal2.whl", hash = "sha256:4affb7d386220437cf121ce8e4f3d26960e8bd8426c9438c26909f39b5c7fb70", size = 23484, upload-time = "2026-11-10T18:11:41.336Z" },
-    { url = "https://files.pythonhosted.org/packages/b0/1c/51653af66d21f9f8be591fddf1d085d342085f718b6a953aa19311fe70b5/xattr-1.3.1-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:b10fceb9d380cd34d0f4e4eb022847b7a242b96c7ac6ebe6ba00ce887bfe9eef", size = 18567, upload-time = "2026-11-10T18:11:42.564Z" },
-    { url = "https://files.pythonhosted.org/packages/05/c3/556db89c1abe9958c30e6f5dd291235e6c80e8b755ba88423b1e065d48bf/xattr-1.3.1-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:a55e05dabe366ecb53e0fed7a3b155528d5b7003207076a0b56ae00482fbcc25", size = 18865, upload-time = "2026-11-10T18:11:43.603Z" },
-    { url = "https://files.pythonhosted.org/packages/f9/4f/0d8114aae15ab88b1c0264c9c93435e84bd003a646ea9fbc184498a00db9/xattr-1.3.1-cp314-cp314-macosx_10_15_universal2.whl", hash = "sha256:d64791ecc33161dad8efeb61525b7e980e7bca479701c63cf66ae0224f85238d", size = 23546, upload-time = "2026-11-10T18:11:48.709Z" },
-    { url = "https://files.pythonhosted.org/packages/0f/7d/48bb19bc5f9bae76f16a0fb8a5acc4a538896231ee7c5d0782e6e4739c3d/xattr-1.3.1-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:8400af67a08d884a691e1dda9bf3585cd8287ab720a0160bc79cfd14fe1e4bed", size = 18678, upload-time = "2026-11-10T18:11:49.862Z" },
-    { url = "https://files.pythonhosted.org/packages/d6/64/3ee3e0c84a991c5eb5a475cb523000c9e9575ad2058c8531b38e84fc8d35/xattr-1.3.1-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:b690eefc4e36ae3142d6a2ca28dec3ae0d95924c362efa919a5e2444ce9c6c50", size = 18879, upload-time = "2026-11-10T18:11:51.008Z" },
-    { url = "https://files.pythonhosted.org/packages/54/ca/a97ae165807561f456a0e22678d5e817fdaeac011a23351a25d1442a3441/xattr-1.3.1-cp314-cp314t-macosx_10_15_universal2.whl", hash = "sha256:0ebd34bf3154e77b69eb542ae8c2d725c7ce4c6a35c10668c5b6b408c191931e", size = 23789, upload-time = "2026-11-10T18:11:56.342Z" },
-    { url = "https://files.pythonhosted.org/packages/e5/cd/7ab3677d42f779bbaf86792e8e9e56837ed5101dde10cd6c6bded0536654/xattr-1.3.1-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:71fd7eb2d49c17e6f9431f8925cbc37b3062947c664c63980ba0380880f2e3f1", size = 18828, upload-time = "2026-11-10T18:11:57.565Z" },
-    { url = "https://files.pythonhosted.org/packages/6b/0f/bdac36a9c5a27ef846129f6999f1aea2bacff50df478f08ef1ffa63835b0/xattr-1.3.1-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:e2a1218ada203b5b243f69cf9dd8b67f1d6449a61225fc94c9a3a092739934fa", size = 19022, upload-time = "2026-11-10T18:11:58.782Z" },
-    { url = "https://files.pythonhosted.org/packages/2a/a0/b02c4279858bbcd896f90cfc90971b0df500e080ffdf7a60f7ae3a4d5111/xattr-1.3.1-cp315-cp315-macosx_10_15_universal2.whl", hash = "sha256:203b9c644b26f0b1b8dcab1308d22ac3a45074ed760675a82175197ce8240400", size = 23589, upload-time = "2026-11-10T18:12:04.048Z" },
-    { url = "https://files.pythonhosted.org/packages/54/35/81b8545e8d6782de7e4e94593124026c12b81eb7789bef1ae93c97e52e06/xattr-1.3.1-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:3dd16bb4646c1ac30ab5cf2f542429f1cdcbe6a1ca6b000c1de7774f80ac5e8d", size = 18697, upload-time = "2026-11-10T18:12:05.017Z" },
-    { url = "https://files.pythonhosted.org/packages/4e/3b/8c95055f3ff25890bb61d91b3f4167f81bdb2c0b19cea5b832b092b36c8f/xattr-1.3.1-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:d35888dd966f0ee22de9425093a39f8789adce006d4dc60844e5f1821a57d039", size = 18942, upload-time = "2026-11-10T18:12:06.059Z" },
-    { url = "https://files.pythonhosted.org/packages/f2/89/4010eed31de3aec532d182ee4293483da6898e92c8fddec1a444e61604c1/xattr-1.3.1-cp315-cp315t-macosx_10_15_universal2.whl", hash = "sha256:03937af512386f85f0518c4a96c37f0a217e893ac633d22dd5972f9468be9631", size = 23519, upload-time = "2026-11-10T18:12:12.046Z" },
-    { url = "https://files.pythonhosted.org/packages/c3/b9/07a68158f7f47692af6ff631ed239bc9af4be59f5bee81d5c59ccae3c622/xattr-1.3.1-cp315-cp315t-macosx_10_15_x86_64.whl", hash = "sha256:e408ed6fdbca3245aa2adb3d9e3c41e99ad6eb978d7ba2d5495161af679c906f", size = 18664, upload-time = "2026-11-10T18:12:13.068Z" },
-    { url = "https://files.pythonhosted.org/packages/8d/be/679457b4e11be44de04e14ef1b0a675b18ba98796c2a2f136cb94416ae9f/xattr-1.3.1-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:ea1ea13cbc3cbe0d31fd37ebf868c34a0803d429f60acca285b1c73ce747eca1", size = 18899, upload-time = "2026-11-10T18:12:14.071Z" },
 ]
 
 [[package]]
