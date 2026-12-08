@@ -39,6 +39,8 @@
   only StdVW.
 - StemSnapH and StemSnapV always contain StdHW and StdVW, as the Type 1 specification requires.
 - A width found in a single glyph, or wider than twice StdHW/StdVW, no longer gets into StemSnap.
+  With `--max-h-stems` / `--max-v-stems` above 2, widths found in a single glyph fill the slots
+  that the more frequent widths leave empty, so that these options take effect again.
 - Width groups use the mean of their widths weighted by count instead of the most frequent one.
 - `--max-h-stems 1` / `--max-v-stems 1` write `[StdHW]` / `[StdVW]` instead of removing the array.
 - `--report` logs the most frequent stem widths and their glyphs without changing the fonts.
