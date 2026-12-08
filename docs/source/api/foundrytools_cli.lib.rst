@@ -13,6 +13,7 @@ Subpackages
    :maxdepth: 2
 
    foundrytools_cli.lib.app
+   foundrytools_cli.lib.assistant
    foundrytools_cli.lib.core
    foundrytools_cli.lib.outlines
    foundrytools_cli.lib.utils

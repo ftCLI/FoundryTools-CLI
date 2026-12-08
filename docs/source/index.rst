@@ -24,6 +24,7 @@ command line. The CLI is also extensible, allowing users to add their own
 commands and functionality as needed.
 
 .. toctree::
+   commands/assistant
    commands/cff
    commands/cmap
    commands/converter

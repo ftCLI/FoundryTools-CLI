@@ -6,6 +6,14 @@ foundrytools_cli.lib.app package
    :undoc-members:
    :show-inheritance:
 
+foundrytools\_cli.lib.app.assistant\_commit module
+---------------------------------------------------
+
+.. automodule:: foundrytools_cli.lib.app.assistant_commit
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 foundrytools\_cli.lib.app.fix\_empty\_notdef module
 ---------------------------------------------------
 
