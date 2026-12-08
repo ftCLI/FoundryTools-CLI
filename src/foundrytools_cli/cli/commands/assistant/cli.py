@@ -19,10 +19,12 @@ from foundrytools_cli.lib.assistant.fonts_data import (
 )
 from foundrytools_cli.lib.assistant.naming import (
     NAME_IDS,
+    SHORTEN_OPTICAL_IDS,
     SHORTEN_SLOPE_IDS,
     SHORTEN_WEIGHT_IDS,
     SHORTEN_WIDTH_IDS,
     NamingOptions,
+    find_name_collisions,
 )
 
 cli = click.Group(
@@ -32,12 +34,12 @@ cli = click.Group(
     The assistant keeps two files in a folder named ``ftCLI_files`` inside the fonts folder:
 
     * ``styles_mapping.json``: the style words paired with each ``usWeightClass`` and
-    ``usWidthClass`` value and with the italic and oblique slopes (for example, 500: Md, Medium;
-    3: Cn, Condensed; It, Italic; Obl, Oblique).
+    ``usWidthClass`` value, with the italic and oblique slopes and with the optical sizes (for
+    example, 500: Md, Medium; 3: Cn, Condensed; It, Italic; Obl, Oblique; Capt, Caption).
 
     * ``fonts_data.csv``: one row per font, with file name, family name, bold/italic/oblique flags,
-    width class and words, weight class and words, slope words and a ``selected`` column. Only
-    selected rows are processed by ``commit``.
+    width class and words, weight class and words, slope words, a ``selected`` column and optical
+    size words. Only selected rows are processed by ``commit``.
 
     Create the files with ``ftcli assistant init``, edit them with ``ftcli assistant ui`` (or with
     any editor), then write the data to the fonts with ``ftcli assistant commit``.
@@ -103,6 +105,38 @@ def _int_choice(values: tuple[int, ...]) -> click.Choice:
     return click.Choice([str(v) for v in values])
 
 
+def _load_rows(fonts_data_file: Path, options: NamingOptions) -> dict[Path, FontRow] | None:
+    """
+    Reads the fonts data and maps each row to the absolute path of its font. Returns None, after
+    logging why, if the data can't be read or if two selected rows would get the same names.
+    """
+    try:
+        rows = read_fonts_data(fonts_data_file)
+    except FontsDataError as e:
+        logger.error(f"{e}. Run 'ftcli assistant init' first.")
+        return None
+
+    # Two fonts with the same names would replace each other in applications: stop before saving.
+    collisions = find_name_collisions((r for r in rows if r.selected), options)
+    if collisions:
+        for collision in collisions:
+            logger.error(collision)
+        logger.error(
+            f"No font was changed. Edit {fonts_data_file.name} (for example, the optical size or "
+            "the family name) or deselect rows, then run commit again."
+        )
+        return None
+
+    root = fonts_root(fonts_data_file)
+    rows_by_file: dict[Path, FontRow] = {}
+    for row in rows:
+        file = resolve_file_name(row.file_name, root)
+        if not file.exists():
+            logger.warning(f"{row.file_name} listed in {fonts_data_file} does not exist")
+        rows_by_file[file.resolve()] = row
+    return rows_by_file
+
+
 @cli.command("commit", cls=BaseCommand)
 @click.option(
     "--width-elidable",
@@ -115,6 +149,12 @@ def _int_choice(values: tuple[int, ...]) -> click.Choice:
     default="Regular",
     show_default=True,
     help="The weight word to elide when building the names.",
+)
+@click.option(
+    "--optical-elidable",
+    default="Text",
+    show_default=True,
+    help="The optical size word to elide when building the names.",
 )
 @click.option(
     "-ls",
@@ -166,6 +206,16 @@ def _int_choice(values: tuple[int, ...]) -> click.Choice:
     """,
 )
 @click.option(
+    "-sopt",
+    "--shorten-optical",
+    type=_int_choice(SHORTEN_OPTICAL_IDS),
+    multiple=True,
+    help="""
+    Name IDs where the short optical size word is used ('Capt' instead of 'Caption'). Can be
+    repeated: ``-sopt 1 -sopt 6``.
+    """,
+)
+@click.option(
     "-kwdt",
     "--keep-width-elidable",
     is_flag=True,
@@ -178,13 +228,19 @@ def _int_choice(values: tuple[int, ...]) -> click.Choice:
     help="Keep the elidable weight word (by default 'Regular') in the names.",
 )
 @click.option(
+    "-kopt",
+    "--keep-optical-elidable",
+    is_flag=True,
+    help="Keep the elidable optical size word (by default 'Text') in the names.",
+)
+@click.option(
     "-sf",
     "--super-family",
     is_flag=True,
     help="""
-    Superfamily mode: the width word goes in the subfamily names instead of the family names.
-    nameID 6 becomes 'FamilyName-WidthWeightSlope' and nameID 16/17 'Family Name' / 'Width Weight
-    Slope'.
+    Superfamily mode: the width and optical size words go in the subfamily names instead of the
+    family names. nameID 6 becomes 'FamilyName-WidthOpticalWeightSlope' and nameID 16/17
+    'Family Name' / 'Width Optical Weight Slope'.
     """,
 )
 @click.option(
@@ -224,13 +280,16 @@ def commit(  # pylint: disable=too-many-arguments, too-many-locals
     input_path: Path,
     width_elidable: str,
     weight_elidable: str,
+    optical_elidable: str,
     linked_styles: tuple[int, int] | None,
     exclude_namerecords: tuple[str, ...],
     shorten_width: tuple[str, ...],
     shorten_weight: tuple[str, ...],
     shorten_slope: tuple[str, ...],
+    shorten_optical: tuple[str, ...],
     keep_width_elidable: bool,
     keep_weight_elidable: bool,
+    keep_optical_elidable: bool,
     super_family: bool,
     alt_uid: bool,
     oblique_not_italic: bool,
@@ -240,38 +299,34 @@ def commit(  # pylint: disable=too-many-arguments, too-many-locals
 ) -> None:
     """
     Write the data of the selected rows of ``fonts_data.csv`` to the fonts.
+
+    Nothing is written if two selected rows would get the same PostScript name or the same
+    family and subfamily names.
     """
-    fonts_data_file = get_fonts_data_path(input_path)
-    try:
-        rows = read_fonts_data(fonts_data_file)
-    except FontsDataError as e:
-        logger.error(f"{e}. Run 'ftcli assistant init' first.")
-        return
-
-    root = fonts_root(fonts_data_file)
-    rows_by_file: dict[Path, FontRow] = {}
-    for row in rows:
-        file = resolve_file_name(row.file_name, root)
-        if not file.exists():
-            logger.warning(f"{row.file_name} listed in {fonts_data_file} does not exist")
-        rows_by_file[file.resolve()] = row
-
     naming_options = NamingOptions(
         width_elidable=width_elidable,
         weight_elidable=weight_elidable,
         keep_width_elidable=keep_width_elidable,
         keep_weight_elidable=keep_weight_elidable,
+        optical_elidable=optical_elidable,
+        keep_optical_elidable=keep_optical_elidable,
         linked_styles=linked_styles,
         exclude_name_ids={int(v) for v in exclude_namerecords},
         shorten_width={int(v) for v in shorten_width},
         shorten_weight={int(v) for v in shorten_weight},
         shorten_slope={int(v) for v in shorten_slope},
+        shorten_optical={int(v) for v in shorten_optical},
         super_family=super_family,
         alt_uid=alt_uid,
         oblique_not_italic=oblique_not_italic,
         auto_shorten=auto_shorten,
         cff=cff,
     )
+
+    fonts_data_file = get_fonts_data_path(input_path)
+    rows_by_file = _load_rows(fonts_data_file, naming_options)
+    if rows_by_file is None:
+        return
 
     def task(font: Font) -> bool:
         if font.file is None:

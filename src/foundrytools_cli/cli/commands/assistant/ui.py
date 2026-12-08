@@ -164,6 +164,7 @@ class AssistantUI:
             "Width",
             "Weight",
             "Slope",
+            "Optical size",
         ):
             table.add_column(column, justify="right" if column == "#" else "left")
         for count, row in enumerate(self.rows, start=1):
@@ -178,6 +179,7 @@ class AssistantUI:
                 f"{row.us_width_class} : {row.wdt}, {row.width}",
                 f"{row.us_weight_class} : {row.wgt}, {row.weight}",
                 ", ".join(w for w in (row.slp, row.slope) if w),
+                ", ".join(w for w in (row.opt, row.optical) if w),
             )
         return table
 
@@ -201,6 +203,12 @@ class AssistantUI:
         table.add_row("Slope", "Short word", "Long word", style="bright_cyan", end_section=True)
         table.add_row("Italic", *mapping.italic)
         table.add_row("Oblique", *mapping.oblique)
+        table.add_section()
+        table.add_row(
+            "Optical size", "Short word", "Long word", style="bright_cyan", end_section=True
+        )
+        for count, (short, long) in enumerate(mapping.optical_sizes, start=1):
+            table.add_row(str(count), short, long)
         return table
 
     # Fonts data editor ---------------------------------------------------------------------------
@@ -217,6 +225,7 @@ class AssistantUI:
             "t": "Set Width",
             "g": "Set Weight",
             "l": "Set Slope words",
+            "p": "Set Optical size",
             "r": "Reset data",
             "c": "Recalc data",
             EXIT: "Exit",
@@ -231,6 +240,7 @@ class AssistantUI:
             "t": lambda: self._set_class("width"),
             "g": lambda: self._set_class("weight"),
             "l": self._set_slope_words,
+            "p": self._set_optical_size,
             "r": self._reset_data,
             "c": self._recalc_data,
         }
@@ -334,6 +344,24 @@ class AssistantUI:
 
         self._edit_selected(edit)
 
+    def _set_optical_size(self) -> None:
+        mapping = self.mapping
+        known = ", ".join(long for _, long in mapping.optical_sizes)
+        click.echo(f"Known optical sizes: {known}")
+        word = self._prompt_optional("Optical size word, short or long (Enter for none)")
+        opt, optical = mapping.optical_words(word)
+        if word and (opt, optical) == (word, word):
+            # Not in the styles mapping: ask for the short word.
+            opt = self._prompt_optional(f"Short word [{word}]") or word
+            opt, optical = sorted((opt, optical), key=len)
+        if not _confirm():
+            return
+
+        def edit(row: FontRow) -> None:
+            row.opt, row.optical = opt, optical
+
+        self._edit_selected(edit)
+
     def _reset_data(self) -> None:
         if _confirm("Reset data?"):
             write_fonts_data(
@@ -369,6 +397,7 @@ class AssistantUI:
             "t": "Edit Widths",
             "i": "Edit Italic words",
             "o": "Edit Oblique words",
+            "p": "Edit Optical sizes",
             "r": "Reset defaults",
             EXIT: "Exit",
         }
@@ -382,8 +411,44 @@ class AssistantUI:
                 self._classes_editor("weights" if command == "g" else "widths")
             elif command in ("i", "o"):
                 self._edit_slope_mapping("italic" if command == "i" else "oblique")
+            elif command == "p":
+                self._optical_sizes_editor()
             elif command == "r" and _confirm("Reset default values?"):
                 StylesMapping().save(self.mapping_file)
+
+    def _optical_sizes_editor(self) -> None:
+        commands = {"a": "Add item", "d": "Delete item", "r": "Reset defaults", EXIT: "Exit"}
+        while True:
+            mapping = self.mapping
+            click.clear()
+            table = Table(
+                show_header=False,
+                title="ftCLI Assistant - Optical Sizes Editor",
+                title_style="bold green",
+                box=box.HORIZONTALS,
+            )
+            table.add_row("#", "Short word", "Long word", style="bold cyan", end_section=True)
+            for count, (short, long) in enumerate(mapping.optical_sizes, start=1):
+                table.add_row(str(count), short, long)
+            self.console.print(table)
+            command = self._prompt_command(commands)
+            if command == EXIT:
+                return
+            if command == "a":
+                short = str(click.prompt("Short word")).strip()
+                long = str(click.prompt("Long word")).strip()
+                if short and long and _confirm():
+                    words = tuple(sorted((short, long), key=len))
+                    mapping.optical_sizes.append(words)  # type: ignore[arg-type]
+                    mapping.save(self.mapping_file)
+            elif command == "d" and mapping.optical_sizes:
+                index = self._prompt_int("Item to delete", 1, len(mapping.optical_sizes))
+                if _confirm():
+                    del mapping.optical_sizes[index - 1]
+                    mapping.save(self.mapping_file)
+            elif command == "r" and _confirm("Reset default values?"):
+                mapping.reset_optical_sizes()
+                mapping.save(self.mapping_file)
 
     def _classes_editor(self, key: str) -> None:
         commands = {"a": "Add/edit item", "d": "Delete item", "r": "Reset defaults", EXIT: "Exit"}

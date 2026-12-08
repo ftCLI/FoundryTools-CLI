@@ -44,6 +44,9 @@ def _set_flags(font: Font, name_set: NameSet) -> None:
     fs_selection.italic = mac_style.italic = name_set.is_italic
     fs_selection.regular = not (name_set.is_bold or name_set.is_italic)
     fs_selection.oblique = name_set.is_oblique
+    # Bits 7-9 of fsSelection are defined only in OS/2 version 4 and later.
+    if font.t_os_2.version >= 4:
+        fs_selection.wws_consistent = name_set.wws_consistent
 
 
 def _cff_names(font: Font) -> tuple:
@@ -72,7 +75,9 @@ def run(font: Font, row: FontRow, options: NamingOptions) -> tuple[bool, NameSet
     """
     Writes style flags, ``usWeightClass``, ``usWidthClass``, names and, optionally, CFF names.
 
-    nameID 16 and 17 are removed when they are equal to nameID 1 and 2.
+    nameID 16 and 17 are removed when they are equal to nameID 1 and 2. The WWS bit of
+    ``fsSelection`` is set when nameID 17 holds only weight, width and slope words (OS/2 version 4
+    and later); otherwise it's cleared and nameID 21/22 are written.
 
     :param font: The font to modify.
     :param row: The row of the fonts data.
@@ -93,6 +98,12 @@ def run(font: Font, row: FontRow, options: NamingOptions) -> tuple[bool, NameSet
                 font.t_name.remove_names(name_ids=(name_id,))
                 continue
         _set_name(font, name_id, string)
+
+    # nameID 21/22 are needed only when the font is not WWS-consistent.
+    if name_set.wws_consistent:
+        font.t_name.remove_names(
+            name_ids=tuple(i for i in (21, 22) if i not in options.exclude_name_ids)
+        )
 
     cff_modified = False
     if options.cff and font.is_ps:

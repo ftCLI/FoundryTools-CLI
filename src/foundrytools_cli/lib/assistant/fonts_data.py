@@ -76,6 +76,8 @@ class FontRow:  # pylint: disable=too-many-instance-attributes
     slp: str
     slope: str
     selected: bool = True
+    opt: str = ""
+    optical: str = ""
 
     @classmethod
     def from_csv(cls, data: dict[str, str]) -> "FontRow":
@@ -99,6 +101,8 @@ class FontRow:  # pylint: disable=too-many-instance-attributes
                 weight=data.get("weight") or "",
                 slp=data.get("slp") or "",
                 slope=data.get("slope") or "",
+                opt=data.get("opt") or "",
+                optical=data.get("optical") or "",
                 selected=as_bool("selected"),
             )
         except (KeyError, ValueError) as e:
@@ -117,6 +121,10 @@ class FontRow:  # pylint: disable=too-many-instance-attributes
         """Sets the oblique flag and the slope words accordingly."""
         self.is_oblique = value
         self._update_slope(mapping)
+
+    def set_optical(self, word: str, mapping: StylesMapping) -> None:
+        """Sets the optical size words from a short or long word; an empty word clears them."""
+        self.opt, self.optical = mapping.optical_words(word)
 
     def _update_slope(self, mapping: StylesMapping) -> None:
         # The oblique words win when both flags are set, as in FoundryTools-CLI 1.x.
@@ -205,7 +213,37 @@ def row_from_font(font: Font, mapping: StylesMapping, root: Path) -> FontRow:
         slope="",
     )
     row._update_slope(mapping)  # pylint: disable=protected-access
+    row.set_optical(get_stat_optical_size(font), mapping)
     return row
+
+
+STAT_ELIDABLE = 0x2
+
+
+def get_stat_optical_size(font: Font) -> str:
+    """
+    Returns the optical size name of a static font from its ``STAT`` table.
+
+    The name is returned only when the ``opsz`` axis has exactly one axis value, as in static
+    fonts instantiated from a variable font. An elidable value (usually the text size) gives an
+    empty string, as does a font without ``STAT`` or ``opsz``.
+    """
+    if "STAT" not in font.ttfont:
+        return ""
+    stat = font.ttfont["STAT"].table
+    axes = stat.DesignAxisRecord.Axis if stat.DesignAxisRecord else []
+    indexes = [i for i, axis in enumerate(axes) if axis.AxisTag == "opsz"]
+    if not indexes or not stat.AxisValueArray:
+        return ""
+    values = [
+        v
+        for v in stat.AxisValueArray.AxisValue
+        if v.Format in (1, 2, 3) and v.AxisIndex == indexes[0]
+    ]
+    if len(values) != 1 or values[0].Flags & STAT_ELIDABLE:
+        return ""
+    name = font.ttfont["name"].getDebugName(values[0].ValueNameID)
+    return str(name or "")
 
 
 def get_source_string(font: Font, source: int) -> str:
@@ -241,6 +279,7 @@ class StyleMatch:
     width_class: int | None = None
     italic: bool = False
     oblique: bool = False
+    optical: int | None = None
 
 
 _SEPARATORS = re.compile(r"[\s\-_.,]+")
@@ -289,6 +328,8 @@ def _vocabulary(mapping: StylesMapping) -> list[tuple[str, str, int]]:
         vocabulary.extend((w, "width", value) for w in words)
     vocabulary.extend((w, "italic", 0) for w in mapping.italic)
     vocabulary.extend((w, "oblique", 0) for w in mapping.oblique)
+    for index, words in enumerate(mapping.optical_sizes):
+        vocabulary.extend((w, "optical", index) for w in words)
     vocabulary = [(w.replace(" ", "").lower(), k, v) for w, k, v in vocabulary if w.strip()]
     vocabulary.sort(key=lambda item: len(item[0]), reverse=True)
     return vocabulary
@@ -304,11 +345,14 @@ def _record(match: StyleMatch, kind: str, value: int) -> None:
         match.italic = True
     elif kind == "oblique":
         match.oblique = True
+    elif kind == "optical" and match.optical is None:
+        match.optical = value
 
 
 def match_style_words(string: str, mapping: StylesMapping, family_name: str = "") -> StyleMatch:
     """
-    Recognizes weight, width and slope words in a string such as ``MyFont-ExtraBoldCondensedIt``.
+    Recognizes weight, width, slope and optical size words in a string such as
+    ``MyFont-ExtraBoldCondensedCaptionIt``.
 
     Words are matched as whole words, longest first, so that short words like ``Ext`` are not
     found inside longer ones like ``ExtraBlack``.
@@ -334,10 +378,10 @@ def match_style_words(string: str, mapping: StylesMapping, family_name: str = ""
 
 def recalc_row(row: FontRow, font: Font, mapping: StylesMapping, source: int) -> FontRow:
     """
-    Recalculates weight, width and slope of a row from a name string of the font.
+    Recalculates weight, width, slope and optical size of a row from a name string of the font.
 
-    Values not found in the string are read from the font. The italic and oblique flags are set
-    when either the string or the font says so.
+    Values not found in the string are read from the font (the optical size from ``STAT``). The
+    italic and oblique flags are set when either the string or the font says so.
     """
     current = row_from_font(font, mapping, root=Path("/"))
     match = match_style_words(get_source_string(font, source), mapping, row.family_name)
@@ -351,4 +395,8 @@ def recalc_row(row: FontRow, font: Font, mapping: StylesMapping, source: int) ->
     row.is_italic = match.italic or font.flags.is_italic
     row.is_oblique = match.oblique or font.flags.is_oblique
     row._update_slope(mapping)  # pylint: disable=protected-access
+    if match.optical is not None:
+        row.opt, row.optical = mapping.optical_sizes[match.optical]
+    else:
+        row.opt, row.optical = current.opt, current.optical
     return row
