@@ -1,3 +1,5 @@
+import logging
+
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont, newTable
@@ -19,6 +21,8 @@ from foundrytools_cli.lib.constants import (
 
 MAXP_TABLE_VERSION = 0x00010000
 
+logger = logging.getLogger(__name__)
+
 
 def build_ttf(
     font: TTFont, max_err: float = 1.0, reverse_direction: bool = True, post_format: float = 2.0
@@ -36,6 +40,8 @@ def build_ttf(
     :type post_format: float, optional
     """
     glyph_order = font.getGlyphOrder()
+
+    logger.debug("Building TrueType outlines for %d glyphs (max_err=%s)", len(glyph_order), max_err)
 
     font[T_LOCA] = newTable(T_LOCA)
     font[T_GLYF] = glyf = newTable(T_GLYF)

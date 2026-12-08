@@ -1,4 +1,5 @@
 import itertools
+import logging
 from collections.abc import Callable, Mapping
 
 import pathops
@@ -16,6 +17,8 @@ from foundrytools_cli.lib.constants import T_CFF, T_GLYF, T_HMTX
 _TTGlyphMapping = Mapping[str, _TTGlyph]
 
 __all__ = ["correct_cff_contours", "correct_glyf_contours", "simplify_path"]
+
+logger = logging.getLogger(__name__)
 
 
 class CorrectContoursError(Exception):
@@ -140,28 +143,31 @@ def _correct_tt_glyph_contours(
     remove_hinting: bool = True,
     min_area: int = 25,
 ) -> bool:
-    glyph: _g_l_y_f.Glyph = glyf_table[glyph_name]
-    # decompose composite glyphs only if components overlap each other
-    if (
-        glyph.numberOfContours > 0
-        or glyph.isComposite()
-        and _ttf_components_overlap(glyph=glyph, glyph_set=glyph_set)
-    ):
-        path = _skia_path_from_glyph(glyph_name, glyph_set)
-        path_2 = simplify_path(path, glyph_name, clockwise=True)
-        if min_area > 0:
-            path_2 = _remove_tiny_paths(path_2, min_area=min_area)
+    try:
+        glyph: _g_l_y_f.Glyph = glyf_table[glyph_name]
+        # decompose composite glyphs only if components overlap each other
+        if glyph.numberOfContours > 0 or (
+            glyph.isComposite() and _ttf_components_overlap(glyph=glyph, glyph_set=glyph_set)
+        ):
+            path = _skia_path_from_glyph(glyph_name, glyph_set)
+            path_2 = simplify_path(path, glyph_name, clockwise=True)
+            if min_area > 0:
+                path_2 = _remove_tiny_paths(path_2, min_area=min_area)
 
-        if not _same_path(path_1=path, path_2=path_2):
-            glyf_table[glyph_name] = glyph = _tt_glyph_from_skia_path(path_2)
-            width, lsb = hmtx_table[glyph_name]
-            if lsb != glyph.xMin:
-                hmtx_table[glyph_name] = (width, glyph.xMin)
-            return True
+            if not _same_path(path_1=path, path_2=path_2):
+                glyf_table[glyph_name] = glyph = _tt_glyph_from_skia_path(path_2)
+                width, lsb = hmtx_table[glyph_name]
+                if lsb != glyph.xMin:
+                    hmtx_table[glyph_name] = (width, glyph.xMin)
+                return True
 
-    if remove_hinting:
-        glyph.removeHinting()
-    return False
+        if remove_hinting:
+            glyph.removeHinting()
+        return False
+    except CorrectContoursError:
+        raise
+    except Exception as e:
+        raise CorrectContoursError(f"Failed to correct contours of glyph {glyph_name!r}") from e
 
 
 def _correct_charstring_contours(
@@ -205,7 +211,7 @@ def simplify_path(path: pathops.Path, glyph_name: str, clockwise: bool) -> patho
     try:
         return pathops.simplify(path, fix_winding=True, clockwise=clockwise)  # type: ignore
     except pathops.PathOpsError:
-        pass
+        logger.debug("Retrying simplification of glyph %r with unrounded coordinates", glyph_name)
 
     path = _round_path(path, rounder=noRound)
     try:
@@ -242,8 +248,8 @@ def correct_glyf_contours(
     glyf_table = font[T_GLYF]
     hmtx_table = font[T_HMTX]
 
-    # The minimum area is given in font units, so we need to convert it to em units
-    min_area = min_area / 1000 * font["head"].unitsPerEm
+    # min_area is an area (square units) given at UPM 1000, so it scales quadratically
+    min_area = min_area * (font["head"].unitsPerEm / 1000) ** 2
 
     # process all simple glyphs first, then composites with increasing component depth,
     # so that by the time we test for component intersections the respective base glyphs
@@ -274,6 +280,7 @@ def correct_glyf_contours(
         except CorrectContoursError as e:
             if not ignore_errors:
                 raise e
+            logger.warning("%s", e)
 
     return modified_glyphs
 
@@ -308,8 +315,8 @@ def correct_cff_contours(
     cff_font_set: CFFFontSet = font[T_CFF].cff
     modified_glyphs = set()
 
-    # The minimum area is given in font units, so we need to convert it to em units
-    min_area = min_area / 1000 * font["head"].unitsPerEm
+    # min_area is an area (square units) given at UPM 1000, so it scales quadratically
+    min_area = min_area * (font["head"].unitsPerEm / 1000) ** 2
 
     for glyph_name in glyph_names:
         try:
@@ -323,6 +330,7 @@ def correct_cff_contours(
         except CorrectContoursError as e:
             if not ignore_errors:
                 raise e
+            logger.warning("%s", e)
 
     if not modified_glyphs:
         return set()

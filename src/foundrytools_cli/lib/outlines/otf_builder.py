@@ -1,3 +1,4 @@
+import logging
 from typing import Any
 
 from fontTools.fontBuilder import FontBuilder
@@ -5,6 +6,8 @@ from fontTools.misc.psCharStrings import T2CharString
 from fontTools.ttLib import TTFont
 
 from foundrytools_cli.lib.constants import T_CFF, T_HEAD, T_NAME, T_POST
+
+logger = logging.getLogger(__name__)
 
 
 def build_otf(
@@ -37,6 +40,7 @@ def build_otf(
         font_info = _get_font_info_dict(font=font)
     if not private_dict:
         private_dict = _get_private_dict(font=font)
+    logger.debug("Building CFF outlines for %s (%d glyphs)", ps_name, len(charstrings_dict))
 
     fb = FontBuilder(font=font)
     fb.isTTF = False
@@ -85,13 +89,13 @@ def _get_font_info_dict(font: TTFont) -> dict[str, Any]:
 
 def _build_font_info_dict(font: TTFont) -> dict[str, Any]:
     font_revision = str(round(font[T_HEAD].fontRevision, 3)).split(".")
-    major_version = str(font_revision[0])
-    minor_version = str(font_revision[1]).ljust(3, "0")
+    major_version = font_revision[0]
+    minor_version = font_revision[1].ljust(3, "0")
 
     name_table = font[T_NAME]
     post_table = font[T_POST]
     cff_font_info = {
-        "version": ".".join([major_version, str(int(minor_version))]),
+        "version": ".".join([major_version, minor_version]),
         "FullName": name_table.getBestFullName(),
         "FamilyName": name_table.getBestFamilyName(),
         "ItalicAngle": post_table.italicAngle,
@@ -122,7 +126,8 @@ def _get_hmtx_values(
     advance_widths = {k: v.width for k, v in glyph_set.items()}
     lsb = {}
     for gn, cs in charstrings.items():
-        lsb[gn] = cs.calcBounds(None)[0] if cs.calcBounds(None) is not None else 0
+        bounds = cs.calcBounds(None)
+        lsb[gn] = bounds[0] if bounds is not None else 0
     metrics = {}
     for gn, advance_width in advance_widths.items():
         metrics[gn] = (advance_width, lsb[gn])
@@ -132,7 +137,7 @@ def _get_hmtx_values(
 def _get_post_values(font: TTFont) -> dict[str, Any]:
     post_table = font[T_POST]
     post_info = {
-        "italicAngle": round(post_table.italicAngle),
+        "italicAngle": post_table.italicAngle,
         "underlinePosition": post_table.underlinePosition,
         "underlineThickness": post_table.underlineThickness,
         "isFixedPitch": post_table.isFixedPitch,
