@@ -1,5 +1,5 @@
 from fontTools.ttLib import TTFont
-from fontTools.ttLib.tables._c_m_a_p import table__c_m_a_p
+from fontTools.ttLib.tables._c_m_a_p import CmapSubtable, table__c_m_a_p
 
 from foundrytools_cli.lib.constants import T_CMAP
 from foundrytools_cli.lib.core.tables.default import DefaultTbl
@@ -8,6 +8,11 @@ from foundrytools_cli.lib.utils.unicode import (
     setup_character_map,
     update_character_map,
 )
+
+
+def _is_symbol(table: CmapSubtable) -> bool:
+    """Return ``True`` for a Windows symbol (3, 0) subtable."""
+    return table.platformID == 3 and table.platEncID == 0
 
 
 class CmapTable(DefaultTbl):  # pylint: disable=too-few-public-methods
@@ -50,6 +55,74 @@ class CmapTable(DefaultTbl):  # pylint: disable=too-few-public-methods
                 codepoints.update(table.cmap.keys())
         return codepoints
 
+    def is_symbol_only(self) -> bool:
+        """
+        Returns ``True`` if the font has a symbol (3, 0) subtable and no other Unicode subtable.
+
+        :rtype: bool
+        """
+        tables = [t for t in self.table.tables if t.isUnicode() and t.format != 14]
+        return bool(tables) and all(_is_symbol(t) for t in tables)
+
+    def get_unicode_map(self) -> dict[int, str]:
+        """
+        Returns the mapping of all the Unicode subtables, without the symbol (3, 0) subtables
+        whose codepoints are not Unicode values.
+
+        :return: A dictionary mapping codepoints to glyph names.
+        :rtype: dict[int, str]
+        """
+        mapping: dict[int, str] = {}
+        for table in self.table.tables:
+            if not table.isUnicode() or _is_symbol(table) or table.format == 14:
+                continue
+            for codepoint, glyph_name in table.cmap.items():
+                mapping.setdefault(codepoint, glyph_name)
+        return mapping
+
+    def get_glyph_codepoints(self) -> dict[str, list[int]]:
+        """
+        Returns the Unicode codepoints of each mapped glyph, sorted. Symbol (3, 0) subtables are
+        ignored.
+
+        :return: A dictionary mapping glyph names to their sorted codepoints.
+        :rtype: dict[str, list[int]]
+        """
+        reversed_map: dict[str, list[int]] = {}
+        for codepoint, glyph_name in sorted(self.get_unicode_map().items()):
+            reversed_map.setdefault(glyph_name, []).append(codepoint)
+        return reversed_map
+
+    def rename_glyphs(self, rename_map: dict[str, str]) -> bool:
+        """
+        Renames glyphs in all the subtables, including format 14 (Unicode Variation Sequences),
+        Macintosh and symbol subtables. Codepoints are not changed.
+
+        :param rename_map: A dictionary mapping old glyph names to new glyph names.
+        :type rename_map: dict[str, str]
+        :return: ``True`` if any glyph name was changed, ``False`` otherwise.
+        :rtype: bool
+        """
+        changed = False
+        for table in self.table.tables:
+            if table.format == 14:
+                for selector, records in table.uvsDict.items():
+                    new_records = [
+                        (codepoint, rename_map.get(name, name) if name is not None else None)
+                        for codepoint, name in records
+                    ]
+                    if new_records != records:
+                        table.uvsDict[selector] = new_records
+                        changed = True
+                continue
+            new_cmap = {cp: rename_map.get(name, name) for cp, name in table.cmap.items()}
+            if new_cmap != table.cmap:
+                table.cmap = new_cmap
+                changed = True
+        if changed:
+            self.mark_modified()
+        return changed
+
     def get_unmapped_glyphs(self) -> list[str]:
         """
         Returns all the unmapped glyphs in the ``cmap`` table.
@@ -78,13 +151,20 @@ class CmapTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         :type remap_all: bool
         :return: A tuple containing the remapped and duplicate glyphs.
         :rtype: tuple[list[tuple[int, str]], list[tuple[int, str, str]]]
+        :raises ValueError: If the font has only a symbol (3, 0) subtable.
         """
+
+        if self.is_symbol_only():
+            raise ValueError(
+                "The font has only a symbol (3, 0) cmap subtable: the cmap cannot be rebuilt "
+                "from glyph names"
+            )
 
         glyph_order = self.ttfont.getGlyphOrder()
         unmapped = self.get_unmapped_glyphs()
 
         if not remap_all:
-            target_cmap = self.table.getBestCmap()
+            target_cmap = self.table.getBestCmap() or {}
             source_cmap = cmap_from_glyph_names(glyphs_list=unmapped)
         else:
             target_cmap = {}

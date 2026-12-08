@@ -7,6 +7,7 @@ from foundrytools_cli.cli.utils import BaseCommand, tuple_to_set_callback
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib.core.font import Font
+from foundrytools_cli.lib.core.glyphs import has_stored_glyph_names
 
 cli = click.Group(help="Font level utilities.")
 
@@ -271,6 +272,12 @@ def set_production_names(input_path: Path, **options: dict[str, Any]) -> None:
     """
 
     def task(font: Font) -> bool:
+        if not has_stored_glyph_names(font):
+            logger.warning(
+                "The font does not store glyph names (TrueType font with a format 3 post table)"
+            )
+            return False
+
         renamed_glyphs = font.set_production_names()
 
         if renamed_glyphs:

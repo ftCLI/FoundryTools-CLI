@@ -1,7 +1,9 @@
 """Glyph operations on a :class:`~foundrytools_cli.lib.core.font.Font`."""
 
 import contextlib
+import logging
 import math
+import re
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 import defcon
@@ -13,9 +15,13 @@ from fontTools.pens.statisticsPen import StatisticsPen
 from fontTools.subset import Options, Subsetter
 from ufo2ft.postProcessor import PostProcessor
 
+from foundrytools_cli.lib.constants import T_CMAP
 from foundrytools_cli.lib.core.errors import FontError
 from foundrytools_cli.lib.utils.misc import restore_flavor
-from foundrytools_cli.lib.utils.unicode import prod_name_from_glyph_name
+from foundrytools_cli.lib.utils.unicode import (
+    codepoint_from_glyph_name,
+    production_name_from_codepoint,
+)
 
 if TYPE_CHECKING:
     from foundrytools_cli.lib.core.font import Font
@@ -29,6 +35,7 @@ __all__ = [
     "desubroutinize",
     "get_glyph_bounds",
     "get_glyph_bounds_many",
+    "has_stored_glyph_names",
     "remove_glyphs",
     "remove_unused_glyphs",
     "rename_glyph",
@@ -37,6 +44,11 @@ __all__ = [
     "sort_glyphs",
     "subroutinize",
 ]
+
+logger = logging.getLogger(__name__)
+
+# Characters allowed in PostScript glyph names, as in ufo2ft; at most 63 characters.
+_VALID_GLYPH_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]{0,62}$")
 
 SUBSETTER_DEFAULTS = {
     "drop_tables": [],
@@ -286,9 +298,42 @@ def remove_unused_glyphs(font: "Font") -> set[str]:
     return set(old_glyph_order) - set(new_glyph_order)
 
 
+def _apply_rename_map(font: "Font", rename_map: dict[str, str]) -> bool:
+    """
+    Rename glyphs in the font.
+
+    The font is reloaded first, so that no table holds the old glyph names in memory (``hmtx``,
+    ``glyf``, ``GSUB``, ``GPOS``... are decompiled again on access, with the new names). The
+    ``cmap`` table is renamed in place: mappings are never added or removed.
+
+    :param rename_map: A dictionary mapping old glyph names to new glyph names.
+    :return: ``True`` if any glyph was renamed.
+    :raises ValueError: If the new glyph names are not unique.
+    """
+    rename_map = {old: new for old, new in rename_map.items() if old != new}
+    if not rename_map:
+        return False
+
+    new_glyph_order = [rename_map.get(n, n) for n in font.ttfont.getGlyphOrder()]
+    duplicates = sorted({n for n in new_glyph_order if new_glyph_order.count(n) > 1})
+    if duplicates:
+        raise ValueError(f"Renaming would create duplicate glyph names: {', '.join(duplicates)}")
+
+    font.reload()
+    # Decompile the cmap with the old names before changing the glyph order: its subtables are
+    # decompiled lazily, by glyph ID.
+    has_cmap = T_CMAP in font.ttfont
+    if has_cmap:
+        cmap_table = font.t_cmap
+    PostProcessor.rename_glyphs(otf=font.ttfont, rename_map=rename_map)
+    if has_cmap:
+        cmap_table.rename_glyphs(rename_map)
+    return True
+
+
 def rename_glyph(font: "Font", old_name: str, new_name: str) -> bool:
     """
-    Rename a single glyph in the font.
+    Rename a single glyph in the font. The ``cmap`` mappings of the glyph are kept.
 
     :param old_name: The old glyph name.
     :type old_name: str
@@ -298,7 +343,6 @@ def rename_glyph(font: "Font", old_name: str, new_name: str) -> bool:
     :rtype: bool
     """
     old_glyph_order = font.ttfont.getGlyphOrder()
-    new_glyph_order = []
 
     if old_name not in old_glyph_order:
         raise ValueError(f"Glyph '{old_name}' not found in the font.")
@@ -306,82 +350,183 @@ def rename_glyph(font: "Font", old_name: str, new_name: str) -> bool:
     if new_name in old_glyph_order:
         raise ValueError(f"Glyph '{new_name}' already exists in the font.")
 
-    for glyph_name in old_glyph_order:
-        if glyph_name == old_name:
-            new_glyph_order.append(new_name)
-        else:
-            new_glyph_order.append(glyph_name)
-
-    rename_map = dict(zip(old_glyph_order, new_glyph_order, strict=False))
-    PostProcessor.rename_glyphs(otf=font.ttfont, rename_map=rename_map)
-    font.t_cmap.rebuild_character_map(remap_all=True)
-
-    return new_glyph_order != old_glyph_order
+    return _apply_rename_map(font, {old_name: new_name})
 
 
 def rename_glyphs(font: "Font", new_glyph_order: list[str]) -> bool:
     """
-    Rename the glyphs in the font based on the new glyph order.
+    Rename the glyphs in the font based on the new glyph order: the glyph with index ``i`` is
+    renamed to ``new_glyph_order[i]``. The ``cmap`` mappings of the glyphs are kept.
 
     :param new_glyph_order: The new glyph order.
     :type new_glyph_order: List[str]
     :return: ``True`` if the glyphs were renamed, ``False`` otherwise.
     :rtype: bool
+    :raises ValueError: If the new names are not unique.
     """
     old_glyph_order = font.ttfont.getGlyphOrder()
     if new_glyph_order == old_glyph_order:
         return False
     rename_map = dict(zip(old_glyph_order, new_glyph_order, strict=False))
-    PostProcessor.rename_glyphs(otf=font.ttfont, rename_map=rename_map)
-    font.t_cmap.rebuild_character_map(remap_all=True)
+    return _apply_rename_map(font, rename_map)
 
-    return True
+
+def has_stored_glyph_names(font: "Font") -> bool:
+    """
+    Return ``True`` if the font stores glyph names: in the ``CFF`` charset, or in a ``post`` table
+    that is not format 3. In a font with a format 3 ``post`` table and no ``CFF`` table, glyph
+    names are not saved.
+
+    :rtype: bool
+    """
+    if "CFF " in font.ttfont:
+        return True
+    return "post" in font.ttfont and font.ttfont["post"].formatType != 3.0
+
+
+def _from_glyph_name(name: str) -> str | None:
+    """Return the production name for the codepoint a glyph name stands for, if any."""
+    codepoint = codepoint_from_glyph_name(name)
+    return production_name_from_codepoint(codepoint) if codepoint is not None else None
+
+
+class _ProductionNamer:
+    """
+    Compute production names. The name of a glyph is taken, in this order, from:
+
+    * the lowest Unicode codepoint the glyph is mapped to in the ``cmap``;
+    * for names with a suffix (``a.sc``), the production name of the base glyph plus the suffix;
+    * the codepoint the glyph name stands for (``eacute``, ``uni00E9``, ``u1F600``);
+    * for ligatures (``f_f_i``), the production names of the components joined by ``_``.
+
+    Glyphs whose name starts with a period (``.notdef``, ``.null``) and glyphs without Unicode
+    information get no production name.
+    """
+
+    def __init__(self, glyph_order: list[str], codepoints: dict[str, list[int]]) -> None:
+        self.glyph_set = set(glyph_order)
+        self.codepoints = codepoints
+        self.cache: dict[str, str | None] = {}
+
+    def _part(self, name: str) -> str | None:
+        """Production name of a base glyph or ligature component, in the font or not."""
+        return self.name(name) if name in self.glyph_set else _from_glyph_name(name)
+
+    def name(self, glyph_name: str) -> str | None:
+        """Return the production name of ``glyph_name``, or ``None``."""
+        if glyph_name not in self.cache:
+            self.cache[glyph_name] = self._compute(glyph_name)
+        return self.cache[glyph_name]
+
+    def _compute(self, glyph_name: str) -> str | None:
+        if glyph_name.startswith("."):
+            return None
+        if glyph_name in self.codepoints:
+            return production_name_from_codepoint(self.codepoints[glyph_name][0])
+        if "." in glyph_name:
+            base, suffix = glyph_name.split(".", 1)
+            base_name = self._part(base)
+            return f"{base_name}.{suffix}" if base_name else _from_glyph_name(glyph_name)
+        result = _from_glyph_name(glyph_name)
+        if result is None and "_" in glyph_name:
+            parts = [self._part(part) for part in glyph_name.split("_")]
+            if all(parts):
+                result = "_".join(p for p in parts if p)
+        return result
+
+
+def _build_production_names(font: "Font") -> dict[str, str]:
+    """
+    Compute the production name of each glyph that has one (see :class:`_ProductionNamer`).
+    Names that are not valid PostScript glyph names are left out.
+
+    :return: A dictionary mapping glyph names to production names.
+    """
+    glyph_order = font.ttfont.getGlyphOrder()
+    codepoints = font.t_cmap.get_glyph_codepoints() if T_CMAP in font.ttfont else {}
+    namer = _ProductionNamer(glyph_order, codepoints)
+    production_names: dict[str, str] = {}
+    for glyph_name in glyph_order:
+        production_name = namer.name(glyph_name)
+        if production_name and _VALID_GLYPH_NAME.match(production_name):
+            production_names[glyph_name] = production_name
+    return production_names
+
+
+def _drop_conflicting_renames(
+    glyph_order: list[str], candidates: dict[str, str], mapped: set[str]
+) -> dict[str, str]:
+    """
+    Drop the renames that would create duplicate names, until all the names are unique. When
+    several glyphs get the same name and only one of them is mapped in the cmap, that one is
+    renamed.
+
+    :param glyph_order: The current glyph order.
+    :param candidates: The proposed renames (old name -> new name).
+    :param mapped: The names of the glyphs mapped in the cmap.
+    :return: The renames that can be applied.
+    """
+    rename_map = dict(candidates)
+    while True:
+        final_names: dict[str, list[str]] = {}
+        for name in glyph_order:
+            final_names.setdefault(rename_map.get(name, name), []).append(name)
+        to_drop: list[str] = []
+        for names in final_names.values():
+            if len(names) < 2:
+                continue
+            renamed = [n for n in names if n in rename_map]
+            renamed_mapped = [n for n in renamed if n in mapped]
+            if len(renamed) == len(names) and len(renamed_mapped) == 1:
+                to_drop.extend(n for n in renamed if n not in renamed_mapped)
+            else:
+                to_drop.extend(renamed)
+        if not to_drop:
+            return rename_map
+        for name in to_drop:
+            del rename_map[name]
 
 
 def set_production_names(font: "Font") -> list[tuple[str, str]]:
     """
     Set the production names for the glyphs in the font.
 
-    The method iterates through each glyph in the old glyph order and determines its production
-    name based on its assigned or calculated Unicode value. If the production name is already
-    assigned, the glyph is skipped. If the production name is different from the original glyph
-    name and is not yet assigned, the glyph is renamed and added to the new glyph order list.
-    Finally, the font is updated with the new glyph order, the cmap table is rebuilt, and the
-    list of renamed glyphs is returned.
+    Production names are computed by :class:`_ProductionNamer`: from the ``cmap`` first,
+    then from suffixes, glyph names and ligature components. A glyph is not renamed if its
+    production name is already used by another glyph that keeps its name, or is assigned to more
+    than one glyph (if only one of them is mapped in the ``cmap``, that one is renamed); a warning
+    is logged for each glyph that is not renamed. The ``cmap`` mappings are kept.
+
+    Nothing is done if the font does not store glyph names (TrueType fonts with a format 3
+    ``post`` table): see :func:`has_stored_glyph_names`.
 
     :return: A list of tuples containing the old and new glyph names.
     :rtype: List[Tuple[str, str]]
-    :raises SetProdNamesError: If an error occurs during the process.
     """
-
-    old_glyph_order: list[str] = font.ttfont.getGlyphOrder()
-    new_glyph_order: list[str] = []
-    renamed_glyphs: list[tuple[str, str]] = []
-
-    for glyph_name in old_glyph_order:
-        # In case the production name could not be found, the glyph is already named with
-        # the production name, or the production name is already assigned, we skip the
-        # renaming process.
-        production_name = prod_name_from_glyph_name(glyph_name)
-        if (
-            not production_name
-            or production_name == glyph_name
-            or production_name in old_glyph_order
-        ):
-            new_glyph_order.append(glyph_name)
-            continue
-
-        new_glyph_order.append(production_name)
-        renamed_glyphs.append((glyph_name, production_name))
-
-    if not renamed_glyphs:
+    if not has_stored_glyph_names(font):
+        logger.warning("The font does not store glyph names (post table format 3): skipping")
         return []
 
-    rename_map = dict(zip(old_glyph_order, new_glyph_order, strict=False))
-    PostProcessor.rename_glyphs(otf=font.ttfont, rename_map=rename_map)
-    font.t_cmap.rebuild_character_map(remap_all=True)
+    old_glyph_order: list[str] = font.ttfont.getGlyphOrder()
+    candidates = {
+        name: prod for name, prod in _build_production_names(font).items() if prod != name
+    }
 
-    return renamed_glyphs
+    mapped = set(font.t_cmap.get_glyph_codepoints()) if T_CMAP in font.ttfont else set()
+    rename_map = _drop_conflicting_renames(old_glyph_order, candidates, mapped)
+
+    for name, prod in candidates.items():
+        if name not in rename_map:
+            logger.warning(
+                "Glyph '%s' not renamed: the production name '%s' is used by another glyph",
+                name,
+                prod,
+            )
+
+    if not _apply_rename_map(font, rename_map):
+        return []
+
+    return [(name, rename_map[name]) for name in old_glyph_order if name in rename_map]
 
 
 def sort_glyphs(
