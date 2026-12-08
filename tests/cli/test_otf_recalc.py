@@ -53,3 +53,20 @@ def test_recalc_stems_report_does_not_change_the_font(otf_path: Path, tmp_path: 
     out = tmp_path / "out"
     _run("recalc-stems", str(otf_path), "--report", "-out", str(out))
     assert not (out / otf_path.name).exists()
+
+
+def test_recalc_zones_sets_blue_scale_when_missing(otf_path: Path, tmp_path: Path) -> None:
+    # Fonts converted from TrueType have an empty Private dict.
+    with TTFont(otf_path) as font:
+        private = font["CFF "].cff.topDictIndex[0].Private
+        for key in ("BlueValues", "OtherBlues", "BlueScale", "BlueShift", "BlueFuzz"):
+            private.rawDict.pop(key, None)
+            vars(private).pop(key, None)
+        font.save(otf_path)
+    out = tmp_path / "out"
+    _run("recalc-zones", str(otf_path), "-out", str(out))
+    private = _private(out / otf_path.name)
+    # fontTools does not write values equal to the defaults, which are the values for 1000 UPM.
+    assert private.BlueScale == 0.039625
+    assert private.BlueShift == 7
+    assert private.BlueValues[:2] == [-12, 0]

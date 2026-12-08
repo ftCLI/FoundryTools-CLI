@@ -216,3 +216,21 @@ def test_cid_fonts_use_the_private_dict_of_the_letters(tmp_path: Path) -> None:
         fd_array = saved["CFF "].cff.topDictIndex[0].FDArray
         assert fd_array[1].Private.BlueValues == result.blue_values
         assert fd_array[0].Private.BlueValues == [-250, -250, 1100, 1100]
+
+
+def test_fonts_without_blue_scale_get_defaults_scaled_to_the_upm(tmp_path: Path) -> None:
+    path = build_font(tmp_path / "f.otf", ALL_CHARS)
+    result = m.run(Font(path))
+    assert (result.blue_scale, result.blue_shift) == (0.039625, 7)
+
+    assert m.get_default_blue_values(2048) == (0.019348, 14)
+    # BlueScale 0.019348 allows zones up to 51 units tall.
+    assert m.get_max_zone_height(0.019348) == 51
+
+
+def test_fonts_with_blue_scale_keep_it(tmp_path: Path) -> None:
+    path = build_font(tmp_path / "f.otf", ALL_CHARS, {"BlueScale": 0.0625, "BlueShift": 8})
+    font = Font(path)
+    font.t_cff_.get_hinting_data()  # reading the values must not hide that they are set
+    result = m.run(font)
+    assert (result.blue_scale, result.blue_shift) == (None, None)

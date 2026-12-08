@@ -10,7 +10,8 @@ Each zone is measured on two glyph samples, resolved through the font's cmap:
 
 The zone height is limited by **BlueScale**: the product of BlueScale and the height of the tallest
 zone must be less than 1 (Adobe Type 1 Font Format, 5.6), otherwise overshoot suppression does not
-work as expected.
+work as expected. Fonts without BlueScale and BlueShift, such as fonts converted from TrueType,
+get the Type 1 defaults scaled to their units per em.
 
 Zones are then combined with the zones already in the font: an existing zone is kept if it is not
 near any recalculated zone (for example, small caps or superior zones, which are not measured),
@@ -31,7 +32,7 @@ import statistics
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from fontTools.pens.boundsPen import BoundsPen
 
@@ -42,6 +43,7 @@ __all__ = [
     "ZoneSpec",
     "Zone",
     "ZonesResult",
+    "get_default_blue_values",
     "get_max_zone_height",
     "measure_zones",
     "run",
@@ -55,6 +57,7 @@ MAX_OTHER_BLUES_PAIRS = 5
 
 #: Default BlueScale and BlueFuzz values, used when the Private dict has none.
 DEFAULT_BLUE_SCALE = 0.039625
+DEFAULT_BLUE_SHIFT = 7
 DEFAULT_BLUE_FUZZ = 1
 
 BASELINE = "baseline"
@@ -132,6 +135,10 @@ class ZonesResult:
     :param kept: The existing zones that were kept, as ``(low, high)`` pairs.
     :param fd_index: The index of the Private dict the values are meant for (always 0 for
         name-keyed fonts).
+    :param blue_scale: The BlueScale to write, or ``None`` to keep the current one. It is set only
+        when the Private dict has none, as in fonts converted from TrueType.
+    :param blue_shift: The BlueShift to write, or ``None`` to keep the current one. It is set only
+        when the Private dict has none.
     """
 
     blue_values: list[int]
@@ -139,6 +146,39 @@ class ZonesResult:
     zones: list[Zone]
     kept: list[tuple[int, int]]
     fd_index: int
+    blue_scale: float | None = None
+    blue_shift: int | None = None
+
+
+def get_default_blue_values(units_per_em: int) -> tuple[float, int]:
+    """
+    Returns BlueScale and BlueShift for a font that has none.
+
+    The Type 1 defaults (0.039625 and 7) assume 1000 units per em. They are scaled to the units per
+    em of the font, so that overshoot suppression stops at the same size and fonts with more units
+    per em (such as 2048, common in fonts converted from TrueType) can have taller zones.
+
+    :param units_per_em: The units per em of the font.
+    :type units_per_em: int
+    :return: BlueScale and BlueShift.
+    :rtype: tuple[float, int]
+    """
+    blue_scale = round(DEFAULT_BLUE_SCALE * 1000 / units_per_em, 6)
+    blue_shift = max(1, round(DEFAULT_BLUE_SHIFT * units_per_em / 1000))
+    return blue_scale, blue_shift
+
+
+def _is_set(private: Any, key: str) -> bool:
+    """
+    Whether a Private dict sets a key.
+
+    fontTools returns the default value of a missing key, and stores it as an attribute once read:
+    an attribute equal to the default is taken as missing.
+    """
+    if key in private.rawDict:
+        return True
+    value = vars(private).get(key)
+    return value is not None and value != private.defaults.get(key)
 
 
 def get_max_zone_height(blue_scale: float) -> int:
@@ -231,13 +271,17 @@ def measure_zones(
     :param specs: The zones to measure. Defaults to ``DEFAULT_ZONE_SPECS``.
     :type specs: Iterable[ZoneSpec]
     :param max_height: The maximum zone height. Defaults to the one allowed by the BlueScale of
-        the font.
+        the font (or by the default BlueScale for its units per em, if it has none).
     :type max_height: int | None
     :return: The measured zones. Zones whose samples have no glyphs in the font are left out.
     :rtype: list[Zone]
     """
     if max_height is None:
-        blue_scale = font.t_cff_.get_hinting_data().get("BlueScale", DEFAULT_BLUE_SCALE)
+        private = font.t_cff_.private_dict
+        if _is_set(private, "BlueScale"):
+            blue_scale = private.BlueScale
+        else:
+            blue_scale, _ = get_default_blue_values(font.t_head.units_per_em)
         max_height = get_max_zone_height(blue_scale)
     zones = []
     for spec in specs:
@@ -385,8 +429,17 @@ def run(
     cmap = font.ttfont.getBestCmap() or {}
     fd_index = cff.get_fd_index(cmap[ord(c)] for c in sample_chars if ord(c) in cmap)
     hinting_data = cff.get_hinting_data(fd_index)
+    private = cff.private_dicts[fd_index]
 
-    blue_scale = hinting_data.get("BlueScale", DEFAULT_BLUE_SCALE)
+    new_blue_scale: float | None = None
+    new_blue_shift: int | None = None
+    default_scale, default_shift = get_default_blue_values(font.t_head.units_per_em)
+    if not _is_set(private, "BlueScale"):
+        new_blue_scale = default_scale
+        logger.info("No BlueScale in the font: setting it to %s", new_blue_scale)
+    if not _is_set(private, "BlueShift"):
+        new_blue_shift = default_shift
+    blue_scale = new_blue_scale or hinting_data.get("BlueScale", DEFAULT_BLUE_SCALE)
     blue_fuzz = hinting_data.get("BlueFuzz", DEFAULT_BLUE_FUZZ)
     max_height = get_max_zone_height(blue_scale)
     min_separation = 2 * round(blue_fuzz) + 1
@@ -418,4 +471,6 @@ def run(
         max_height=max_height,
         keep_existing=keep_existing,
     )
-    return ZonesResult(blue_values, other_blues, zones, kept, fd_index)
+    return ZonesResult(
+        blue_values, other_blues, zones, kept, fd_index, new_blue_scale, new_blue_shift
+    )

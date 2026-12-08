@@ -461,7 +461,8 @@ def recalc_zones(input_path: Path, **options: dict[str, Any]) -> None:
 
     Each zone has a flat edge, the most common edge of glyphs such as H, x and n, and an overshoot,
     the median edge of round glyphs such as O and o. Zones are limited to the height allowed by
-    BlueScale.
+    BlueScale. Fonts without BlueScale and BlueShift (such as fonts converted from TrueType) get
+    the defaults scaled to their units per em.
     """
 
     def task(font: Font, replace: bool = False, zones: dict | None = None) -> bool:
@@ -486,12 +487,20 @@ def recalc_zones(input_path: Path, **options: dict[str, Any]) -> None:
         new_other_blues = result.other_blues or None
         logger.info(f"BlueValues: {current_blues} -> {result.blue_values}")
         logger.info(f"OtherBlues: {current_other_blues} -> {new_other_blues}")
-        if (current_blues, current_other_blues) == (result.blue_values, new_other_blues):
+        new_values: dict[str, Any] = {}
+        if result.blue_scale is not None:
+            logger.info(f"BlueScale: none -> {result.blue_scale}")
+            new_values["BlueScale"] = result.blue_scale
+        if result.blue_shift is not None:
+            logger.info(f"BlueShift: none -> {result.blue_shift}")
+            new_values["BlueShift"] = result.blue_shift
+        if (current_blues, current_other_blues) != (result.blue_values, new_other_blues):
+            new_values["BlueValues"] = result.blue_values
+            new_values["OtherBlues"] = new_other_blues
+        if not new_values:
             return False
 
-        font.t_cff_.set_hinting_data(
-            fd_index=result.fd_index, BlueValues=result.blue_values, OtherBlues=new_other_blues
-        )
+        font.t_cff_.set_hinting_data(fd_index=result.fd_index, **new_values)
         return True
 
     runner = TaskRunner(input_path=input_path, task=task, **options)

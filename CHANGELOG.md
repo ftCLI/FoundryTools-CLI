@@ -8,7 +8,9 @@
   the flat edge is the most common edge of glyphs such as H, x and n, the overshoot the median edge
   of round glyphs such as O and o. Before, a zone was made of the two most common heights, which
   could be two overshoots or the same value.
-- Zones are no taller than BlueScale allows (BlueScale × zone height < 1).
+- Zones are no taller than BlueScale allows (BlueScale × zone height < 1). Fonts without BlueScale
+  and BlueShift, such as fonts converted from TrueType, get the Type 1 defaults scaled to their
+  units per em (0.019348 and 14 at 2048 UPM).
 - The zones that are not measured (small caps, superior figures...) are kept. `--replace` replaces
   all the zones; `-z NAME=FLAT,OVERSHOOT` sets a zone by hand.
 - Glyphs are found through the cmap: fonts without some letters, or with glyph names that are not
