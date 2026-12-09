@@ -24,6 +24,13 @@
 
 ### Bug fixes
 
+- `otf autohint` set the `head.modified` timestamp to the current time even without
+  `-rts/--recalc-timestamp`: the font hinted by `otfautohint` was copied in memory with the fontTools
+  default `recalcTimestamp=True`. The timestamp is now set only on save and only with `-rts`. In the
+  library, `Font(ttfont)` and `Font.reload()` no longer set the timestamp of the font, and a
+  `TTFont` assigned to `Font.ttfont` takes the `recalcBBoxes`/`recalcTimestamp` options of the one it
+  replaces (before, `-rts` worked after `ttf autohint` and `otf check-outlines` only by chance).
+
 - `converter var2static`: the name records from ID 256 up (stylistic set and character variant
   names) are renumbered by name ID, so all the languages of a name keep the same ID. Before, each
   record got its own ID, in random order, and the `GSUB` feature names pointed to the wrong strings.
