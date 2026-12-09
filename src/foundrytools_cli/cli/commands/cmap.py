@@ -44,11 +44,6 @@ def _log_items(title: str, items: list[str], level: str = "warning", limit: int 
     """,
 )
 @click.option("--remap-all", is_flag=True, hidden=True, help="Deprecated: use --from-glyph-names.")
-@click.option(
-    "--dry-run",
-    is_flag=True,
-    help="Log the changes without saving the fonts.",
-)
 def rebuild_cmap(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Map the unmapped glyphs whose name stands for a codepoint (``eacute``, ``uni00E9``,
@@ -62,7 +57,7 @@ def rebuild_cmap(input_path: Path, **options: dict[str, Any]) -> None:
         logger.warning("--remap-all is deprecated: use --from-glyph-names")
         options["from_glyph_names"] = True  # type: ignore[assignment]
 
-    def task(font: Font, from_glyph_names: bool = False, dry_run: bool = False) -> bool:
+    def task(font: Font, from_glyph_names: bool = False) -> bool:
         if font.t_cmap.is_symbol_only():
             logger.warning("Symbol fonts (cmap subtable 3, 0 only) are not supported")
             return False
@@ -77,9 +72,6 @@ def rebuild_cmap(input_path: Path, **options: dict[str, Any]) -> None:
             _log_items(
                 "Mappings added", [f"{_cp(cp)} -> <lc>{g}</lc>" for cp, g in diff.added], "info"
             )
-            if dry_run:
-                logger.info("Dry run: the font is not saved")
-                return False
             font.t_cmap.rebuild_from_glyph_names()
             return font.t_cmap.is_modified
 
@@ -93,17 +85,12 @@ def rebuild_cmap(input_path: Path, **options: dict[str, Any]) -> None:
             "Not mapped, codepoint already used",
             [f"{g}: {_cp(cp)} is mapped to {mapped}" for cp, g, mapped in duplicates],
         )
-        if dry_run:
-            logger.info("Dry run: the font is not saved")
-            return False
         if not to_add:
             return False
         font.t_cmap.add_mappings(to_add)
         return True
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
-    if options.get("dry_run"):
-        runner.save_if_modified = False
     runner.run()
 
 

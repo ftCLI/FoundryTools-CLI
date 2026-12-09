@@ -40,11 +40,12 @@ cli = click.Group(help="Utilities for editing the ``name`` table.")
     "-l",
     "--language-string",
     type=str,
-    default="en",
+    default=None,
     help="""
-    Specify the language of the NameRecords to be modified.
+    Specify the language of the NameRecords to delete. By default, the NameRecords in all the
+    languages are deleted.
 
-    Example: ``-l en`` will modify only NameRecords with language code "en".
+    Example: ``-l en`` will delete only NameRecords with language code "en".
     """,
 )
 def del_names(input_path: Path, **options: dict[str, Any]) -> None:
@@ -84,8 +85,8 @@ def del_empty_names(input_path: Path, **options: dict[str, Any]) -> None:
 @cli.command("del-mac-names", cls=BaseCommand)
 def del_mac_names(input_path: Path, **options: dict[str, Any]) -> None:
     """
-    Delete Macintosh-specific NameRecords from the ``name`` table, excluding those with nameID 1, 2,
-    4, 5 and 6. If the ``--del-all`` flag is set, all Macintosh-specific NameRecords are deleted.
+    Delete all the Macintosh NameRecords (platform ID 1) from the ``name`` table. Use ``name
+    build-mac-names`` to build them again.
     """
 
     def task(font: Font) -> bool:
@@ -138,7 +139,7 @@ def del_unused_names(input_path: Path, **options: dict[str, Any]) -> None:
     """,
 )
 @click.option(
-    "-s",
+    "-x",
     "--skip-name-ids",
     "name_ids_to_skip",
     type=click.IntRange(min=0, max=None),
@@ -148,7 +149,7 @@ def del_unused_names(input_path: Path, **options: dict[str, Any]) -> None:
     help="""
     Specify the name IDs to skip.
 
-    Example: ``-s 1 -s 2`` will skip name IDs 1 and 2.
+    Example: ``-x 1 -x 2`` will skip name IDs 1 and 2.
     """,
 )
 @click.option(
@@ -218,6 +219,16 @@ def find_replace(input_path: Path, **options: dict[str, Any]) -> None:
     3: Windows
 
     Example: ``-p 1`` will only add NameRecords with platform ID 1.
+    """,
+)
+@click.option(
+    "-l",
+    "--language-string",
+    type=str,
+    default="en",
+    show_default=True,
+    help="""
+    The language of the NameRecord, as a BCP 47 language code (``en``, ``de``, ``it``...).
     """,
 )
 def set_name(input_path: Path, **options: dict[str, Any]) -> None:

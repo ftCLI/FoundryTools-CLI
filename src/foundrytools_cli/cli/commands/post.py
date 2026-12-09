@@ -8,8 +8,10 @@ from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
 
+cli = click.Group(help="Utilities for editing the ``post`` table.")
 
-@click.command(cls=BaseCommand)
+
+@cli.command("set-attrs", cls=BaseCommand)
 @click.option(
     "--italic-angle",
     "italic_angle",
@@ -35,9 +37,9 @@ from foundrytools_cli.lib import Font
     default=None,
     help="""Sets or clears the `isFixedPitch` value.""",
 )
-def cli(input_path: Path, **options: dict[str, Any]) -> None:
+def set_attrs(input_path: Path, **options: dict[str, Any]) -> None:
     """
-    Utilities for editing the ``post`` table.
+    Sets miscellaneous attributes of the ``post`` table.
     """
     ensure_at_least_one_param(click.get_current_context())
 

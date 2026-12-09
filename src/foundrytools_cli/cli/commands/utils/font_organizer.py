@@ -76,6 +76,7 @@ def main(
     sort_by_font_revision: bool = False,
     sort_by_extension: bool = False,
     delete_empty_directories: bool = False,
+    dry_run: bool = False,
 ) -> None:
     """
     Organizes the given font files based on specified sorting options.
@@ -88,6 +89,7 @@ def main(
         sort_by_extension (bool, optional): Whether to sort by file extension. Defaults to False.
         delete_empty_directories (bool, optional): Whether to delete empty directories after moving
             the font file. Defaults to False.
+        dry_run (bool, optional): Only log where the font would be moved. Defaults to False.
 
     Raises:
         AttributeError: If the font file is None.
@@ -105,7 +107,8 @@ def main(
             sort_by_font_revision=sort_by_font_revision,
             sort_by_extension=sort_by_extension,
         )
-        out_dir.mkdir(parents=True, exist_ok=True)
+        if not dry_run:
+            out_dir.mkdir(parents=True, exist_ok=True)
 
         new_file = font.get_file_path(file=out_dir.joinpath(font.file.name), overwrite=True)
 
@@ -115,6 +118,11 @@ def main(
             logger.opt(colors=True).warning(
                 f"<red>{new_file.relative_to(base_dir)}</> already exists"
             )
+        elif dry_run:
+            logger.opt(colors=True).info(
+                f"Dry run: {font.file.relative_to(base_dir)} <magenta>--></> "
+                f"<green>{new_file.relative_to(base_dir)}</>"
+            )
         else:
             font.file.rename(new_file)
             logger.opt(colors=True).success(
@@ -122,5 +130,5 @@ def main(
                 f"<green>{new_file.relative_to(base_dir)}</>"
             )
 
-        if delete_empty_directories:
+        if delete_empty_directories and not dry_run:
             _remove_empty_directories(font.file.parent, stop_at=base_dir)

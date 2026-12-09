@@ -29,13 +29,13 @@ __all__ = ["main"]
 def _get_file_timestamps(input_path: Path, recursive: bool = True) -> dict[Path, tuple[int, int]]:
     finder = FontFinder(input_path)
     finder.options.recursive = recursive
-    fonts = finder.find_fonts()
-
-    font_timestamps = {
-        font.file: (font.ttfont[T_HEAD].created, font.ttfont[T_HEAD].modified)
-        for font in fonts
-        if font.file
-    }
+    font_timestamps = {}
+    # One font open at a time.
+    for font in finder.generate_fonts():
+        with font:
+            if font.file:
+                head = font.ttfont[T_HEAD]
+                font_timestamps[font.file] = (head.created, head.modified)
 
     return font_timestamps
 

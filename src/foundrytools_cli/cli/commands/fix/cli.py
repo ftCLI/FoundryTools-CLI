@@ -440,20 +440,15 @@ def fix_nested_components(input_path: Path, **options: dict[str, Any]) -> None:
 
 @cli.command("overlaps-bit", cls=BaseCommand)
 @click.option(
-    "--only-set",
-    "clear_unneeded",
-    is_flag=True,
-    flag_value=False,
-    default=True,
-    help="Only set the flag on glyphs with overlaps; leave it on glyphs without overlaps.",
-)
-@click.option(
-    "--only-clear",
-    "set_missing",
-    is_flag=True,
-    flag_value=False,
-    default=True,
-    help="Only clear the flag on glyphs without overlaps; do not set it on glyphs with overlaps.",
+    "-m",
+    "--mode",
+    type=click.Choice(["both", "set", "clear"]),
+    default="both",
+    show_default=True,
+    help="""
+    ``set``: only set the flag on glyphs with overlaps. ``clear``: only clear it on glyphs without
+    overlaps. ``both``: do both.
+    """,
 )
 def fix_overlaps_bit(input_path: Path, **options: dict[str, Any]) -> None:
     """
@@ -477,12 +472,9 @@ def fix_overlaps_bit(input_path: Path, **options: dict[str, Any]) -> None:
       composite glyphs) on the glyphs with overlaps, and clear it on the others.
     """
 
-    if not options["set_missing"] and not options["clear_unneeded"]:
-        raise click.UsageError("--only-set and --only-clear cannot be used together.")
-
-    def task(font: Font, set_missing: bool = True, clear_unneeded: bool = True) -> bool:
+    def task(font: Font, mode: str = "both") -> bool:
         flag_set, flag_cleared = font.t_glyf.fix_overlap_flags(
-            set_missing=set_missing, clear_unneeded=clear_unneeded
+            set_missing=mode in ("both", "set"), clear_unneeded=mode in ("both", "clear")
         )
         if flag_set:
             logger.opt(colors=True).info(

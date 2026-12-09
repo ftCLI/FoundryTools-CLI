@@ -12,7 +12,11 @@ class BaseCommand(click.Command):
     Base command for all commands in the CLI.
     """
 
-    def __init__(self, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
+    def __init__(self, *args, dry_run: bool = True, **kwargs) -> None:  # type: ignore[no-untyped-def]
+        """
+        :param dry_run: Add the ``--dry-run`` option. Pass ``False`` for the commands that save the
+            fonts themselves (converters), where the option would have no effect.
+        """
         shared_options = [
             click.Argument(
                 ["input_path"],
@@ -46,12 +50,8 @@ class BaseCommand(click.Command):
                 is_flag=True,
                 default=True,
                 help="""
-                Do not overwrite existing files on save.
-
-                If a file with the same name as the output file already exists, the command will
-                suffix the filename with a number (``#1``, ``#2``, etc.).
-
-                By default, existing files are overwritten.
+                Overwrite existing files on save (default). With ``-no-ow``, an existing file is
+                kept and the new one gets a number suffix (``#1``, ``#2``, etc.).
                 """,
             ),
             click.Option(
@@ -59,11 +59,9 @@ class BaseCommand(click.Command):
                 is_flag=True,
                 default=True,
                 help="""
-                Do not recalculate the font's bounding boxes on save.
-
-                By default, ``glyf``, ``CFF ``, ``head`` bounding box values and ``hhea``/``vhea``
-                min/max values are recalculated on save. Also, the glyphs are compiled on importing,
-                which saves memory consumption and time.
+                Recalculate the bounding boxes on save (default): the ``glyf``, ``CFF `` and
+                ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values. With ``-no-rbb``
+                they are kept as they are.
                 """,
             ),
             click.Option(
@@ -88,6 +86,15 @@ class BaseCommand(click.Command):
                 """,
             ),
         ]
+        if dry_run:
+            shared_options.append(
+                click.Option(
+                    ["--dry-run"],
+                    is_flag=True,
+                    default=False,
+                    help="Run the command and log the changes, without saving the fonts.",
+                )
+            )
         kwargs.setdefault("params", []).extend(shared_options)
         kwargs.setdefault("no_args_is_help", True)
         kwargs.setdefault("context_settings", {"help_option_names": ["-h", "--help"]})
@@ -198,6 +205,26 @@ def vendor_id_callback(ctx: click.Context, _: click.Parameter, value: str | None
     return value
 
 
+def postscript_name_callback(
+    ctx: click.Context, _: click.Parameter, value: str | None
+) -> str | None:
+    """
+    Callback for options that take a PostScript name: at most 63 printable ASCII characters, no
+    spaces and none of ``[](){}<>/%``.
+
+    :raises click.BadParameter: If the name is not valid.
+    """
+    if value is None or ctx.resilient_parsing:
+        return value
+    forbidden = set("[](){}<>/%")
+    if not 1 <= len(value) <= 63 or any(not 33 <= ord(c) <= 126 or c in forbidden for c in value):
+        raise click.BadParameter(
+            f"'{value}': a PostScript name has 1 to 63 printable ASCII characters, without "
+            "spaces and without [](){}<>/%"
+        )
+    return value
+
+
 def output_dir_callback(ctx: click.Context, _: click.Parameter, value: Path | None) -> Path | None:
     """
     Callback for ``--output-dir option``.
@@ -240,6 +267,7 @@ def ensure_at_least_one_param(ctx: click.Context) -> None:
     :raises click.UsageError: If no attributes are provided to set
     """
     ignored = [
+        "dry_run",
         "input_path",
         "output_dir",
         "recursive",

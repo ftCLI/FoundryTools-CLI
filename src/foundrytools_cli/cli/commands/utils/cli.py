@@ -30,6 +30,13 @@ def recursive_flag() -> Callable:
     return make_options(_recursive_flag)
 
 
+_dry_run_flag = click.option(
+    "--dry-run",
+    is_flag=True,
+    help="Log the old and new paths without moving the files.",
+)
+
+
 cli = click.Group(help="Miscellaneous utilities.")
 
 
@@ -56,6 +63,7 @@ cli = click.Group(help="Miscellaneous utilities.")
         """,
 )
 @recursive_flag()
+@_dry_run_flag
 def font_renamer(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Renames the given font files.
@@ -76,7 +84,7 @@ def font_renamer(input_path: Path, **options: dict[str, Any]) -> None:
     help="Sort the font files by manufacturer.",
 )
 @click.option(
-    "-v",
+    "-rev",
     "--sort-by-font-revision",
     is_flag=True,
     help="Sort the font files by font revision.",
@@ -94,6 +102,7 @@ def font_renamer(input_path: Path, **options: dict[str, Any]) -> None:
     help="Delete empty directories after moving the font files.",
 )
 @recursive_flag()
+@_dry_run_flag
 def font_organizer(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Organizes the given font files based on specified sorting options.

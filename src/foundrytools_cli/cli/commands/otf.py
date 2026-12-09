@@ -33,9 +33,11 @@ def subroutinize_flag() -> Callable:
     _subroutinize_flag = [
         click.option(
             "-subr/-no-subr",
+            "--subroutinize/--no-subroutinize",
             "subroutinize",
             default=True,
-            help="Subroutinize the font after processing",
+            show_default=True,
+            help="Subroutinize the font with ``cffsubr`` after processing.",
         )
     ]
     return make_options(_subroutinize_flag)
@@ -63,13 +65,13 @@ def subroutinize_flag() -> Callable:
     """,
 )
 @click.option(
-    "-d/-no-d",
-    "--decimal/--no-decimal",
-    "roundCoords",
+    "-d",
+    "--decimal",
     is_flag=True,
-    default=True,
+    default=False,
     help="""
-    Use decimal coordinates.
+    Use decimal coordinates. By default, coordinates are rounded to integers (as in
+    ``otfautohint``).
     """,
 )
 @click.option(
@@ -98,11 +100,12 @@ def autohint(input_path: Path, **options: dict[str, Any]) -> None:
     Autohint OpenType-PS fonts with ``afdko.otfautohint``.
     """
 
-    def task(font: Font, subroutinize: bool = True, **kwargs: dict[str, Any]) -> bool:
+    def task(font: Font, subroutinize: bool = True, decimal: bool = False, **kwargs: Any) -> bool:
         logger.info("Autohinting...")
 
         try:
-            otf_autohint(font, **kwargs)
+            # otfautohint rounds the coordinates unless --decimal is passed.
+            otf_autohint(font, roundCoords=not decimal, **kwargs)
         except OTFAutohintError as e:
             logger.error(f"Autohinting failed: {e}")
             return False

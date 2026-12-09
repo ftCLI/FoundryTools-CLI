@@ -45,7 +45,7 @@ def _select_instance_coordinates(axes: list[Axis]) -> NamedInstance:
 cli = click.Group("converter", help="Font conversion utilities.")
 
 
-@cli.command("otf2ttf", cls=BaseCommand)
+@cli.command("otf2ttf", cls=BaseCommand, dry_run=False)
 @click.option(
     "-t",
     "--tolerance",
@@ -78,6 +78,7 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
         target_upm: int | None = None,
         output_dir: Path | None = None,
         overwrite: bool = True,
+        reorder_tables: bool = False,
     ) -> None:
         flavor = font.ttfont.flavor
         suffix = ".ttf" if flavor is not None else ""
@@ -95,7 +96,7 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
             logger.info(f"Scaling UPM to {target_upm}...")
             font.scale_upm(target_upm=target_upm)
 
-        font.save(out_file)
+        font.save(out_file, reorder_tables=reorder_tables)
         logger.success(f"File saved to {out_file}")
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
@@ -105,7 +106,7 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
-@cli.command("ttf2otf", cls=BaseCommand)
+@cli.command("ttf2otf", cls=BaseCommand, dry_run=False)
 @click.option(
     "-m",
     "--mode",
@@ -166,7 +167,7 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
     """,
 )
 @click.option(
-    "-co/--no-co",
+    "-co/-no-co",
     "--check-outlines/--no-check-outlines",
     is_flag=True,
     default=False,
@@ -174,7 +175,7 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
     help="Perform a further check with ``afdko.checkoutlinesufo`` after conversion.",
 )
 @click.option(
-    "-s/--no-s",
+    "-subr/-no-subr",
     "--subroutinize/--no-subroutinize",
     is_flag=True,
     default=True,
@@ -241,7 +242,7 @@ def web_to_sfnt(
     runner.run()
 
 
-@cli.command("ft2wf", cls=BaseCommand)
+@cli.command("ft2wf", cls=BaseCommand, dry_run=False)
 @click.option(
     "-f",
     "--format",
@@ -373,7 +374,7 @@ def sfnt_to_web(input_path: Path, **options: dict[str, Any]) -> None:  # noqa: C
             logger.success(f"CSS saved to {css_file}")
 
 
-@cli.command("var2static", cls=BaseCommand)
+@cli.command("var2static", cls=BaseCommand, dry_run=False)
 @click.option(
     "-ol",
     "--overlap-mode",
@@ -411,6 +412,9 @@ def variable_to_static(input_path: Path, **options: dict[str, Any]) -> None:
         overlap: int = 1,
         output_dir: Path | None = None,
         overwrite: bool = True,
+        reorder_tables: bool = False,
+        recalc_bboxes: bool = True,
+        recalc_timestamp: bool = False,
     ) -> None:
         if select_instance:
             axes = var_font.t_fvar.table.axes
@@ -439,13 +443,15 @@ def variable_to_static(input_path: Path, **options: dict[str, Any]) -> None:
             try:
                 static_font, file_name = var2static(var_font, instance, update_font_names, overlap)
             except (BadInstanceError, Var2StaticError) as e:
-                logger.opt(colors=True).error(f"<lr>{e.__module__}.{type(e).__name__}</lr>: {e}")
+                log_exception(e)
                 continue
 
             out_file = makeOutputFileName(
                 sanitize_filename(file_name), output_dir, overWrite=overwrite
             )
-            static_font.save(out_file)
+            static_font.ttfont.recalcBBoxes = recalc_bboxes
+            static_font.ttfont.recalcTimestamp = recalc_timestamp
+            static_font.save(out_file, reorder_tables=reorder_tables)
             static_font.close()
             logger.success(f"Static instance saved to {out_file}\n")
 
@@ -455,7 +461,7 @@ def variable_to_static(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
-@cli.command("ttc2sfnt", cls=BaseCommand)
+@cli.command("ttc2sfnt", cls=BaseCommand, dry_run=False)
 def ttc_to_sfnt(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Extract fonts from a TTCollection file.

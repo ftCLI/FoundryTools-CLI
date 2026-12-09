@@ -4,7 +4,12 @@ from typing import Any
 
 import click
 
-from foundrytools_cli.cli.utils import BaseCommand, ensure_at_least_one_param, make_options
+from foundrytools_cli.cli.utils import (
+    BaseCommand,
+    ensure_at_least_one_param,
+    make_options,
+    postscript_name_callback,
+)
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.constants import TOP_DICT_NAMES
@@ -47,7 +52,8 @@ cli = click.Group("cff", help="Utilities for editing the ``CFF`` table.")
     "--font-name",
     "fontNames",
     type=str,
-    help="Sets the ``cff.fontNames`` value",
+    callback=postscript_name_callback,
+    help="Sets the ``cff.fontNames`` value (the PostScript name).",
 )
 @_top_dict_names_options()
 def set_names(input_path: Path, **options: dict[str, Any]) -> None:

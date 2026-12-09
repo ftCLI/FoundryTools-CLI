@@ -34,6 +34,7 @@ class SaveOptions:
     suffix: str = ""
     output_dir: Path | None = None
     overwrite: bool = False
+    dry_run: bool = False
 
 
 class TaskRunnerConfig:
@@ -162,7 +163,9 @@ class TaskRunner:
             self.failed += 1
         total_timer.stop()
         if found > 1 and self.show_progress:
-            if self.save_if_modified or self.force_modified:
+            if self.config.save_options.dry_run:
+                summary = f"{self.saved} would be saved, {self.unchanged} unchanged"
+            elif self.save_if_modified or self.force_modified:
                 summary = f"{self.saved} saved, {self.unchanged} unchanged"
             else:
                 summary = f"{self.saved + self.unchanged} processed"
@@ -225,6 +228,9 @@ class TaskRunner:
         return (self.save_if_modified and task_status) or self.force_modified
 
     def _save_font_to_file(self, font: Font) -> bool:
+        if self.config.save_options.dry_run:
+            logger.info("Dry run: the font is not saved")
+            return True
         try:
             out_file = self._get_out_file_name(font)
             font.save(out_file, reorder_tables=self.config.save_options.reorder_tables)

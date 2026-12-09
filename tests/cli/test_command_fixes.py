@@ -42,7 +42,7 @@ def test_rename_glyph_missing_is_not_saved(ttf_path: Path, tmp_path: Path, log: 
 def test_os2_upgrade(ttf_path: Path, tmp_path: Path) -> None:
     assert _invoke("os2", "upgrade", ttf_path).exit_code == 2
     out = tmp_path / "out"
-    result = _invoke("os2", "upgrade", ttf_path, "-v", 3, "-out", out)
+    result = _invoke("os2", "upgrade", ttf_path, "-t", 3, "-out", out)
     assert result.exit_code == 0, result.output
     assert not (out / ttf_path.name).exists()
 
@@ -68,7 +68,7 @@ def test_del_table_pads_tag(otf_path: Path, tmp_path: Path) -> None:
     out = tmp_path / "out"
     result = _invoke("font", "del-table", otf_path, "-t", "GPOS", "-out", out)
     assert result.exit_code == 0, result.output
-    result = _invoke("font", "del-table", out / otf_path.name, "-t", "CFF")
+    result = _invoke("font", "del-table", out / otf_path.name, "-t", "CFF", "--force")
     assert result.exit_code == 0, result.output
     with TTFont(out / otf_path.name) as font:
         assert "GPOS" not in font
@@ -81,8 +81,9 @@ def test_nbsp_width_without_nbsp(vf_path: Path, log: list[str]) -> None:
     assert "fix nbsp-missing" in "\n".join(log)
 
 
-def test_overlaps_bit_flags_are_exclusive(ttf_path: Path) -> None:
-    assert _invoke("fix", "overlaps-bit", ttf_path, "--only-set", "--only-clear").exit_code == 2
+def test_overlaps_bit_mode(ttf_path: Path) -> None:
+    assert _invoke("fix", "overlaps-bit", ttf_path, "-m", "nothing").exit_code == 2
+    assert _invoke("fix", "overlaps-bit", ttf_path, "-m", "set", "--dry-run").exit_code == 0
 
 
 def test_font_info_does_not_count_glyph_order(otf_path: Path) -> None:

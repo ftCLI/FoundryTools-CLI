@@ -135,11 +135,11 @@ def test_font_wrapper_and_cli(tmp_path: Path) -> None:
     glyf = TTFont(out / "Overlaps.ttf")["glyf"]
     assert {name for name in ORDER if has_overlap_flag(glyf[name])} == {"overlap"}
 
-    # --only-clear leaves the missing flag of "overlap" alone: nothing to save.
+    # --mode clear leaves the missing flag of "overlap" alone: nothing to save.
     _build().save(path)
     out = tmp_path / "out2"
     result = CliRunner().invoke(
-        cli, ["fix", "overlaps-bit", str(path), "--only-clear", "-out", str(out)]
+        cli, ["fix", "overlaps-bit", str(path), "-m", "clear", "-out", str(out)]
     )
     assert result.exit_code == 0, result.output
     assert not (out / "Overlaps.ttf").exists()

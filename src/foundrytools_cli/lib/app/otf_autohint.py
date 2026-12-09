@@ -12,7 +12,7 @@ class OTFAutohintError(Exception):
     """Raised when there is an error autohinting a font."""
 
 
-def run(font: Font, **kwargs: dict[str, Any]) -> bool:
+def run(font: Font, **kwargs: Any) -> bool:
     """
     Autohint the font using the AFDKO autohinting process.
 
