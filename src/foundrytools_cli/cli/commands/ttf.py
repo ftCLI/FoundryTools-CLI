@@ -39,6 +39,10 @@ def dehint(input_path: Path, **options: dict[str, Any]) -> None:
 def decompose(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Decomposes the composite glyphs of the given TrueType fonts.
+
+    Variable fonts are skipped: decomposing would leave the ``gvar`` deltas of the composite
+    glyphs out of step with their new outlines. Use ``ftcli fix nested-components`` to remove
+    nested components from a variable font instead.
     """
 
     def task(font: Font) -> bool:
@@ -50,6 +54,7 @@ def decompose(input_path: Path, **options: dict[str, Any]) -> None:
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_ps = True
+    runner.filter.filter_out_variable = True
     runner.run()
 
 
