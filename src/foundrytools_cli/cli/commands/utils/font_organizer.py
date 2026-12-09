@@ -29,8 +29,8 @@ def _determine_output_directory(
     Returns:
         Path: The sanitized output directory path.
     """
-    family_name = sanitize_filename(font.ttfont[T_NAME].getBestFamilyName())
-    manufacturer_name = sanitize_filename(font.ttfont[T_NAME].getDebugName(8))
+    family_name = sanitize_filename(font.ttfont[T_NAME].getBestFamilyName() or "Unknown family")
+    manufacturer_name = sanitize_filename(font.ttfont[T_NAME].getDebugName(8) or "")
     font_revision = sanitize_filename(f"v{font.ttfont[T_HEAD].fontRevision:.3f}")
     extension = font.get_file_ext().replace(".", "")
 
@@ -95,9 +95,11 @@ def main(
     if font.file is None:
         raise AttributeError("Font file is None")
 
+    # The folders are created in the input folder, or in the folder of the input file.
+    base_dir = in_path if in_path.is_dir() else in_path.parent
     with font:
         out_dir = _determine_output_directory(
-            base_dir=in_path,
+            base_dir=base_dir,
             font=font,
             sort_by_manufacturer=sort_by_manufacturer,
             sort_by_font_revision=sort_by_font_revision,
@@ -111,15 +113,14 @@ def main(
             logger.skip("No changes made")  # type: ignore
         elif new_file.exists():
             logger.opt(colors=True).warning(
-                f"<red>{new_file.relative_to(in_path)}</> already exists"
+                f"<red>{new_file.relative_to(base_dir)}</> already exists"
             )
         else:
             font.file.rename(new_file)
             logger.opt(colors=True).success(
-                f"{font.file.relative_to(in_path)} <magenta>--></> "
-                f"<green>{new_file.relative_to(in_path)}</>"
+                f"{font.file.relative_to(base_dir)} <magenta>--></> "
+                f"<green>{new_file.relative_to(base_dir)}</>"
             )
 
         if delete_empty_directories:
-            stop_at = in_path if in_path.is_dir() else in_path.parent
-            _remove_empty_directories(font.file.parent, stop_at=stop_at)
+            _remove_empty_directories(font.file.parent, stop_at=base_dir)

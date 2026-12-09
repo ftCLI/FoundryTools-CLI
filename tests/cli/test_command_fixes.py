@@ -34,7 +34,7 @@ def test_name_find_replace_platform(ttf_path: Path, tmp_path: Path) -> None:
 def test_rename_glyph_missing_is_not_saved(ttf_path: Path, tmp_path: Path, log: list[str]) -> None:
     out = tmp_path / "out"
     result = _invoke("font", "rename-glyph", ttf_path, "-old", "nothere", "-new", "x", "-out", out)
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1, result.output
     assert "Glyph 'nothere' not found" in "\n".join(log)
     assert not (out / ttf_path.name).exists()
 

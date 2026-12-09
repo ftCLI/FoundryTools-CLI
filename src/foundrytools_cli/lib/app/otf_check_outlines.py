@@ -1,7 +1,11 @@
+import shutil
+import tempfile
+
 from afdko import checkoutlinesufo
 from fontTools.pens.recordingPen import RecordingPen
 
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.utils.afdko_tools import ensure_afdko_on_path
 from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
 
@@ -36,10 +40,16 @@ def run(font: Font, drop_hinting_data: bool = False) -> bool:
 
     if not font.is_ps:
         raise CheckOutlinesError("Not a PostScript font.")
+    ensure_afdko_on_path()
 
     # The checked font replaces font.ttfont: its flavor is set back at the end.
     flavor = font.ttfont.flavor
-    temp_file = get_temp_file_path()
+    # checkoutlinesufo converts the font to a UFO in a temporary folder that it does not remove:
+    # all the temporary files go in a folder of ours, removed at the end.
+    work_dir = tempfile.mkdtemp()
+    old_tempdir = tempfile.tempdir
+    tempfile.tempdir = work_dir
+    temp_file = get_temp_file_path(work_dir)
     try:
         # Make a copy of the hinting data before checking the outlines, in case we need to
         # restore it later.
@@ -63,6 +73,7 @@ def run(font: Font, drop_hinting_data: bool = False) -> bool:
         return True
 
     except Exception as e:
-        raise CheckOutlinesError(type(e).__name__) from e
+        raise CheckOutlinesError(f"{type(e).__name__}: {e}") from e
     finally:
-        temp_file.unlink(missing_ok=True)
+        tempfile.tempdir = old_tempdir
+        shutil.rmtree(work_dir, ignore_errors=True)

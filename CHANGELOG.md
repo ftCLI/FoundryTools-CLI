@@ -9,8 +9,18 @@
 - The AFDKO tools (`tx`, `sfntedit`, `makeotf`) are found next to the Python interpreter even when
   it is not on `PATH` (a virtual environment that is not activated, pipx, uv tool). Before,
   `ttf2otf -m tx` and `hhea recalc-caret-offset` failed there.
-- `otf autohint` and `otf check-outlines` no longer leave a temporary file behind, and keep the
-  WOFF/WOFF2 flavor of web fonts (it was lost).
+- `otf autohint` and `otf check-outlines` no longer leave temporary files behind (the UFO that
+  `checkoutlinesufo` makes included), and keep the WOFF/WOFF2 flavor of web fonts (it was lost).
+- The exit status is 1 when a font fails (the task raises or logs an error) or when no font is
+  found, so that scripts and CI can tell. Fonts that a command does not apply to (`ttf dehint` on an
+  OTF) are skipped with a warning, not counted as failures.
+- Errors are logged on one line. `ftcli --debug` logs the traceback too, `ftcli -q/--quiet` only
+  warnings and errors. Error messages containing `<` no longer break the colored log.
+- With more than one font, a summary closes the log: "12 fonts: 9 saved, 3 unchanged, 0 failed".
+- `print font-info`, `print font-names` and `print instances` have `-r/--recursive`, close the fonts,
+  go on after a font that fails, and print names containing `[...]` (they stopped with a rich
+  MarkupError). `print font-names` lists the platforms in order; `print instances` puts each
+  coordinate under its axis.
 
 ### Bug fixes
 
@@ -35,6 +45,16 @@
   outlines did not change.
 - `otf round-coordinates` has the `-dh/--drop-hinting-data` option, as `otf dehint`.
 - `print font-info` no longer counts `GlyphOrder` among the tables.
+- `converter ttc2sfnt`: two fonts of a collection with the same PostScript name overwrote each
+  other; the second one now gets a `#1` suffix. A font that fails no longer stops the collection,
+  and "no font collections found" is an error.
+- `utils font-organizer` failed when INPUT_PATH is a file; fonts without a family name go in an
+  "Unknown family" folder.
+- `fix vertical-metrics` and `otf recalc-zones --family`: a font that cannot be measured no longer
+  stops the command before any font is saved.
+- `font rename-glyphs` reads the source font once, and stops with an error when the fonts do not
+  have the same number of glyphs (only the first glyphs were renamed).
+- `utils sync-timestamps` opens one font at a time.
 
 ### `fix nested-components` (new)
 

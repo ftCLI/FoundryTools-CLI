@@ -585,13 +585,15 @@ def recalc_zones(  # noqa: C901
             with font:
                 if not font.is_ps:
                     continue
-                family = key(font)
-                rank = (*otf_recalc_zones.standard_face_rank(font), str(font.file))
-                if family in families and families[family][0] <= rank:
-                    continue
                 try:
+                    family = key(font)
+                    rank = (*otf_recalc_zones.standard_face_rank(font), str(font.file))
+                    if family in families and families[family][0] <= rank:
+                        continue
                     result = get_zones(font, keep_existing=not replace, overrides=zone_overrides)
-                except ValueError:
+                except Exception as e:
+                    # The font fails again, and is reported, when the zones are written.
+                    logger.debug(f"{font.file}: not used for FamilyBlues ({e})")
                     continue
                 name = font.file.name if font.file else ""
                 families[family] = (

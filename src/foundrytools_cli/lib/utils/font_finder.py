@@ -122,6 +122,8 @@ class FontFinder:
         self.options = options or FinderOptions()
         self._filter_conditions = self._generate_filter_conditions(self.filter)
         self._validate_filter_conditions()
+        # Fonts left out by the filter in the last call of generate_fonts().
+        self.filtered_out = 0
 
     def find_fonts(self) -> list[Font]:
         """
@@ -151,6 +153,7 @@ class FontFinder:
         """
         # Collect the paths first, so that files saved while iterating are not found again.
         files = list(self._generate_files())
+        self.filtered_out = 0
         for file in files:
             try:
                 font = Font(
@@ -163,6 +166,7 @@ class FontFinder:
                 logger.debug("Skipping unreadable font %s: %s", file, error)
                 continue
             if any(condition and func(font) for condition, func in self._filter_conditions):
+                self.filtered_out += 1
                 font.close()
             else:
                 yield font

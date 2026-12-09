@@ -651,7 +651,7 @@ def fix_unreachable_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
     family name (name ID 16, or name ID 1).
     """,
 )
-def fix_vertical_metrics(
+def fix_vertical_metrics(  # noqa: C901
     input_path: Path,
     method: str,
     ascender: int | None,
@@ -691,6 +691,9 @@ def fix_vertical_metrics(
 
     def task(font: Font) -> bool:
         family = key(font)
+        if family not in families:
+            logger.error("The family of this font could not be measured")
+            return False
         result = vm.run(
             font,
             families[family],
@@ -728,8 +731,13 @@ def fix_vertical_metrics(
     # First pass: measure every family, with the same finder options and filter used to save.
     for font in runner.generate_fonts():
         with font:
-            measure = vm.measure(font)
-            family = key(font)
+            try:
+                measure = vm.measure(font)
+                family = key(font)
+            except Exception as e:
+                # The font fails again, and is reported, when the fonts are fixed.
+                logger.warning(f"{font.file}: not measured ({type(e).__name__}: {e})")
+                continue
             families[family] = families[family].merge(measure) if family in families else measure
 
     runner.run()

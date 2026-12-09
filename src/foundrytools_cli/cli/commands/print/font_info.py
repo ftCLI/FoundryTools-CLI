@@ -3,6 +3,7 @@ from typing import Any
 
 from fontTools.misc.timeTools import timestampToString
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from foundrytools_cli.cli.utils import wrap_string
@@ -136,12 +137,12 @@ def main(font: Font) -> None:
     v_metrics = _get_v_metrics(font)
     feature_tags = _get_feature_tags(font)
 
-    table.add_row(FONT_STYLE.format(name=font.file.name if font.file else font.bytesio))
+    table.add_row(FONT_STYLE.format(name=escape(font.file.name if font.file else "<in memory>")))
     table.add_section()
 
     sub_table_1 = Table(box=None, show_header=False)
     for v in font_info.values():
-        sub_table_1.add_row(f"[bold cyan]{v['label'].ljust(16)}[reset] : {str(v['value'])}")
+        sub_table_1.add_row(f"[bold cyan]{v['label'].ljust(16)}[reset] : {escape(str(v['value']))}")
 
     sub_table_2 = Table(box=None, show_header=False)
     for v in v_metrics["os2_metrics"]:

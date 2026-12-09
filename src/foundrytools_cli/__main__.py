@@ -15,6 +15,7 @@ from foundrytools_cli.cli.commands.post import cli as post
 from foundrytools_cli.cli.commands.print import cli as print_
 from foundrytools_cli.cli.commands.ttf import cli as ttf
 from foundrytools_cli.cli.commands.utils import cli as utils
+from foundrytools_cli.cli.utils.logger import set_verbosity
 
 
 @click.group(
@@ -40,5 +41,7 @@ from foundrytools_cli.cli.commands.utils import cli as utils
     },
 )
 @click.version_option()
-def cli() -> None:
-    pass
+@click.option("--debug", is_flag=True, help="Log debug messages and the traceback of errors.")
+@click.option("-q", "--quiet", is_flag=True, help="Log only warnings and errors.")
+def cli(debug: bool, quiet: bool) -> None:
+    set_verbosity(debug=debug, quiet=quiet)

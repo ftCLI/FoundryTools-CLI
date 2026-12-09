@@ -1,5 +1,6 @@
 from fontTools.ttLib.tables._f_v_a_r import Axis, NamedInstance
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from foundrytools_cli.lib import Font
@@ -33,15 +34,16 @@ def main(font: Font) -> None:
     for count, instance in enumerate(instances, start=1):
         subfamily_name = (
             f"{instance.subfamilyNameID}: "
-            f"{font.t_name.table.getDebugName(instance.subfamilyNameID)}"
+            f"{escape(str(font.t_name.table.getDebugName(instance.subfamilyNameID)))}"
         )
         postscript_name = (
             f"{instance.postscriptNameID}: "
-            f"{font.t_name.table.getDebugName(instance.postscriptNameID)}"
+            f"{escape(str(font.t_name.table.getDebugName(instance.postscriptNameID)))}"
         )
         table.add_row(
             str(count),
-            *[str(v) for k, v in instance.coordinates.items() if k in [a.axisTag for a in axes]],
+            # In the order of the axes, which is the order of the columns.
+            *[str(instance.coordinates.get(axis.axisTag, "")) for axis in axes],
             postscript_name,
             subfamily_name,
         )

@@ -4,6 +4,7 @@ from afdko.otfautohint.__main__ import _validate_path
 from afdko.otfautohint.autohint import ACOptions, FontInstance, fontWrapper, openFont
 
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.utils.afdko_tools import ensure_afdko_on_path
 from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
 
@@ -22,6 +23,7 @@ def run(font: Font, **kwargs: dict[str, Any]) -> bool:
     """
     if not font.is_ps:
         raise NotImplementedError("Not a PostScript font.")
+    ensure_afdko_on_path()
 
     # The hinted font replaces font.ttfont: its flavor is set back at the end.
     flavor = font.ttfont.flavor

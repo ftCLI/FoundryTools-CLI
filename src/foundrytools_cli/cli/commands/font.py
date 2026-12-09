@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import click
 
@@ -252,14 +252,23 @@ def rename_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
     Rename glyphs in a font file based on the glyph order of another font file.
     """
 
-    def task(font: Font, source_file: Path) -> bool:
-        old_glyph_order = font.ttfont.getGlyphOrder()
-
-        try:
-            source_font = Font(source_file)
+    source_file = cast(Path, options.pop("source_file"))
+    try:
+        with Font(source_file) as source_font:
             new_glyph_order = source_font.ttfont.getGlyphOrder()
-        except Exception as e:
-            raise RuntimeError from e
+    except Exception as e:
+        raise click.BadParameter(
+            f"cannot read {source_file}: {e}", param_hint="--source-file"
+        ) from e
+
+    def task(font: Font) -> bool:
+        old_glyph_order = font.ttfont.getGlyphOrder()
+        if len(old_glyph_order) != len(new_glyph_order):
+            logger.error(
+                f"The font has {len(old_glyph_order)} glyphs, the source font "
+                f"{len(new_glyph_order)}: the glyph orders must have the same length"
+            )
+            return False
 
         if old_glyph_order == new_glyph_order:
             logger.warning("The glyph order of the source font is the same as the current font.")

@@ -2,6 +2,7 @@ from shutil import get_terminal_size
 
 from fontTools.ttLib.tables._n_a_m_e import _MAC_LANGUAGES, _WINDOWS_LANGUAGES, NameRecord
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from foundrytools_cli.cli.utils import wrap_string
@@ -45,10 +46,10 @@ def _process_name_table(
 ) -> None:
     name_table = NameTable(font.ttfont)
     names = name_table.table.names
-    table.add_row(FONT_STYLE.format(name=font.file.name if font.file else font.bytesio))
+    table.add_row(FONT_STYLE.format(name=escape(font.file.name if font.file else "<in memory>")))
     table.add_section()
     table.add_row(TABLE_NAME)
-    platforms = {(name.platformID, name.platEncID, name.langID) for name in names}
+    platforms = sorted({(name.platformID, name.platEncID, name.langID) for name in names})
     for platform in platforms:
         platform_row = _get_platform_row(platform)
         table.add_section()
@@ -92,7 +93,7 @@ def _process_cff_table(
     table.add_section()
     for cff_name in cff_names:
         for key, value in cff_name.items():
-            row_string = f"{key.ljust(JUSTIFY)} : {value}"
+            row_string = f"{key.ljust(JUSTIFY)} : {escape(str(value))}"
             row_string = wrap_string(
                 width=terminal_width,
                 initial_indent=CFF_INITIAL_INDENT,
@@ -128,7 +129,7 @@ def _get_name_row(name: NameRecord) -> str:
     name_description = NAME_IDS_TO_DESCRIPTION.get(name.nameID, f"{name.nameID}")
     return (
         f"[bold cyan]{str(name.nameID).rjust(5)}[reset] : "
-        f"{name_description.ljust(JUSTIFY)} : {name.toUnicode()}"
+        f"{name_description.ljust(JUSTIFY)} : {escape(name.toUnicode(errors='replace'))}"
     )
 
 
