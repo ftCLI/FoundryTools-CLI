@@ -264,7 +264,8 @@ def _log_stems_result(result: otf_recalc_stems.StemsResult, report: bool) -> Non
     default=2,
     show_default=True,
     help="""
-    The maximum number of StemSnapH values, StdHW included.
+    The maximum number of StemSnapH values, StdHW included. Above 2, widths found in a single
+    glyph fill the slots that the more frequent widths leave empty.
     """,
 )
 @click.option(
@@ -273,7 +274,8 @@ def _log_stems_result(result: otf_recalc_stems.StemsResult, report: bool) -> Non
     default=2,
     show_default=True,
     help="""
-    The maximum number of StemSnapV values, StdVW included. Italic fonts get StdVW only.
+    The maximum number of StemSnapV values, StdVW included. Above 2, widths found in a single
+    glyph fill the slots that the more frequent widths leave empty. Italic fonts get StdVW only.
     """,
 )
 @click.option(

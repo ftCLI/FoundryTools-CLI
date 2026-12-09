@@ -19,8 +19,9 @@ The stems are measured with the stem report of ``afdko.otfautohint`` (the ``stem
 4. StemSnapH and StemSnapV contain StdHW and StdVW and the next most frequent groups, at least five
    units apart (Adobe Technical Note 5049). Outliers are discarded: groups found in fewer than
    ``MIN_SNAP_GLYPHS`` glyphs, less frequent than ``MIN_SNAP_COUNT_RATIO`` times the most frequent
-   one, or wider than ``MAX_SNAP_WIDTH_RATIO`` times StdHW or StdVW. StemSnapV of italic fonts
-   contains only StdVW.
+   one, or wider than ``MAX_SNAP_WIDTH_RATIO`` times StdHW or StdVW. When more values than
+   ``DEFAULT_MAX_STEMS`` are requested and not found, widths found in a single glyph fill the
+   remaining slots. StemSnapV of italic fonts contains only StdVW.
 
 The module relies on the `afdko.otfautohint` library for font parsing and stem extraction.
 """
@@ -62,6 +63,11 @@ MIN_SNAP_GLYPHS = 2
 # Stem snap values wider than this multiple of the StdHW/StdVW of the same direction are
 # discarded: they come from pairings of distant edges, not from real stems.
 MAX_SNAP_WIDTH_RATIO: float | None = 2.0
+
+# Default maximum number of values in StemSnapH and StemSnapV. When a larger maximum is requested
+# and the values found in at least ``MIN_SNAP_GLYPHS`` glyphs do not reach it, the remaining slots
+# are filled with widths found in a single glyph.
+DEFAULT_MAX_STEMS = 2
 
 # Maximum number of values in StemSnapH and StemSnapV (Adobe Type 1 Font Format, 5.9).
 MAX_STEM_SNAP_VALUES = 12
@@ -227,7 +233,7 @@ def _get_first_n_stems(
     min_count_ratio: float = 0.0,
     max_width: float | None = None,
     min_glyphs: int = 1,
-    include: int | None = None,
+    include: int | Collection[int] | None = None,
 ) -> list[int]:
     """
     Extracts up to ``number_of_stems`` representative stem widths, at least five units apart.
@@ -244,13 +250,18 @@ def _get_first_n_stems(
         ignored.
     :param max_width: Groups wider than this are ignored.
     :param min_glyphs: Groups found in fewer glyphs than this are ignored.
-    :param include: A width that must be in the result (StdHW or StdVW, which the Type 1
-        specification requires in StemSnapH and StemSnapV). Widths less than five units from it
-        are left out.
+    :param include: Widths that must be in the result (StdHW or StdVW, which the Type 1
+        specification requires in StemSnapH and StemSnapV, or values already chosen). Widths less
+        than five units from them are left out.
     :return: The widths, sorted in increasing order.
     """
     groups = sorted(groups, key=lambda g: (-g.count, g.width, sorted(g.glyphs)))
-    chosen: list[int] = [] if include is None else [include]
+    if include is None:
+        chosen: list[int] = []
+    elif isinstance(include, int):
+        chosen = [include]
+    else:
+        chosen = list(include)
     if not groups:
         return chosen
     min_count = groups[0].count * min_count_ratio
@@ -267,6 +278,42 @@ def _get_first_n_stems(
             continue
         chosen.append(group.width)
     return sorted(chosen[:number_of_stems])
+
+
+def _get_stem_snap(groups: list[StemGroup], number: int, std: int, name: str) -> list[int]:
+    """
+    Chooses up to ``number`` StemSnap values, ``std`` included, discarding the outliers.
+
+    When ``number`` is larger than ``DEFAULT_MAX_STEMS`` and the values found in at least
+    ``MIN_SNAP_GLYPHS`` glyphs do not reach it, widths found in a single glyph fill the remaining
+    slots.
+    """
+    max_width = None if MAX_SNAP_WIDTH_RATIO is None else std * MAX_SNAP_WIDTH_RATIO
+    chosen = _get_first_n_stems(
+        groups,
+        number,
+        min_count_ratio=MIN_SNAP_COUNT_RATIO,
+        max_width=max_width,
+        min_glyphs=MIN_SNAP_GLYPHS,
+        include=std,
+    )
+    if len(chosen) < number and number > DEFAULT_MAX_STEMS:
+        # A larger maximum was requested: fill it with widths found in a single glyph.
+        chosen = _get_first_n_stems(
+            groups,
+            number,
+            min_count_ratio=MIN_SNAP_COUNT_RATIO,
+            max_width=max_width,
+            include=chosen,
+        )
+        if len(chosen) < number:
+            logger.info(
+                "%s: %d of %d values found; measure more glyphs for more values",
+                name,
+                len(chosen),
+                number,
+            )
+    return chosen
 
 
 def _deslant(file_path: Path, italic_angle: float) -> Path:
@@ -307,8 +354,8 @@ def run(  # noqa: C901, PLR0912, PLR0915
     file_path: Path,
     report_all_stems: bool = False,
     max_distance: int = 1,
-    max_h_stems: int = 2,
-    max_v_stems: int = 2,
+    max_h_stems: int = DEFAULT_MAX_STEMS,
+    max_v_stems: int = DEFAULT_MAX_STEMS,
     use_samples: bool = True,
     std_h_codepoints: Collection[int] | None = None,
     std_v_codepoints: Collection[int] | None = None,
@@ -328,7 +375,9 @@ def run(  # noqa: C901, PLR0912, PLR0915
 
     StemSnapH and StemSnapV always contain StdHW and StdVW. Their other values must be found in at
     least ``MIN_SNAP_GLYPHS`` glyphs, be at least ``MIN_SNAP_COUNT_RATIO`` times as frequent as
-    the most frequent width and at most ``MAX_SNAP_WIDTH_RATIO`` times StdHW or StdVW.
+    the most frequent width and at most ``MAX_SNAP_WIDTH_RATIO`` times StdHW or StdVW. When
+    ``max_h_stems`` or ``max_v_stems`` is larger than ``DEFAULT_MAX_STEMS`` and those values do
+    not reach it, widths found in a single glyph fill the remaining slots.
 
     The result unpacks as ``std_hw, std_vw, stem_snap_h, stem_snap_v``.
 
@@ -444,19 +493,10 @@ def run(  # noqa: C901, PLR0912, PLR0915
         if deslanted is not None:
             deslanted.unlink(missing_ok=True)
 
-    def snap(groups: list[StemGroup], number: int, std: int) -> list[int]:
-        max_width = None if MAX_SNAP_WIDTH_RATIO is None else std * MAX_SNAP_WIDTH_RATIO
-        return _get_first_n_stems(
-            groups,
-            number,
-            min_count_ratio=MIN_SNAP_COUNT_RATIO,
-            max_width=max_width,
-            min_glyphs=MIN_SNAP_GLYPHS,
-            include=std,
-        )
-
-    stem_snap_h = snap(h_groups, max_h_stems, std_h_w)
-    stem_snap_v = [std_v_w] if is_italic else snap(v_groups, max_v_stems, std_v_w)
+    stem_snap_h = _get_stem_snap(h_groups, max_h_stems, std_h_w, "StemSnapH")
+    stem_snap_v = (
+        [std_v_w] if is_italic else _get_stem_snap(v_groups, max_v_stems, std_v_w, "StemSnapV")
+    )
 
     return StemsResult(
         std_hw=std_h_w,

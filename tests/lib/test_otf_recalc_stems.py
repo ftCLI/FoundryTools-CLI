@@ -144,3 +144,19 @@ def test_deslant_leaves_the_original_file_untouched(italic_font: Path) -> None:
 def test_run_rejects_invalid_parameters(full_font: Path, kwargs: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         m.run(full_font, **kwargs)
+
+
+def test_get_stem_snap_fills_a_larger_maximum_with_single_glyph_widths() -> None:
+    # Source Sans 3 Bold, StemSnapH sample: only 115 and 124 are found in two or more glyphs.
+    groups = [
+        _group(124, 9, "E", "F", "H", "L", "T"),
+        _group(115, 6, "e", "f", "t", "z"),
+        _group(117, 4, "e", "z"),
+        _group(102, 1, "B"),
+        _group(109, 1, "D"),
+        _group(111, 1, "P"),
+        _group(129, 1, "R"),
+    ]
+    assert m._get_stem_snap(groups, 2, 124, "StemSnapH") == [115, 124]
+    assert m._get_stem_snap(groups, 3, 124, "StemSnapH") == [102, 115, 124]
+    assert m._get_stem_snap(groups, 12, 124, "StemSnapH") == [102, 109, 115, 124, 129]
