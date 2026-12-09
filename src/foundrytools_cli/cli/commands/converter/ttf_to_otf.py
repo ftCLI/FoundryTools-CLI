@@ -1,13 +1,12 @@
 from pathlib import Path
 
-from afdko.fdkutils import run_shell_command
-
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.app.otf_check_outlines import run as otf_check_outlines
 from foundrytools_cli.lib.app.otf_recalc_hinting_data import run as otf_recalc_hinting_data
 from foundrytools_cli.lib.outlines.otf_builder import build_otf
 from foundrytools_cli.lib.outlines.qu2cu import quadratics_to_cubics_2
+from foundrytools_cli.lib.utils.afdko_tools import run_afdko_tool
 
 
 def _build_out_file_name(font: Font, output_dir: Path | None, overwrite: bool = True) -> Path:
@@ -64,7 +63,7 @@ def ttf2otf(
     recalc_hinting_data: bool = False,
 ) -> None:
     """
-    Convert PostScript flavored fonts to TrueType flavored fonts.
+    Convert TrueType flavored fonts to PostScript flavored fonts.
 
     :param font: The font to convert
     :type font: Font
@@ -140,7 +139,7 @@ def ttf2otf_with_tx(
     recalc_hinting_data: bool = False,
 ) -> None:
     """
-    Convert PostScript flavored fonts to TrueType flavored fonts using tx.
+    Convert TrueType flavored fonts to PostScript flavored fonts using tx.
 
     :param font: The font to convert
     :type font: Font
@@ -172,51 +171,56 @@ def ttf2otf_with_tx(
     out_file = _build_out_file_name(font=font, output_dir=output_dir, overwrite=overwrite)
     cff_file = font.get_file_path(extension=".cff", output_dir=output_dir, overwrite=overwrite)
 
-    flavor = font.ttfont.flavor
-    if flavor is not None:
-        font.ttfont.flavor = None
+    try:
+        flavor = font.ttfont.flavor
+        if flavor is not None:
+            font.ttfont.flavor = None
+            font.save(out_file, reorder_tables=None)
+            font = Font(out_file, recalc_timestamp=recalc_timestamp)
+
+        if target_upm:
+            logger.info(f"Scaling UPM to {target_upm}...")
+            font.scale_upm(target_upm=target_upm)
+            font.ttfont.save(out_file, reorderTables=None)
+            font = Font(out_file, recalc_timestamp=recalc_timestamp)
+
+        logger.info("Dumping the CFF table...")
+        tx_command = ["tx", "-cff", "-S", "+V", "+b", str(font.file), str(cff_file)]
+        if not run_afdko_tool(tx_command):
+            raise RuntimeError(f"tx failed on {font.file}")
+
+        logger.info("Building OTF...")
+        charstrings_dict = quadratics_to_cubics_2(font=font.ttfont)
+        build_otf(font=font.ttfont, charstrings_dict=charstrings_dict)
         font.save(out_file, reorder_tables=None)
+
+        # Replace the CFF table built in memory with the one dumped by tx, then reload the font: the
+        # font in memory still holds the CFF table built above.
+        sfntedit_command = ["sfntedit", "-a", "CFF=" + str(cff_file), str(out_file)]
+        if not run_afdko_tool(sfntedit_command):
+            raise RuntimeError(f"sfntedit failed on {out_file}")
         font = Font(out_file, recalc_timestamp=recalc_timestamp)
 
-    if target_upm:
-        logger.info(f"Scaling UPM to {target_upm}...")
-        font.scale_upm(target_upm=target_upm)
-        font.ttfont.save(out_file, reorderTables=None)
-        font = Font(out_file, recalc_timestamp=recalc_timestamp)
-        tx_command = ["tx", "-cff", "-S", "+V", "+b", str(out_file), str(cff_file)]
-        run_shell_command(tx_command, suppress_output=True)
+        if correct_contours:
+            logger.info("Correcting contours...")
+            font.correct_contours()
 
-    logger.info("Dumping the CFF table...")
-    tx_command = ["tx", "-cff", "-S", "+V", "+b", str(font.file), str(cff_file)]
-    run_shell_command(tx_command, suppress_output=True)
+        font.t_os_2.recalc_avg_char_width()
 
-    logger.info("Building OTF...")
-    charstrings_dict = quadratics_to_cubics_2(font=font.ttfont)
-    build_otf(font=font.ttfont, charstrings_dict=charstrings_dict)
-    font.save(out_file, reorder_tables=None)
-    sfntedit_command = ["sfntedit", "-a", "CFF=" + str(cff_file), str(out_file)]
-    run_shell_command(sfntedit_command, suppress_output=True)
+        if check_outlines:
+            logger.info("Checking outlines...")
+            otf_check_outlines(font)
 
-    if correct_contours:
-        logger.info("Correcting contours...")
-        font = Font(out_file, recalc_timestamp=recalc_timestamp)
-        font.correct_contours()
+        if recalc_hinting_data:
+            _recalc_hinting_data(font)
 
-    font.t_os_2.recalc_avg_char_width()
+        if subroutinize:
+            logger.info("Subroutinizing...")
+            font.subroutinize()
 
-    if check_outlines:
-        logger.info("Checking outlines...")
-        otf_check_outlines(font)
+        font.ttfont.flavor = flavor
 
-    if recalc_hinting_data:
-        _recalc_hinting_data(font)
-
-    if subroutinize:
-        logger.info("Subroutinizing...")
-        font.subroutinize()
-
-    font.ttfont.flavor = flavor
-
-    font.save(out_file, reorder_tables=None)
-    cff_file.unlink(missing_ok=True)
+        font.save(out_file, reorder_tables=None)
+    finally:
+        cff_file.unlink(missing_ok=True)
     logger.success(f"File saved to {out_file}")

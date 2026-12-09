@@ -170,6 +170,34 @@ def tuple_to_set_callback(
     return set(value)
 
 
+def tag_callback(ctx: click.Context, _: click.Parameter, value: str | None) -> str | None:
+    """
+    Callback for options that take an OpenType tag (table or feature tag). Checks that the tag has 1
+    to 4 printable ASCII characters and pads it with spaces to 4 characters (``CFF`` becomes
+    ``CFF ``).
+
+    :raises click.BadParameter: If the tag is not valid.
+    """
+    if value is None or ctx.resilient_parsing:
+        return value
+    if not 1 <= len(value) <= 4 or not all(0x20 <= ord(c) <= 0x7E for c in value):
+        raise click.BadParameter(f"'{value}': a tag has 1 to 4 printable ASCII characters.")
+    return value.ljust(4)
+
+
+def vendor_id_callback(ctx: click.Context, _: click.Parameter, value: str | None) -> str | None:
+    """
+    Callback for the ``--vendor-id`` option: the vendor ID has 1 to 4 printable ASCII characters.
+
+    :raises click.BadParameter: If the vendor ID is not valid.
+    """
+    if value is None or ctx.resilient_parsing:
+        return value
+    if not 1 <= len(value) <= 4 or not all(0x20 <= ord(c) <= 0x7E for c in value):
+        raise click.BadParameter(f"'{value}': a vendor ID has 1 to 4 printable ASCII characters.")
+    return value
+
+
 def output_dir_callback(ctx: click.Context, _: click.Parameter, value: Path | None) -> Path | None:
     """
     Callback for ``--output-dir option``.

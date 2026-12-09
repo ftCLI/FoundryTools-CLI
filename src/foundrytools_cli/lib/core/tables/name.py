@@ -442,12 +442,17 @@ class NameTable(DefaultTbl):
         self.table.removeNames(platformID=1)
 
     def remap_name_ids(self) -> dict[int, int]:
-        """Remaps the NameIDs of the NameRecords in the ``name`` table."""
-        names_to_remap = {name for name in self.table.names if name.nameID >= 256}
-        name_ids_map: dict[int, int] = {}
+        """
+        Renumbers the NameIDs from 256 up, without gaps, keeping their order. All the NameRecords
+        of a NameID (one per platform and language) get the same new NameID.
 
-        for name_id, name in enumerate(names_to_remap, start=256):
-            name_ids_map[name.nameID] = name_id
-            name.nameID = name_id
-
+        :return: A dictionary mapping the old NameIDs to the new ones.
+        :rtype: dict[int, int]
+        """
+        old_name_ids = sorted({name.nameID for name in self.table.names if name.nameID >= 256})
+        name_ids_map = dict(zip(old_name_ids, range(256, 256 + len(old_name_ids)), strict=True))
+        for name in self.table.names:
+            if name.nameID in name_ids_map:
+                name.nameID = name_ids_map[name.nameID]
+        self.table.names.sort()
         return name_ids_map

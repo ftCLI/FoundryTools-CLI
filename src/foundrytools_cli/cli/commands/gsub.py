@@ -3,7 +3,7 @@ from typing import Any
 
 import click
 
-from foundrytools_cli.cli.utils import BaseCommand
+from foundrytools_cli.cli.utils import BaseCommand, tag_callback
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
@@ -17,14 +17,16 @@ cli = click.Group(help="Utilities for editing the ``GSUB`` table.")
     "--old-feature-name",
     "old_feature_name",
     required=True,
-    help="The old feature name.",
+    callback=tag_callback,
+    help="The old feature tag.",
 )
 @click.option(
     "-new",
     "--new-feature-name",
     "new_feature_name",
     required=True,
-    help="The new feature name.",
+    callback=tag_callback,
+    help="The new feature tag (up to 4 ASCII characters).",
 )
 def rename_feature(input_path: Path, **options: dict[str, Any]) -> None:
     """

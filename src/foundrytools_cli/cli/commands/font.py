@@ -3,7 +3,7 @@ from typing import Any, Literal
 
 import click
 
-from foundrytools_cli.cli.utils import BaseCommand, tuple_to_set_callback
+from foundrytools_cli.cli.utils import BaseCommand, tag_callback, tuple_to_set_callback
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib.core.font import Font
@@ -135,7 +135,8 @@ def correct_contours(input_path: Path, **options: dict[str, Any]) -> None:
     "-t",
     "--table-tag",
     required=True,
-    help="The table tag to delete.",
+    callback=tag_callback,
+    help="The table tag to delete. Tags shorter than 4 characters are padded with spaces.",
 )
 def del_table(input_path: Path, **options: dict[str, Any]) -> None:
     """
@@ -221,7 +222,11 @@ def rename_glyph(input_path: Path, **options: dict[str, Any]) -> None:
     """
 
     def task(font: Font, old_name: str, new_name: str) -> bool:
-        result = font.rename_glyph(old_name=old_name, new_name=new_name)
+        try:
+            result = font.rename_glyph(old_name=old_name, new_name=new_name)
+        except ValueError as e:
+            logger.error(str(e))
+            return False
         if result:
             logger.opt(colors=True).info(
                 f"Renamed glyph: <lc>{old_name}</lc> to <lc>{new_name}</lc>"
@@ -231,7 +236,6 @@ def rename_glyph(input_path: Path, **options: dict[str, Any]) -> None:
         return False
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.force_modified = True
     runner.run()
 
 

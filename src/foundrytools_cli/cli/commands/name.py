@@ -173,12 +173,14 @@ def find_replace(input_path: Path, **options: dict[str, Any]) -> None:
         new_string: str,
         name_ids_to_process: tuple[int] | None = None,
         name_ids_to_skip: tuple[int] | None = None,
+        platform_id: int | None = None,
     ) -> bool:
         font.t_name.find_replace(
             old_string=old_string,
             new_string=new_string,
             name_ids_to_process=name_ids_to_process,
             name_ids_to_skip=name_ids_to_skip,
+            platform_id=platform_id,
         )
         return font.t_name.is_modified
 

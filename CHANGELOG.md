@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+### All commands
+
+- `-h` shows the help of every group and command. Before, it worked only on the commands that take
+  the shared options (`ftcli -h`, `ftcli fix -h`, `ftcli print font-info -h` failed).
+- The AFDKO tools (`tx`, `sfntedit`, `makeotf`) are found next to the Python interpreter even when
+  it is not on `PATH` (a virtual environment that is not activated, pipx, uv tool). Before,
+  `ttf2otf -m tx` and `hhea recalc-caret-offset` failed there.
+- `otf autohint` and `otf check-outlines` no longer leave a temporary file behind, and keep the
+  WOFF/WOFF2 flavor of web fonts (it was lost).
+
+### Bug fixes
+
+- `converter var2static`: the name records from ID 256 up (stylistic set and character variant
+  names) are renumbered by name ID, so all the languages of a name keep the same ID. Before, each
+  record got its own ID, in random order, and the `GSUB` feature names pointed to the wrong strings.
+  The names of character variants (label, tooltip, sample text, parameters) are kept and remapped
+  too.
+- `converter ttf2otf -m tx --no-correct-contours` saved the `CFF` table built in memory over the one
+  made by `tx`. With `-upm`, `tx` ran twice. A failure of `tx` or `sfntedit` is now an error.
+- `font rename-glyph` saved the font even when the glyph did not exist.
+- `name find-replace -p` was ignored: all the platforms were changed.
+- `os2 upgrade`: `-v` is required (it failed without it); a version not higher than the current
+  one is logged and the font is not saved (it was an error).
+- `gsub rename-feature` and `font del-table` check the tag (1-4 ASCII characters) and pad it:
+  `-t CFF` finds the `CFF ` table. A tag of 5 or more characters made the save fail.
+- `os2 set-attrs -vid` rejects vendor IDs that are not ASCII (the save failed).
+- `ttf scale-upm` does not save fonts that already have the target UPM.
+- `fix nbsp-width` logs a warning, instead of an error, when the font has no non-breaking space.
+- `fix overlaps-bit`: `--only-set` and `--only-clear` together are an error (nothing was done).
+- `otf dehint` does not save fonts without hints; `otf check-outlines` does not save fonts whose
+  outlines did not change.
+- `otf round-coordinates` has the `-dh/--drop-hinting-data` option, as `otf dehint`.
+- `print font-info` no longer counts `GlyphOrder` among the tables.
+
 ### `fix nested-components` (new)
 
 - Flattens nested components (fontbakery/fontspector `nested_components`): a component that

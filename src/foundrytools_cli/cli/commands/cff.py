@@ -92,7 +92,7 @@ def del_names(input_path: Path, **options: dict[str, Any]) -> None:
     "-os",
     "--old-string",
     required=True,
-    help="The string to be replaced in th CFF TopDictIndex[0] fields.",
+    help="The string to be replaced in the CFF TopDictIndex[0] fields.",
 )
 @click.option(
     "-ns",

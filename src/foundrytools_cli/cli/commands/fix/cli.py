@@ -72,7 +72,7 @@ def fix_fs_selection(input_path: Path, **options: dict[str, Any]) -> None:
     Fixes the style flags (Regular, Italic, Bold) in the ``OS/2.fsSelection`` field and in the
     ``head.macStyle`` field.
 
-    fontbakery check id: com.google.fonts/check/fsselection>
+    fontbakery check id: com.google.fonts/check/fsselection
 
     The ``OS/2.fsSelection`` field is a bit field used to specify the stylistic qualities of the
     font - in particular, it specifies to some operating systems whether the font is italic (bit 0),
@@ -288,6 +288,13 @@ def fix_nbsp_width(input_path: Path, **options: dict[str, Any]) -> None:
     """
 
     def task(font: Font) -> bool:
+        best_cmap = font.ttfont.getBestCmap() or {}
+        if 0x0020 not in best_cmap or 0x00A0 not in best_cmap:
+            logger.warning(
+                "The font has no space or no non-breaking space: use 'ftcli fix nbsp-missing' "
+                "to map the non-breaking space to the space glyph"
+            )
+            return False
         return font.t_hmtx.fix_non_breaking_space_width()
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
@@ -469,6 +476,9 @@ def fix_overlaps_bit(input_path: Path, **options: dict[str, Any]) -> None:
     * Set OVERLAP_SIMPLE (first point of simple glyphs) or OVERLAP_COMPOUND (first component of
       composite glyphs) on the glyphs with overlaps, and clear it on the others.
     """
+
+    if not options["set_missing"] and not options["clear_unneeded"]:
+        raise click.UsageError("--only-set and --only-clear cannot be used together.")
 
     def task(font: Font, set_missing: bool = True, clear_unneeded: bool = True) -> bool:
         flag_set, flag_cleared = font.t_glyf.fix_overlap_flags(

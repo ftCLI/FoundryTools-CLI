@@ -1,0 +1,159 @@
+"""Fixes found by the audit of the CLI commands (December 2026)."""
+
+import tempfile
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner, Result
+from fontTools.pens.basePen import BasePen
+from fontTools.pens.recordingPen import RecordingPen
+from fontTools.ttLib import TTFont
+
+from foundrytools_cli.__main__ import cli
+
+
+def _invoke(*args: str) -> Result:
+    return CliRunner().invoke(cli, [str(a) for a in args])
+
+
+def _names(path: Path, name_id: int) -> dict[int, str]:
+    with TTFont(path) as font:
+        return {n.platformID: n.toUnicode() for n in font["name"].names if n.nameID == name_id}
+
+
+def test_name_find_replace_platform(ttf_path: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    args = ("-os", "Plex", "-ns", "Flex", "-p", 1, "-out", out)
+    result = _invoke("name", "find-replace", ttf_path, *args)
+    assert result.exit_code == 0, result.output
+    names = _names(out / ttf_path.name, 1)
+    assert names[1] == "IBM Flex Sans"
+    assert names[3] == "IBM Plex Sans"
+
+
+def test_rename_glyph_missing_is_not_saved(ttf_path: Path, tmp_path: Path, log: list[str]) -> None:
+    out = tmp_path / "out"
+    result = _invoke("font", "rename-glyph", ttf_path, "-old", "nothere", "-new", "x", "-out", out)
+    assert result.exit_code == 0, result.output
+    assert "Glyph 'nothere' not found" in "\n".join(log)
+    assert not (out / ttf_path.name).exists()
+
+
+def test_os2_upgrade(ttf_path: Path, tmp_path: Path) -> None:
+    assert _invoke("os2", "upgrade", ttf_path).exit_code == 2
+    out = tmp_path / "out"
+    result = _invoke("os2", "upgrade", ttf_path, "-v", 3, "-out", out)
+    assert result.exit_code == 0, result.output
+    assert not (out / ttf_path.name).exists()
+
+
+@pytest.mark.parametrize("tag", ["toolong", "lìga", ""])
+def test_gsub_rename_feature_rejects_bad_tags(ttf_path: Path, tag: str) -> None:
+    result = _invoke("gsub", "rename-feature", ttf_path, "-old", "liga", "-new", tag)
+    assert result.exit_code == 2
+
+
+def test_os2_vendor_id_must_be_ascii(ttf_path: Path) -> None:
+    assert _invoke("os2", "set-attrs", ttf_path, "-vid", "ÀBCD").exit_code == 2
+
+
+def test_scale_upm_unchanged_is_not_saved(ttf_path: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    result = _invoke("ttf", "scale-upm", ttf_path, "-upm", 1000, "-out", out)
+    assert result.exit_code == 0, result.output
+    assert not (out / ttf_path.name).exists()
+
+
+def test_del_table_pads_tag(otf_path: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    result = _invoke("font", "del-table", otf_path, "-t", "GPOS", "-out", out)
+    assert result.exit_code == 0, result.output
+    result = _invoke("font", "del-table", out / otf_path.name, "-t", "CFF")
+    assert result.exit_code == 0, result.output
+    with TTFont(out / otf_path.name) as font:
+        assert "GPOS" not in font
+        assert "CFF " not in font
+
+
+def test_nbsp_width_without_nbsp(vf_path: Path, log: list[str]) -> None:
+    result = _invoke("fix", "nbsp-width", vf_path)
+    assert result.exit_code == 0
+    assert "fix nbsp-missing" in "\n".join(log)
+
+
+def test_overlaps_bit_flags_are_exclusive(ttf_path: Path) -> None:
+    assert _invoke("fix", "overlaps-bit", ttf_path, "--only-set", "--only-clear").exit_code == 2
+
+
+def test_font_info_does_not_count_glyph_order(otf_path: Path) -> None:
+    result = _invoke("print", "font-info", otf_path)
+    assert result.exit_code == 0, result.output
+    assert "GlyphOrder" not in result.output
+    assert "FONT TABLES (14)" in result.output
+
+
+def test_dehint_twice(otf_path: Path, tmp_path: Path, log: list[str]) -> None:
+    out = tmp_path / "out"
+    assert _invoke("otf", "dehint", otf_path, "-out", out).exit_code == 0
+    dehinted = out / otf_path.name
+    mtime = dehinted.stat().st_mtime_ns
+    result = _invoke("otf", "dehint", dehinted)
+    assert result.exit_code == 0, result.output
+    assert "The font has no hints" in "\n".join(log)
+    assert dehinted.stat().st_mtime_ns == mtime
+
+
+def test_otf_tools_remove_temp_files(
+    otf_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    temp_dir = tmp_path / "temp"
+    temp_dir.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp_dir))
+    for command in (["otf", "check-outlines"], ["otf", "autohint"]):
+        result = _invoke(*command, otf_path, "-out", tmp_path / "out")
+        assert result.exit_code == 0, result.output
+    # afdko leaves an empty folder of its own: only files count.
+    assert [path for path in temp_dir.rglob("*") if path.is_file()] == []
+
+
+class _SegmentCounter(BasePen):
+    """Count the segments of a naive conversion: one cubic for each quadratic."""
+
+    segments = 0
+
+    def _moveTo(self, pt: tuple) -> None:
+        pass
+
+    def _lineTo(self, pt: tuple) -> None:
+        self.segments += 1
+
+    def _curveToOne(self, *pts: tuple) -> None:
+        self.segments += 1
+
+    def _qCurveToOne(self, *pts: tuple) -> None:
+        self.segments += 1
+
+
+def test_ttf2otf_tx_keeps_tx_cff_without_correct_contours(ttf_path: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    result = _invoke("converter", "ttf2otf", ttf_path, "-m", "tx", "-no-cc", "-out", out)
+    assert result.exit_code == 0, result.output
+
+    with TTFont(ttf_path) as font:
+        counter = _SegmentCounter(font.getGlyphSet())
+        font.getGlyphSet()["a"].draw(counter)
+    with TTFont(out / "test.otf") as font:
+        pen = RecordingPen()
+        font.getGlyphSet()["a"].draw(pen)
+    # tx merges the quadratic splines: the naive conversion has one cubic per quadratic.
+    segments = [op for op, _ in pen.value if op in ("lineTo", "curveTo")]
+    assert len(segments) < counter.segments
+
+
+def test_ttf2otf_tx_with_target_upm(ttf_path: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    result = _invoke("converter", "ttf2otf", ttf_path, "-m", "tx", "-upm", 2000, "-out", out)
+    assert result.exit_code == 0, result.output
+    with TTFont(out / "test.otf") as font:
+        assert font["head"].unitsPerEm == 2000
+    assert sorted(p.name for p in out.iterdir()) == ["test.otf"]

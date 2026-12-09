@@ -137,7 +137,9 @@ def dehint(input_path: Path, **options: dict[str, Any]) -> None:
 
     def task(font: Font, drop_hinting_data: bool = False, subroutinize: bool = True) -> bool:
         logger.info("Dehinting font...")
-        otf_dehint(font, drop_hinting_data=drop_hinting_data)
+        if not otf_dehint(font, drop_hinting_data=drop_hinting_data):
+            logger.info("The font has no hints")
+            return False
         if subroutinize:
             logger.info("Subroutinizing...")
             font.subroutinize()
@@ -188,7 +190,9 @@ def check_outlines(input_path: Path, **options: dict[str, Any]) -> None:
 
     def task(font: Font, subroutinize: bool = True) -> bool:
         logger.info("Checking outlines")
-        otf_check_outlines(font)
+        if not otf_check_outlines(font):
+            logger.info("No outlines were changed")
+            return False
         if subroutinize:
             logger.info("Subroutinizing")
             font.subroutinize()
@@ -202,6 +206,15 @@ def check_outlines(input_path: Path, **options: dict[str, Any]) -> None:
 
 
 @cli.command("round-coordinates", cls=BaseCommand)
+@click.option(
+    "-dh",
+    "--drop-hinting-data",
+    is_flag=True,
+    help="""
+    Drop BlueValues, OtherBlues, FamilyBlues, FamilyOtherBlues, StdHW, StdVW, StemSnapH, and
+    StemSnapV from the CFF Private dictionary.
+    """,
+)
 @subroutinize_flag()
 def round_coordinates(input_path: Path, **options: dict[str, Any]) -> None:
     """

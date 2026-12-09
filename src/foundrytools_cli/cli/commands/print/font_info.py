@@ -174,11 +174,13 @@ def main(font: Font) -> None:
     table.add_row("\n[bold magenta]head table")
     table.add_row(sub_table_4)
     table.add_section()
-    table.add_row(f"[bold green]FONT TABLES[reset] ({len(font.ttfont.keys())})")
+    # TTFont.keys() also lists the GlyphOrder pseudo-table.
+    table_tags = [tag for tag in font.ttfont.keys() if tag != "GlyphOrder"]  # noqa: SIM118
+    table.add_row(f"[bold green]FONT TABLES[reset] ({len(table_tags)})")
     table.add_section()
     table.add_row(
         wrap_string(
-            string=", ".join(list(font.ttfont.keys())),
+            string=", ".join(table_tags),
             initial_indent=0,
             indent=0,
             width=terminal_width,

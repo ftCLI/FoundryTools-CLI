@@ -19,6 +19,8 @@ from foundrytools_cli.cli.commands.utils import cli as utils
 
 @click.group(
     help="A collection of command line tools for working with font files.",
+    # Inherited by every subcommand, so that -h works everywhere.
+    context_settings={"help_option_names": ["-h", "--help"]},
     commands={
         "assistant": assistant,
         "cff": cff,

@@ -8,6 +8,7 @@ from foundrytools_cli.cli.utils import (
     BaseCommand,
     choice_to_int_callback,
     ensure_at_least_one_param,
+    vendor_id_callback,
 )
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
@@ -152,6 +153,7 @@ def recalc_unicode_ranges(input_path: Path, **options: dict[str, Any]) -> None:
     "-vid",
     "--vendor-id",
     type=click.STRING,
+    callback=vendor_id_callback,
     help="""
     The new ``achVendID`` value.
 
@@ -622,6 +624,7 @@ def set_panose(input_path: Path, **options: dict[str, Any]) -> None:
     "-v",
     "--target-version",
     type=click.IntRange(1, 5),
+    required=True,
     help="""
     The version of the OS/2 table to set.
     """,
@@ -634,6 +637,11 @@ def upgrade(input_path: Path, **options: dict[str, Any]) -> None:
     """
 
     def task(font: Font, target_version: int) -> bool:
+        if target_version <= font.t_os_2.version:
+            logger.info(
+                f"OS/2 table version is {font.t_os_2.version}, not lower than {target_version}"
+            )
+            return False
         font.t_os_2.upgrade(target_version)
         return font.t_os_2.is_modified
 
