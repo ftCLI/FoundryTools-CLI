@@ -5,17 +5,17 @@
 ### `fix nested-components` (new)
 
 - Flattens nested components (fontbakery/fontspector `nested_components`): a component that
-  references a composite glyph is replaced by that glyph's own components, with combined offsets
-  and transformations. Glyphs stay composite, so outlines and point numbering do not change.
+  references a composite glyph is replaced by that glyph's own components, with combined offsets and
+  transformations. Glyphs stay composite, so outlines and point numbering do not change.
 - Works on variable fonts: the `gvar` deltas of the flattened glyphs are rebuilt, so the outlines
   are the same at every location. Glyphs that cannot be flattened exactly (components positioned by
   point matching, Apple scaled offsets with a transformation) are left unchanged and reported.
 
 ### `fix duplicate-components`
 
-- In variable fonts, the `gvar` deltas of the removed components are dropped too. Before, the
-  point count of `gvar` no longer matched the glyph and the font could not be read back. A
-  component is a duplicate only if it also moves the same way in every region.
+- In variable fonts, the `gvar` deltas of the removed components are dropped too. Before, the point
+  count of `gvar` no longer matched the glyph and the font could not be read back. A component is a
+  duplicate only if it also moves the same way in every region.
 - The log says which glyphs had duplicates removed (it said "Decomposed glyphs").
 
 ### `ttf decompose`
