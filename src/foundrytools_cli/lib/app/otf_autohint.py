@@ -27,6 +27,7 @@ def run(font: Font, **kwargs: Any) -> bool:
 
     # The hinted font replaces font.ttfont: its flavor is set back at the end.
     flavor = font.ttfont.flavor
+    modified = font.t_head.modified_timestamp
     temp_file = get_temp_file_path()
     try:
         options = ACOptions()
@@ -45,6 +46,8 @@ def run(font: Font, **kwargs: Any) -> bool:
         font.ttfont = Font(hinted).ttfont
         hinted.close()
         font.ttfont.flavor = flavor
+        # Hinting is not a save: the timestamp is set on save, only if asked.
+        font.t_head.modified_timestamp = modified
         return True
     except Exception as e:
         raise OTFAutohintError(e) from e

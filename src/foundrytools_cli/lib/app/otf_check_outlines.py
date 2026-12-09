@@ -44,6 +44,7 @@ def run(font: Font, drop_hinting_data: bool = False) -> bool:
 
     # The checked font replaces font.ttfont: its flavor is set back at the end.
     flavor = font.ttfont.flavor
+    modified = font.t_head.modified_timestamp
     # checkoutlinesufo converts the font to a UFO in a temporary folder that it does not remove:
     # all the temporary files go in a folder of ours, removed at the end.
     work_dir = tempfile.mkdtemp()
@@ -70,6 +71,8 @@ def run(font: Font, drop_hinting_data: bool = False) -> bool:
             font.reload()  # DO NOT REMOVE
             font.t_cff_.set_hinting_data(**hinting_data)
         font.ttfont.flavor = flavor
+        # checkoutlinesufo writes a new font: the timestamp is set on save, only if asked.
+        font.t_head.modified_timestamp = modified
         return True
 
     except Exception as e:

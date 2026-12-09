@@ -43,6 +43,22 @@ __all__ = [
 ]
 
 
+def _save_keeping_timestamp(ttfont: TTFont, file: BytesIO, **kwargs: object) -> None:
+    """
+    Save a ``TTFont`` to an in-memory stream without setting the ``modified`` timestamp.
+
+    ``TTFont.save`` sets ``head.modified`` to the current time when ``recalcTimestamp`` is
+    ``True``, in the saved data and in the ``head`` table in memory. A copy or a reload of the font
+    in memory is not a save: only the save to the output file may set the timestamp.
+    """
+    recalc_timestamp = ttfont.recalcTimestamp
+    ttfont.recalcTimestamp = False
+    try:
+        ttfont.save(file, **kwargs)  # type: ignore[arg-type]
+    finally:
+        ttfont.recalcTimestamp = recalc_timestamp
+
+
 class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attributes
     """
     The ``Font`` class is a high-level wrapper around the ``TTFont`` class from the fontTools
@@ -126,7 +142,7 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         self, ttfont: TTFont, lazy: bool | None, recalc_bboxes: bool, recalc_timestamp: bool
     ) -> None:
         self._bytesio = BytesIO()
-        ttfont.save(self._bytesio, reorderTables=False)
+        _save_keeping_timestamp(ttfont, self._bytesio, reorderTables=False)
         self._bytesio.seek(0)
         self._ttfont = TTFont(
             self._bytesio, lazy=lazy, recalcBBoxes=recalc_bboxes, recalcTimestamp=recalc_timestamp
@@ -180,10 +196,18 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         """
         Replace the ``TTFont`` object and drop the table wrappers bound to the old one.
 
+        The new ``TTFont`` takes the ``recalcBBoxes`` and ``recalcTimestamp`` options of the old
+        one, so that the save options chosen when the font was opened still apply.
+
         :param value: The new ``TTFont`` object.
         :param modified: Whether the replacement is a modification of the font (``False`` for a
             plain reload).
         """
+        old = getattr(self, "_ttfont", None)
+        if old is not None and old is not value:
+            # The save options belong to the font, not to the TTFont that holds it.
+            value.recalcBBoxes = old.recalcBBoxes
+            value.recalcTimestamp = old.recalcTimestamp
         self._init_tables()
         self._ttfont = value
         if modified:
@@ -546,7 +570,7 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         recalc_bboxes = self.ttfont.recalcBBoxes
         recalc_timestamp = self.ttfont.recalcTimestamp
         buf = BytesIO()
-        self.ttfont.save(buf)
+        _save_keeping_timestamp(self.ttfont, buf)
         buf.seek(0)
         self._replace_ttfont(
             TTFont(buf, recalcBBoxes=recalc_bboxes, recalcTimestamp=recalc_timestamp),

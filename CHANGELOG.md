@@ -24,35 +24,59 @@
 
 ### Bug fixes
 
+- `otf autohint` set the `head.modified` timestamp to the current time even without
+  `-rts/--recalc-timestamp`: the font hinted by `otfautohint` was copied in memory with the
+  fontTools default `recalcTimestamp=True`. The timestamp is now set only on save and only with
+  `-rts`. In the library, `Font(ttfont)` and `Font.reload()` no longer set the timestamp of the
+  font, and a `TTFont` assigned to `Font.ttfont` takes the `recalcBBoxes`/`recalcTimestamp` options
+  of the one it replaces (before, `-rts` worked after `ttf autohint` and `otf check-outlines` only
+  by chance).
+
 - `converter var2static`: the name records from ID 256 up (stylistic set and character variant
   names) are renumbered by name ID, so all the languages of a name keep the same ID. Before, each
   record got its own ID, in random order, and the `GSUB` feature names pointed to the wrong strings.
   The names of character variants (label, tooltip, sample text, parameters) are kept and remapped
   too.
+
 - `converter ttf2otf -m tx --no-correct-contours` saved the `CFF` table built in memory over the one
   made by `tx`. With `-upm`, `tx` ran twice. A failure of `tx` or `sfntedit` is now an error.
+
 - `font rename-glyph` saved the font even when the glyph did not exist.
+
 - `name find-replace -p` was ignored: all the platforms were changed.
+
 - `os2 upgrade`: `-t/--target-version` is required (it failed without it); a version not higher than
   the current one is logged and the font is not saved (it was an error).
+
 - `gsub rename-feature` and `font del-table` check the tag (1-4 ASCII characters) and pad it:
   `-t CFF` finds the `CFF ` table. A tag of 5 or more characters made the save fail.
+
 - `os2 set-attrs -vid` rejects vendor IDs that are not ASCII (the save failed).
+
 - `ttf scale-upm` does not save fonts that already have the target UPM.
+
 - `fix nbsp-width` logs a warning, instead of an error, when the font has no non-breaking space.
+
 - `otf dehint` does not save fonts without hints; `otf check-outlines` does not save fonts whose
   outlines did not change.
+
 - `otf round-coordinates` has the `-dh/--drop-hinting-data` option, as `otf dehint`.
+
 - `print font-info` no longer counts `GlyphOrder` among the tables.
+
 - `converter ttc2sfnt`: two fonts of a collection with the same PostScript name overwrote each
   other; the second one now gets a `#1` suffix. A font that fails no longer stops the collection,
   and "no font collections found" is an error.
+
 - `utils font-organizer` failed when INPUT_PATH is a file; fonts without a family name go in an
   "Unknown family" folder.
+
 - `fix vertical-metrics` and `otf recalc-zones --family`: a font that cannot be measured no longer
   stops the command before any font is saved.
+
 - `font rename-glyphs` reads the source font once, and stops with an error when the fonts do not
   have the same number of glyphs (only the first glyphs were renamed).
+
 - `utils sync-timestamps` opens one font at a time.
 
 ### Changed options
