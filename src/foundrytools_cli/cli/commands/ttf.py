@@ -71,7 +71,12 @@ def scale_upm(input_path: Path, **options: dict[str, Any]) -> None:
     Scales the given TrueType fonts to the specified UPM.
     """
 
-    runner = TaskRunner(input_path=input_path, task=Font.scale_upm, **options)
+    def task(font: Font, target_upm: int) -> bool:
+        if not font.scale_upm(target_upm=target_upm):
+            logger.info(f"The font already has {target_upm} units per em")
+            return False
+        return True
+
+    runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_ps = True
-    runner.force_modified = True
     runner.run()

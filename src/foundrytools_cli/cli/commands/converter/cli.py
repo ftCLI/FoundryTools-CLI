@@ -8,7 +8,7 @@ from pathvalidate import sanitize_filename
 
 from foundrytools_cli.cli.commands.converter.ttf_to_otf import ttf2otf, ttf2otf_with_tx
 from foundrytools_cli.cli.utils import BaseCommand, choice_to_int_callback
-from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.logger import log_exception, logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.cli.utils.timer import Timer
 from foundrytools_cli.lib import Font, FontFinder
@@ -45,7 +45,7 @@ def _select_instance_coordinates(axes: list[Axis]) -> NamedInstance:
 cli = click.Group("converter", help="Font conversion utilities.")
 
 
-@cli.command("otf2ttf", cls=BaseCommand)
+@cli.command("otf2ttf", cls=BaseCommand, dry_run=False)
 @click.option(
     "-t",
     "--tolerance",
@@ -78,6 +78,7 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
         target_upm: int | None = None,
         output_dir: Path | None = None,
         overwrite: bool = True,
+        reorder_tables: bool = False,
     ) -> None:
         flavor = font.ttfont.flavor
         suffix = ".ttf" if flavor is not None else ""
@@ -95,7 +96,7 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
             logger.info(f"Scaling UPM to {target_upm}...")
             font.scale_upm(target_upm=target_upm)
 
-        font.save(out_file)
+        font.save(out_file, reorder_tables=reorder_tables)
         logger.success(f"File saved to {out_file}")
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
@@ -105,7 +106,7 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
-@cli.command("ttf2otf", cls=BaseCommand)
+@cli.command("ttf2otf", cls=BaseCommand, dry_run=False)
 @click.option(
     "-m",
     "--mode",
@@ -166,7 +167,7 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
     """,
 )
 @click.option(
-    "-co/--no-co",
+    "-co/-no-co",
     "--check-outlines/--no-check-outlines",
     is_flag=True,
     default=False,
@@ -174,7 +175,7 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
     help="Perform a further check with ``afdko.checkoutlinesufo`` after conversion.",
 )
 @click.option(
-    "-s/--no-s",
+    "-subr/-no-subr",
     "--subroutinize/--no-subroutinize",
     is_flag=True,
     default=True,
@@ -241,7 +242,7 @@ def web_to_sfnt(
     runner.run()
 
 
-@cli.command("ft2wf", cls=BaseCommand)
+@cli.command("ft2wf", cls=BaseCommand, dry_run=False)
 @click.option(
     "-f",
     "--format",
@@ -373,7 +374,7 @@ def sfnt_to_web(input_path: Path, **options: dict[str, Any]) -> None:  # noqa: C
             logger.success(f"CSS saved to {css_file}")
 
 
-@cli.command("var2static", cls=BaseCommand)
+@cli.command("var2static", cls=BaseCommand, dry_run=False)
 @click.option(
     "-ol",
     "--overlap-mode",
@@ -411,6 +412,9 @@ def variable_to_static(input_path: Path, **options: dict[str, Any]) -> None:
         overlap: int = 1,
         output_dir: Path | None = None,
         overwrite: bool = True,
+        reorder_tables: bool = False,
+        recalc_bboxes: bool = True,
+        recalc_timestamp: bool = False,
     ) -> None:
         if select_instance:
             axes = var_font.t_fvar.table.axes
@@ -439,13 +443,15 @@ def variable_to_static(input_path: Path, **options: dict[str, Any]) -> None:
             try:
                 static_font, file_name = var2static(var_font, instance, update_font_names, overlap)
             except (BadInstanceError, Var2StaticError) as e:
-                logger.opt(colors=True).error(f"<lr>{e.__module__}.{type(e).__name__}</lr>: {e}")
+                log_exception(e)
                 continue
 
             out_file = makeOutputFileName(
                 sanitize_filename(file_name), output_dir, overWrite=overwrite
             )
-            static_font.save(out_file)
+            static_font.ttfont.recalcBBoxes = recalc_bboxes
+            static_font.ttfont.recalcTimestamp = recalc_timestamp
+            static_font.save(out_file, reorder_tables=reorder_tables)
             static_font.close()
             logger.success(f"Static instance saved to {out_file}\n")
 
@@ -455,12 +461,14 @@ def variable_to_static(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
-@cli.command("ttc2sfnt", cls=BaseCommand)
+@cli.command("ttc2sfnt", cls=BaseCommand, dry_run=False)
 def ttc_to_sfnt(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Extract fonts from a TTCollection file.
-    """
 
+    Each font is named after its PostScript name. When two fonts of a collection have the same
+    PostScript name, the second one gets a ``#1`` suffix.
+    """
     recursive = bool(options.get("recursive", False))
     overwrite = bool(options.get("overwrite", True))
     recalc_bboxes = bool(options.get("recalc_bboxes", True))
@@ -469,9 +477,6 @@ def ttc_to_sfnt(input_path: Path, **options: dict[str, Any]) -> None:
 
     finder = FontFinder(input_path)
     finder.options.recursive = recursive
-
-    tt_collections = finder.generate_collections()
-
     timer_1 = Timer(
         logger=logger.opt(colors=True).info, text="Elapsed time <cyan>{:0.4f} seconds</>"
     )
@@ -479,35 +484,47 @@ def ttc_to_sfnt(input_path: Path, **options: dict[str, Any]) -> None:
         logger=logger.opt(colors=True).info,
         text="Processing time: <cyan>{:0.4f} seconds</>",
     )
-
     timer_1.start()
-    for collection in tt_collections:
+    found = failed = 0
+    for collection in finder.generate_collections():
+        found += 1
         timer_2.start()
-        num_fonts = len(collection.fonts)
         collection_file = Path(collection.fonts[0].reader.file.name)
         output_dir = options.get("output_dir") or collection_file.parent
-
-        logger.info(f"Converting {collection_file} ({num_fonts} fonts in collection)")
-
+        logger.info(f"Converting {collection_file} ({len(collection.fonts)} fonts in collection)")
+        written: set[Path] = set()
         for font in collection.fonts:
-            font.recalcBBoxes = recalc_bboxes
-            font.recalcTimestamp = recalc_timestamp
-            font_wrapper = Font(font)
-            font_wrapper.ensure_postscript_name()
-            file_stem = font_wrapper.t_name.get_debug_name(6)
-            file_ext = font_wrapper.get_file_ext()
-
-            out_file = makeOutputFileName(
-                sanitize_filename(file_stem),
-                outputDir=output_dir,
-                overWrite=overwrite,
-                extension=file_ext,
-            )
-            font_wrapper.save(out_file, reorder_tables=reorder_tables)
-
-            logger.success(f"File saved to {out_file}")
-
+            try:
+                font.recalcBBoxes = recalc_bboxes
+                font.recalcTimestamp = recalc_timestamp
+                font_wrapper = Font(font)
+                font_wrapper.ensure_postscript_name()
+                file_stem = sanitize_filename(font_wrapper.t_name.get_debug_name(6))
+                file_ext = font_wrapper.get_file_ext()
+                out_file = Path(
+                    makeOutputFileName(
+                        file_stem, outputDir=output_dir, overWrite=overwrite, extension=file_ext
+                    )
+                )
+                if out_file in written:
+                    # Another font of this collection has the same name: do not overwrite it.
+                    out_file = Path(
+                        makeOutputFileName(
+                            file_stem, outputDir=output_dir, overWrite=False, extension=file_ext
+                        )
+                    )
+                font_wrapper.save(out_file, reorder_tables=reorder_tables)
+                written.add(out_file)
+                logger.success(f"File saved to {out_file}")
+            except Exception as e:
+                log_exception(e)
+                failed += 1
+        collection.close()
         timer_2.stop()
         print()
-
+    if not found:
+        logger.error(f"No font collections found in {input_path}")
+        failed += 1
     timer_1.stop()
+    if failed:
+        click.get_current_context().exit(1)

@@ -1,4 +1,5 @@
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.utils.afdko_tools import run_afdko_tool
 from foundrytools_cli.lib.utils.misc import restore_flavor
 from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
@@ -20,8 +21,6 @@ def run(font: Font) -> int:
     :rtype: int
     :raises RecalcCaretOffsetError: If the AFDKO tools fail.
     """
-    # Imported here: afdko is heavy and only needed by this operation.
-    from afdko.fdkutils import run_shell_command
 
     source_file = get_temp_file_path()
     t1_file = get_temp_file_path()
@@ -33,7 +32,7 @@ def run(font: Font) -> int:
             ["tx", "-t1", str(source_file), str(t1_file)],
             ["makeotf", "-f", str(t1_file), "-o", str(otf_file)],
         ):
-            if not run_shell_command(command, suppress_output=True):
+            if not run_afdko_tool(command):
                 raise RecalcCaretOffsetError(f"Command failed: {command[0]}")
         with Font(otf_file) as temp_font:
             calculated_offset = temp_font.t_hhea.caret_offset

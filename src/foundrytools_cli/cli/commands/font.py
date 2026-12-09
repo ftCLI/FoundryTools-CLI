@@ -1,9 +1,9 @@
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import click
 
-from foundrytools_cli.cli.utils import BaseCommand, tuple_to_set_callback
+from foundrytools_cli.cli.utils import BaseCommand, tag_callback, tuple_to_set_callback
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib.core.font import Font
@@ -135,12 +135,29 @@ def correct_contours(input_path: Path, **options: dict[str, Any]) -> None:
     "-t",
     "--table-tag",
     required=True,
-    help="The table tag to delete.",
+    callback=tag_callback,
+    help="The table tag to delete. Tags shorter than 4 characters are padded with spaces.",
+)
+@click.option(
+    "--force",
+    is_flag=True,
+    help="Also delete a table that the font needs (head, maxp, cmap, glyf, CFF...).",
 )
 def del_table(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Delete a table from the font file.
+
+    The tables that a font cannot work without (``head``, ``hhea``, ``maxp``, ``OS/2``, ``name``,
+    ``cmap``, ``post``, ``hmtx``, ``glyf``, ``loca``, ``CFF ``, ``CFF2``) are deleted only with
+    ``--force``.
     """
+    required_tables = {"head", "hhea", "maxp", "OS/2", "name", "cmap", "post", "hmtx"}
+    required_tables |= {"glyf", "loca", "CFF ", "CFF2"}
+    table_tag = str(options["table_tag"])
+    if table_tag in required_tables and not options.get("force"):
+        raise click.UsageError(
+            f"'{table_tag.strip()}' is a required table: use --force to delete it."
+        )
 
     def task(font: Font, table_tag: str) -> bool:
         if table_tag not in font.ttfont:
@@ -221,7 +238,11 @@ def rename_glyph(input_path: Path, **options: dict[str, Any]) -> None:
     """
 
     def task(font: Font, old_name: str, new_name: str) -> bool:
-        result = font.rename_glyph(old_name=old_name, new_name=new_name)
+        try:
+            result = font.rename_glyph(old_name=old_name, new_name=new_name)
+        except ValueError as e:
+            logger.error(str(e))
+            return False
         if result:
             logger.opt(colors=True).info(
                 f"Renamed glyph: <lc>{old_name}</lc> to <lc>{new_name}</lc>"
@@ -231,7 +252,6 @@ def rename_glyph(input_path: Path, **options: dict[str, Any]) -> None:
         return False
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.force_modified = True
     runner.run()
 
 
@@ -248,14 +268,23 @@ def rename_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
     Rename glyphs in a font file based on the glyph order of another font file.
     """
 
-    def task(font: Font, source_file: Path) -> bool:
-        old_glyph_order = font.ttfont.getGlyphOrder()
-
-        try:
-            source_font = Font(source_file)
+    source_file = cast(Path, options.pop("source_file"))
+    try:
+        with Font(source_file) as source_font:
             new_glyph_order = source_font.ttfont.getGlyphOrder()
-        except Exception as e:
-            raise RuntimeError from e
+    except Exception as e:
+        raise click.BadParameter(
+            f"cannot read {source_file}: {e}", param_hint="--source-file"
+        ) from e
+
+    def task(font: Font) -> bool:
+        old_glyph_order = font.ttfont.getGlyphOrder()
+        if len(old_glyph_order) != len(new_glyph_order):
+            logger.error(
+                f"The font has {len(old_glyph_order)} glyphs, the source font "
+                f"{len(new_glyph_order)}: the glyph orders must have the same length"
+            )
+            return False
 
         if old_glyph_order == new_glyph_order:
             logger.warning("The glyph order of the source font is the same as the current font.")

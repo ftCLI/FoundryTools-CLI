@@ -1,5 +1,5 @@
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from io import BytesIO
 from pathlib import Path
 
@@ -11,6 +11,20 @@ from fontTools.ttLib.tables._g_l_y_f import USE_MY_METRICS, Glyph, GlyphComponen
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
 
 FONTS_DIR = Path(__file__).parent / "fixtures" / "fonts"
+
+
+@pytest.fixture
+def log() -> Iterator[list[str]]:
+    """
+    Capture the loguru messages: the CLI logger writes to the stderr of the process, which the
+    CliRunner does not capture.
+    """
+    from loguru import logger
+
+    messages: list[str] = []
+    sink_id = logger.add(lambda message: messages.append(message.record["message"]), level=0)
+    yield messages
+    logger.remove(sink_id)
 
 
 @pytest.fixture

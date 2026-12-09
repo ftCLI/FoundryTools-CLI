@@ -1,4 +1,5 @@
 import logging
+from typing import Any
 
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables.G_S_U_B_ import table_G_S_U_B_
@@ -47,18 +48,43 @@ class GsubTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         """
         return {record.FeatureTag for record in self.table.table.FeatureList.FeatureRecord}
 
+    # Name ID fields of the FeatureParams of ssXX (UINameID) and cvXX features.
+    _UI_NAME_ID_ATTRS = (
+        "UINameID",
+        "FeatUILabelNameID",
+        "FeatUITooltipTextNameID",
+        "SampleTextNameID",
+    )
+
+    def _feature_params(self) -> list[Any]:
+        feature_list = self.table.table.FeatureList
+        if not feature_list:
+            return []
+        return [
+            record.Feature.FeatureParams
+            for record in feature_list.FeatureRecord
+            if record.Feature.FeatureParams is not None
+        ]
+
     def get_ui_name_ids(self) -> set[int]:
         """
-        Returns a set of all the UI name IDs in the font's GSUB table.
+        Returns a set of all the UI name IDs in the font's GSUB table: the names of the stylistic
+        sets (ssXX) and the label, tooltip, sample text and parameter names of the character
+        variants (cvXX).
 
         :return: The UI name IDs.
         :rtype: set[int]
         """
-        return {
-            record.Feature.FeatureParams.UINameID
-            for record in self.table.table.FeatureList.FeatureRecord
-            if record.Feature.FeatureParams and hasattr(record.Feature.FeatureParams, "UINameID")
-        }
+        name_ids: set[int] = set()
+        for params in self._feature_params():
+            for attr in self._UI_NAME_ID_ATTRS:
+                name_id = getattr(params, attr, 0)
+                if name_id:
+                    name_ids.add(name_id)
+            first = getattr(params, "FirstParamUILabelNameID", 0)
+            if first:
+                name_ids.update(range(first, first + getattr(params, "NumNamedParameters", 0)))
+        return name_ids
 
     def remap_ui_name_ids(self, name_ids_map: dict[int, int]) -> None:
         """
@@ -67,12 +93,12 @@ class GsubTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         :param name_ids_map: A dictionary with the old and new UI name IDs.
         :type name_ids_map: dict[int, int]
         """
-        for record in self.table.table.FeatureList.FeatureRecord:
-            if record.Feature.FeatureParams and hasattr(record.Feature.FeatureParams, "UINameID"):
-                old_id = record.Feature.FeatureParams.UINameID
+        for params in self._feature_params():
+            for attr in (*self._UI_NAME_ID_ATTRS, "FirstParamUILabelNameID"):
+                old_id = getattr(params, attr, 0)
                 new_id = name_ids_map.get(old_id, old_id)
-                if new_id != old_id:
-                    record.Feature.FeatureParams.UINameID = new_id
+                if old_id and new_id != old_id:
+                    setattr(params, attr, new_id)
                     self.mark_modified()
 
     def rename_feature(self, feature_tag: str, new_feature_tag: str) -> bool:

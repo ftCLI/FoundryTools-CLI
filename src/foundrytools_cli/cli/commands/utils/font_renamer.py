@@ -116,7 +116,7 @@ def _get_file_stem(font: Font, source: int = 1) -> str:
     return sanitize_filename(file_name, platform="auto")
 
 
-def main(font: Font, source: int = 1) -> None:
+def main(font: Font, source: int = 1, dry_run: bool = False) -> None:
     """
     Renames the given font files.
     """
@@ -143,6 +143,10 @@ def main(font: Font, source: int = 1) -> None:
     if new_file.exists():
         logger.warning(f"Another file named {new_file.name} already exists")
         logger.skip(f"{old_file.name} was not renamed")  # type: ignore
+        return
+
+    if dry_run:
+        logger.info(f"Dry run: {old_file.name} --> {new_file.name}")
         return
 
     try:

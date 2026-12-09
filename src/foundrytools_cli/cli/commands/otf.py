@@ -33,9 +33,11 @@ def subroutinize_flag() -> Callable:
     _subroutinize_flag = [
         click.option(
             "-subr/-no-subr",
+            "--subroutinize/--no-subroutinize",
             "subroutinize",
             default=True,
-            help="Subroutinize the font after processing",
+            show_default=True,
+            help="Subroutinize the font with ``cffsubr`` after processing.",
         )
     ]
     return make_options(_subroutinize_flag)
@@ -63,13 +65,13 @@ def subroutinize_flag() -> Callable:
     """,
 )
 @click.option(
-    "-d/-no-d",
-    "--decimal/--no-decimal",
-    "roundCoords",
+    "-d",
+    "--decimal",
     is_flag=True,
-    default=True,
+    default=False,
     help="""
-    Use decimal coordinates.
+    Use decimal coordinates. By default, coordinates are rounded to integers (as in
+    ``otfautohint``).
     """,
 )
 @click.option(
@@ -98,11 +100,12 @@ def autohint(input_path: Path, **options: dict[str, Any]) -> None:
     Autohint OpenType-PS fonts with ``afdko.otfautohint``.
     """
 
-    def task(font: Font, subroutinize: bool = True, **kwargs: dict[str, Any]) -> bool:
+    def task(font: Font, subroutinize: bool = True, decimal: bool = False, **kwargs: Any) -> bool:
         logger.info("Autohinting...")
 
         try:
-            otf_autohint(font, **kwargs)
+            # otfautohint rounds the coordinates unless --decimal is passed.
+            otf_autohint(font, roundCoords=not decimal, **kwargs)
         except OTFAutohintError as e:
             logger.error(f"Autohinting failed: {e}")
             return False
@@ -137,7 +140,9 @@ def dehint(input_path: Path, **options: dict[str, Any]) -> None:
 
     def task(font: Font, drop_hinting_data: bool = False, subroutinize: bool = True) -> bool:
         logger.info("Dehinting font...")
-        otf_dehint(font, drop_hinting_data=drop_hinting_data)
+        if not otf_dehint(font, drop_hinting_data=drop_hinting_data):
+            logger.info("The font has no hints")
+            return False
         if subroutinize:
             logger.info("Subroutinizing...")
             font.subroutinize()
@@ -188,7 +193,9 @@ def check_outlines(input_path: Path, **options: dict[str, Any]) -> None:
 
     def task(font: Font, subroutinize: bool = True) -> bool:
         logger.info("Checking outlines")
-        otf_check_outlines(font)
+        if not otf_check_outlines(font):
+            logger.info("No outlines were changed")
+            return False
         if subroutinize:
             logger.info("Subroutinizing")
             font.subroutinize()
@@ -202,6 +209,15 @@ def check_outlines(input_path: Path, **options: dict[str, Any]) -> None:
 
 
 @cli.command("round-coordinates", cls=BaseCommand)
+@click.option(
+    "-dh",
+    "--drop-hinting-data",
+    is_flag=True,
+    help="""
+    Drop BlueValues, OtherBlues, FamilyBlues, FamilyOtherBlues, StdHW, StdVW, StemSnapH, and
+    StemSnapV from the CFF Private dictionary.
+    """,
+)
 @subroutinize_flag()
 def round_coordinates(input_path: Path, **options: dict[str, Any]) -> None:
     """
@@ -572,13 +588,15 @@ def recalc_zones(  # noqa: C901
             with font:
                 if not font.is_ps:
                     continue
-                family = key(font)
-                rank = (*otf_recalc_zones.standard_face_rank(font), str(font.file))
-                if family in families and families[family][0] <= rank:
-                    continue
                 try:
+                    family = key(font)
+                    rank = (*otf_recalc_zones.standard_face_rank(font), str(font.file))
+                    if family in families and families[family][0] <= rank:
+                        continue
                     result = get_zones(font, keep_existing=not replace, overrides=zone_overrides)
-                except ValueError:
+                except Exception as e:
+                    # The font fails again, and is reported, when the zones are written.
+                    logger.debug(f"{font.file}: not used for FamilyBlues ({e})")
                     continue
                 name = font.file.name if font.file else ""
                 families[family] = (

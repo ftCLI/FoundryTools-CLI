@@ -72,7 +72,7 @@ def fix_fs_selection(input_path: Path, **options: dict[str, Any]) -> None:
     Fixes the style flags (Regular, Italic, Bold) in the ``OS/2.fsSelection`` field and in the
     ``head.macStyle`` field.
 
-    fontbakery check id: com.google.fonts/check/fsselection>
+    fontbakery check id: com.google.fonts/check/fsselection
 
     The ``OS/2.fsSelection`` field is a bit field used to specify the stylistic qualities of the
     font - in particular, it specifies to some operating systems whether the font is italic (bit 0),
@@ -288,6 +288,13 @@ def fix_nbsp_width(input_path: Path, **options: dict[str, Any]) -> None:
     """
 
     def task(font: Font) -> bool:
+        best_cmap = font.ttfont.getBestCmap() or {}
+        if 0x0020 not in best_cmap or 0x00A0 not in best_cmap:
+            logger.warning(
+                "The font has no space or no non-breaking space: use 'ftcli fix nbsp-missing' "
+                "to map the non-breaking space to the space glyph"
+            )
+            return False
         return font.t_hmtx.fix_non_breaking_space_width()
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
@@ -433,20 +440,15 @@ def fix_nested_components(input_path: Path, **options: dict[str, Any]) -> None:
 
 @cli.command("overlaps-bit", cls=BaseCommand)
 @click.option(
-    "--only-set",
-    "clear_unneeded",
-    is_flag=True,
-    flag_value=False,
-    default=True,
-    help="Only set the flag on glyphs with overlaps; leave it on glyphs without overlaps.",
-)
-@click.option(
-    "--only-clear",
-    "set_missing",
-    is_flag=True,
-    flag_value=False,
-    default=True,
-    help="Only clear the flag on glyphs without overlaps; do not set it on glyphs with overlaps.",
+    "-m",
+    "--mode",
+    type=click.Choice(["both", "set", "clear"]),
+    default="both",
+    show_default=True,
+    help="""
+    ``set``: only set the flag on glyphs with overlaps. ``clear``: only clear it on glyphs without
+    overlaps. ``both``: do both.
+    """,
 )
 def fix_overlaps_bit(input_path: Path, **options: dict[str, Any]) -> None:
     """
@@ -470,9 +472,9 @@ def fix_overlaps_bit(input_path: Path, **options: dict[str, Any]) -> None:
       composite glyphs) on the glyphs with overlaps, and clear it on the others.
     """
 
-    def task(font: Font, set_missing: bool = True, clear_unneeded: bool = True) -> bool:
+    def task(font: Font, mode: str = "both") -> bool:
         flag_set, flag_cleared = font.t_glyf.fix_overlap_flags(
-            set_missing=set_missing, clear_unneeded=clear_unneeded
+            set_missing=mode in ("both", "set"), clear_unneeded=mode in ("both", "clear")
         )
         if flag_set:
             logger.opt(colors=True).info(
@@ -641,7 +643,7 @@ def fix_unreachable_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
     family name (name ID 16, or name ID 1).
     """,
 )
-def fix_vertical_metrics(
+def fix_vertical_metrics(  # noqa: C901
     input_path: Path,
     method: str,
     ascender: int | None,
@@ -681,6 +683,9 @@ def fix_vertical_metrics(
 
     def task(font: Font) -> bool:
         family = key(font)
+        if family not in families:
+            logger.error("The family of this font could not be measured")
+            return False
         result = vm.run(
             font,
             families[family],
@@ -718,8 +723,13 @@ def fix_vertical_metrics(
     # First pass: measure every family, with the same finder options and filter used to save.
     for font in runner.generate_fonts():
         with font:
-            measure = vm.measure(font)
-            family = key(font)
+            try:
+                measure = vm.measure(font)
+                family = key(font)
+            except Exception as e:
+                # The font fails again, and is reported, when the fonts are fixed.
+                logger.warning(f"{font.file}: not measured ({type(e).__name__}: {e})")
+                continue
             families[family] = families[family].merge(measure) if family in families else measure
 
     runner.run()

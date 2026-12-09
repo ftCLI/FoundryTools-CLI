@@ -791,12 +791,14 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         """
         return glyphs.get_glyph_bounds_many(self, glyph_names=glyph_names)
 
-    def scale_upm(self, target_upm: int) -> None:
+    def scale_upm(self, target_upm: int) -> bool:
         """
         Scale the font to the specified Units Per Em (UPM) value.
 
         :param target_upm: The target UPM value. Must be in the range 16 to 16384.
         :type target_upm: int
+        :return: ``True`` if the font was scaled, ``False`` if it already has that UPM.
+        :rtype: bool
         """
 
         if target_upm < const.MIN_UPM or target_upm > const.MAX_UPM:
@@ -805,10 +807,11 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
             )
 
         if self.t_head.units_per_em == target_upm:
-            return
+            return False
 
         scale_upem(self.ttfont, new_upem=target_upm)
         self._modified = True
+        return True
 
     def correct_contours(
         self,

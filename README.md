@@ -60,6 +60,30 @@ uv sync --locked --group dev
 uv run ftcli --help
 ```
 
+## Shell completion
+
+Click can complete commands and options in bash, zsh and fish. Add one of these lines to your
+shell's startup file:
+
+```
+# bash (~/.bashrc)
+eval "$(_FTCLI_COMPLETE=bash_source ftcli)"
+
+# zsh (~/.zshrc)
+eval "$(_FTCLI_COMPLETE=zsh_source ftcli)"
+
+# fish (~/.config/fish/completions/ftcli.fish)
+_FTCLI_COMPLETE=fish_source ftcli | source
+```
+
+## Common options
+
+- `-h`, `--help` show the help of any command.
+- `ftcli --debug ...` shows the full traceback of errors; `ftcli -q ...` (`--quiet`) shows only
+  warnings and errors. Both go before the command name.
+- Commands that change fonts accept `--dry-run`, which runs the command without saving.
+- The exit code is 1 when at least one font fails.
+
 ## Documentation
 
 FoundryTools-CLI is a Terminal app where commands are logically organized into subcommands.

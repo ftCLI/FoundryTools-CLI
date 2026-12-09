@@ -8,6 +8,7 @@ from foundrytools_cli.cli.utils import (
     BaseCommand,
     choice_to_int_callback,
     ensure_at_least_one_param,
+    vendor_id_callback,
 )
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
@@ -15,6 +16,27 @@ from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.core.tables.os_2 import InvalidOS2VersionError
 
 cli = click.Group(help="Utilities for editing the ``OS/2`` table.")
+
+
+def _recalc_height(font: Font, attr: str, glyph: str, by_name: bool) -> bool:
+    """
+    Set ``sxHeight`` or ``sCapHeight`` to the top of a glyph: the glyph named ``glyph`` if
+    ``by_name``, otherwise the glyph mapped to the character ``glyph``.
+    """
+    if font.t_os_2.version < 2:
+        logger.error(
+            f"OS/2 version {font.t_os_2.version} has no {attr}: upgrade it with 'ftcli os2 upgrade'"
+        )
+        return False
+    glyph_name = glyph if by_name else (font.ttfont.getBestCmap() or {}).get(ord(glyph))
+    if glyph_name is None or glyph_name not in font.ttfont.getGlyphOrder():
+        what = f"glyph '{glyph}'" if by_name else f"glyph for '{glyph}' (U+{ord(glyph):04X})"
+        logger.error(f"The font has no {what}")
+        return False
+    old_value = getattr(font.t_os_2, attr)
+    setattr(font.t_os_2, attr, otRound(font.get_glyph_bounds(glyph_name)["y_max"]))
+    logger.info(f"{attr}: {old_value} -> {getattr(font.t_os_2, attr)}")
+    return font.t_os_2.is_modified
 
 
 @cli.command("recalc-avg-width", cls=BaseCommand)
@@ -35,17 +57,18 @@ def recalc_avg_char_width(input_path: Path, **options: dict[str, Any]) -> None:
 @click.option(
     "-gn",
     "--glyph-name",
-    default="x",
-    help="The glyph name to use for calculating the x-height. Default is 'x'.",
+    default=None,
+    help="""
+    The glyph to measure. By default, the glyph mapped to 'x' in the cmap (U+0078).
+    """,
 )
 def recalc_x_height(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Recalculates the sxHeight value of the OS/2 table.
     """
 
-    def task(font: Font, glyph_name: str = "x") -> bool:
-        font.t_os_2.x_height = otRound(font.get_glyph_bounds(glyph_name)["y_max"])
-        return font.t_os_2.is_modified
+    def task(font: Font, glyph_name: str | None = None) -> bool:
+        return _recalc_height(font, "x_height", glyph_name or "x", by_name=glyph_name is not None)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()
@@ -55,17 +78,18 @@ def recalc_x_height(input_path: Path, **options: dict[str, Any]) -> None:
 @click.option(
     "-gn",
     "--glyph-name",
-    default="H",
-    help="The glyph name to use for calculating the cap height. Default is 'H'.",
+    default=None,
+    help="""
+    The glyph to measure. By default, the glyph mapped to 'H' in the cmap (U+0048).
+    """,
 )
 def recalc_cap_height(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Recalculates the sCapHeight value of the OS/2 table.
     """
 
-    def task(font: Font, glyph_name: str = "H") -> bool:
-        font.t_os_2.cap_height = otRound(font.get_glyph_bounds(glyph_name)["y_max"])
-        return font.t_os_2.is_modified
+    def task(font: Font, glyph_name: str | None = None) -> bool:
+        return _recalc_height(font, "cap_height", glyph_name or "H", by_name=glyph_name is not None)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()
@@ -152,6 +176,7 @@ def recalc_unicode_ranges(input_path: Path, **options: dict[str, Any]) -> None:
     "-vid",
     "--vendor-id",
     type=click.STRING,
+    callback=vendor_id_callback,
     help="""
     The new ``achVendID`` value.
 
@@ -619,9 +644,10 @@ def set_panose(input_path: Path, **options: dict[str, Any]) -> None:
 
 @cli.command("upgrade", cls=BaseCommand)
 @click.option(
-    "-v",
+    "-t",
     "--target-version",
     type=click.IntRange(1, 5),
+    required=True,
     help="""
     The version of the OS/2 table to set.
     """,
@@ -634,6 +660,11 @@ def upgrade(input_path: Path, **options: dict[str, Any]) -> None:
     """
 
     def task(font: Font, target_version: int) -> bool:
+        if target_version <= font.t_os_2.version:
+            logger.info(
+                f"OS/2 table version is {font.t_os_2.version}, not lower than {target_version}"
+            )
+            return False
         font.t_os_2.upgrade(target_version)
         return font.t_os_2.is_modified
 

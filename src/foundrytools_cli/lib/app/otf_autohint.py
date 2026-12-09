@@ -4,7 +4,7 @@ from afdko.otfautohint.__main__ import _validate_path
 from afdko.otfautohint.autohint import ACOptions, FontInstance, fontWrapper, openFont
 
 from foundrytools_cli.lib import Font
-from foundrytools_cli.lib.utils.misc import restore_flavor
+from foundrytools_cli.lib.utils.afdko_tools import ensure_afdko_on_path
 from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
 
@@ -12,7 +12,7 @@ class OTFAutohintError(Exception):
     """Raised when there is an error autohinting a font."""
 
 
-def run(font: Font, **kwargs: dict[str, Any]) -> bool:
+def run(font: Font, **kwargs: Any) -> bool:
     """
     Autohint the font using the AFDKO autohinting process.
 
@@ -23,21 +23,30 @@ def run(font: Font, **kwargs: dict[str, Any]) -> bool:
     """
     if not font.is_ps:
         raise NotImplementedError("Not a PostScript font.")
+    ensure_afdko_on_path()
 
+    # The hinted font replaces font.ttfont: its flavor is set back at the end.
+    flavor = font.ttfont.flavor
+    temp_file = get_temp_file_path()
     try:
         options = ACOptions()
         for key, value in kwargs.items():
             setattr(options, key, value)
-
-        with restore_flavor(font.ttfont):
-            temp_file = get_temp_file_path()
-            font.save(temp_file)
-            in_file = _validate_path(temp_file)
-            fw_font = openFont(in_file, options=options)
-            font_instance = FontInstance(font=fw_font, inpath=in_file, outpath=None)
-            fw = fontWrapper(options=options, fil=[font_instance])
-            fw.hint()
-            font.ttfont = fw.fontInstances[0].font.ttFont
-            return True
+        font.ttfont.flavor = None
+        font.save(temp_file)
+        font.ttfont.flavor = flavor
+        in_file = _validate_path(temp_file)
+        fw_font = openFont(in_file, options=options)
+        font_instance = FontInstance(font=fw_font, inpath=in_file, outpath=None)
+        fw = fontWrapper(options=options, fil=[font_instance])
+        fw.hint()
+        # Load the hinted font in memory, so that the temporary file can be removed.
+        hinted = fw.fontInstances[0].font.ttFont
+        font.ttfont = Font(hinted).ttfont
+        hinted.close()
+        font.ttfont.flavor = flavor
+        return True
     except Exception as e:
         raise OTFAutohintError(e) from e
+    finally:
+        temp_file.unlink(missing_ok=True)

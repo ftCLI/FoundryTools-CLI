@@ -29,8 +29,8 @@ def _determine_output_directory(
     Returns:
         Path: The sanitized output directory path.
     """
-    family_name = sanitize_filename(font.ttfont[T_NAME].getBestFamilyName())
-    manufacturer_name = sanitize_filename(font.ttfont[T_NAME].getDebugName(8))
+    family_name = sanitize_filename(font.ttfont[T_NAME].getBestFamilyName() or "Unknown family")
+    manufacturer_name = sanitize_filename(font.ttfont[T_NAME].getDebugName(8) or "")
     font_revision = sanitize_filename(f"v{font.ttfont[T_HEAD].fontRevision:.3f}")
     extension = font.get_file_ext().replace(".", "")
 
@@ -76,6 +76,7 @@ def main(
     sort_by_font_revision: bool = False,
     sort_by_extension: bool = False,
     delete_empty_directories: bool = False,
+    dry_run: bool = False,
 ) -> None:
     """
     Organizes the given font files based on specified sorting options.
@@ -88,6 +89,7 @@ def main(
         sort_by_extension (bool, optional): Whether to sort by file extension. Defaults to False.
         delete_empty_directories (bool, optional): Whether to delete empty directories after moving
             the font file. Defaults to False.
+        dry_run (bool, optional): Only log where the font would be moved. Defaults to False.
 
     Raises:
         AttributeError: If the font file is None.
@@ -95,15 +97,18 @@ def main(
     if font.file is None:
         raise AttributeError("Font file is None")
 
+    # The folders are created in the input folder, or in the folder of the input file.
+    base_dir = in_path if in_path.is_dir() else in_path.parent
     with font:
         out_dir = _determine_output_directory(
-            base_dir=in_path,
+            base_dir=base_dir,
             font=font,
             sort_by_manufacturer=sort_by_manufacturer,
             sort_by_font_revision=sort_by_font_revision,
             sort_by_extension=sort_by_extension,
         )
-        out_dir.mkdir(parents=True, exist_ok=True)
+        if not dry_run:
+            out_dir.mkdir(parents=True, exist_ok=True)
 
         new_file = font.get_file_path(file=out_dir.joinpath(font.file.name), overwrite=True)
 
@@ -111,15 +116,19 @@ def main(
             logger.skip("No changes made")  # type: ignore
         elif new_file.exists():
             logger.opt(colors=True).warning(
-                f"<red>{new_file.relative_to(in_path)}</> already exists"
+                f"<red>{new_file.relative_to(base_dir)}</> already exists"
+            )
+        elif dry_run:
+            logger.opt(colors=True).info(
+                f"Dry run: {font.file.relative_to(base_dir)} <magenta>--></> "
+                f"<green>{new_file.relative_to(base_dir)}</>"
             )
         else:
             font.file.rename(new_file)
             logger.opt(colors=True).success(
-                f"{font.file.relative_to(in_path)} <magenta>--></> "
-                f"<green>{new_file.relative_to(in_path)}</>"
+                f"{font.file.relative_to(base_dir)} <magenta>--></> "
+                f"<green>{new_file.relative_to(base_dir)}</>"
             )
 
-        if delete_empty_directories:
-            stop_at = in_path if in_path.is_dir() else in_path.parent
-            _remove_empty_directories(font.file.parent, stop_at=stop_at)
+        if delete_empty_directories and not dry_run:
+            _remove_empty_directories(font.file.parent, stop_at=base_dir)

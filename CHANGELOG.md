@@ -2,6 +2,92 @@
 
 ## Unreleased
 
+### All commands
+
+- `-h` shows the help of every group and command. Before, it worked only on the commands that take
+  the shared options (`ftcli -h`, `ftcli fix -h`, `ftcli print font-info -h` failed).
+- The AFDKO tools (`tx`, `sfntedit`, `makeotf`) are found next to the Python interpreter even when
+  it is not on `PATH` (a virtual environment that is not activated, pipx, uv tool). Before,
+  `ttf2otf -m tx` and `hhea recalc-caret-offset` failed there.
+- `otf autohint` and `otf check-outlines` no longer leave temporary files behind (the UFO that
+  `checkoutlinesufo` makes included), and keep the WOFF/WOFF2 flavor of web fonts (it was lost).
+- The exit status is 1 when a font fails (the task raises or logs an error) or when no font is
+  found, so that scripts and CI can tell. Fonts that a command does not apply to (`ttf dehint` on an
+  OTF) are skipped with a warning, not counted as failures.
+- Errors are logged on one line. `ftcli --debug` logs the traceback too, `ftcli -q/--quiet` only
+  warnings and errors. Error messages containing `<` no longer break the colored log.
+- With more than one font, a summary closes the log: "12 fonts: 9 saved, 3 unchanged, 0 failed".
+- `print font-info`, `print font-names` and `print instances` have `-r/--recursive`, close the
+  fonts, go on after a font that fails, and print names containing `[...]` (they stopped with a rich
+  MarkupError). `print font-names` lists the platforms in order; `print instances` puts each
+  coordinate under its axis.
+
+### Bug fixes
+
+- `converter var2static`: the name records from ID 256 up (stylistic set and character variant
+  names) are renumbered by name ID, so all the languages of a name keep the same ID. Before, each
+  record got its own ID, in random order, and the `GSUB` feature names pointed to the wrong strings.
+  The names of character variants (label, tooltip, sample text, parameters) are kept and remapped
+  too.
+- `converter ttf2otf -m tx --no-correct-contours` saved the `CFF` table built in memory over the one
+  made by `tx`. With `-upm`, `tx` ran twice. A failure of `tx` or `sfntedit` is now an error.
+- `font rename-glyph` saved the font even when the glyph did not exist.
+- `name find-replace -p` was ignored: all the platforms were changed.
+- `os2 upgrade`: `-t/--target-version` is required (it failed without it); a version not higher than
+  the current one is logged and the font is not saved (it was an error).
+- `gsub rename-feature` and `font del-table` check the tag (1-4 ASCII characters) and pad it:
+  `-t CFF` finds the `CFF ` table. A tag of 5 or more characters made the save fail.
+- `os2 set-attrs -vid` rejects vendor IDs that are not ASCII (the save failed).
+- `ttf scale-upm` does not save fonts that already have the target UPM.
+- `fix nbsp-width` logs a warning, instead of an error, when the font has no non-breaking space.
+- `otf dehint` does not save fonts without hints; `otf check-outlines` does not save fonts whose
+  outlines did not change.
+- `otf round-coordinates` has the `-dh/--drop-hinting-data` option, as `otf dehint`.
+- `print font-info` no longer counts `GlyphOrder` among the tables.
+- `converter ttc2sfnt`: two fonts of a collection with the same PostScript name overwrote each
+  other; the second one now gets a `#1` suffix. A font that fails no longer stops the collection,
+  and "no font collections found" is an error.
+- `utils font-organizer` failed when INPUT_PATH is a file; fonts without a family name go in an
+  "Unknown family" folder.
+- `fix vertical-metrics` and `otf recalc-zones --family`: a font that cannot be measured no longer
+  stops the command before any font is saved.
+- `font rename-glyphs` reads the source font once, and stops with an error when the fonts do not
+  have the same number of glyphs (only the first glyphs were renamed).
+- `utils sync-timestamps` opens one font at a time.
+
+### Changed options
+
+These changes break scripts that use the old options; the old spellings are not kept.
+
+- `post`: is now a group like the other tables; `ftcli post INPUT_PATH` becomes
+  `ftcli post set-attrs INPUT_PATH`.
+- `otf autohint`: `-d/--decimal` keeps decimal coordinates, as in `otfautohint`; without it the
+  coordinates are rounded. Before, `-d/--decimal` turned rounding on, the opposite of its name, and
+  `-no-d` turned it off.
+- `os2 upgrade`: `-v/--target-version` becomes `-t/--target-version`.
+- `utils font-organizer`: `-v/--sort-by-font-revision` becomes `-rev`.
+- `name find-replace`: `-s/--skip-name-ids` becomes `-x/--skip-name-ids` (`-s` is the string in the
+  other `name` commands).
+- `name del-names`: without `-l`, the names are deleted in all languages (it was English only).
+- `font del-table`: deleting a table the font needs (`head`, `hhea`, `maxp`, `OS/2`, `name`, `cmap`,
+  `post`, `hmtx`, `glyf`, `loca`, `CFF `, `CFF2`) needs `--force`.
+- Boolean options have a short form for both sides: `-co/-no-co` (`--correct-contours`),
+  `-subr/-no-subr` (`--subroutinize`).
+
+### New options
+
+- `--dry-run` on every command that saves fonts: the command runs and logs what it changes, but no
+  font is saved. It replaces the `--dry-run` of `cmap rebuild`. `utils font-renamer` and
+  `utils font-organizer` have `--dry-run` too: they log the old and new paths without moving files.
+- `name set-name -l/--language-string` sets the name in a language other than English.
+- `cff set-names --font-name` checks the PostScript name (at most 63 printable ASCII characters,
+  without spaces and `[](){}<>/%`).
+- `os2 recalc-x-height` and `os2 recalc-cap-height` find the glyph through the cmap (`x`, `H`)
+  instead of by name, log the old and new values, and fail on fonts with `OS/2` version 1 or lower.
+- `converter otf2ttf` and `converter var2static` honor `-rtb`; `var2static` also honors `-rbb` and
+  `-rts`.
+- The README explains how to enable shell completion.
+
 ### `fix nested-components` (new)
 
 - Flattens nested components (fontbakery/fontspector `nested_components`): a component that
@@ -17,7 +103,7 @@
   on the glyphs whose contours overlap and clears it on the others (fontbakery/fontspector
   `overlaps_bit`). A glyph overlaps when two contours wound in the same direction cover the same
   area, components included. Variable fonts are checked at the default location and at the peak of
-  every `gvar` region. `--only-set` and `--only-clear` do half of the job.
+  every `gvar` region. `-m/--mode set` and `-m/--mode clear` do half of the job.
 
 ### `font correct-contours`
 
