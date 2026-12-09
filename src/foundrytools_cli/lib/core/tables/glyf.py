@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
@@ -5,7 +7,9 @@ from fontTools.ttLib.tables._g_l_y_f import table__g_l_y_f
 
 from foundrytools_cli.lib.constants import T_FPGM, T_GLYF
 from foundrytools_cli.lib.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.outlines.components import flatten_nested_components
 from foundrytools_cli.lib.outlines.extremes import add_extremes_to_glyf
+from foundrytools_cli.lib.outlines.overlaps import set_overlap_flags
 from foundrytools_cli.lib.outlines.pathops import correct_glyf_contours
 
 
@@ -84,6 +88,48 @@ class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
             self.mark_modified()
         return modified_glyphs
 
+    def flatten_components(
+        self, glyph_names: Iterable[str] | None = None
+    ) -> tuple[set[str], dict[str, str]]:
+        """
+        Flatten nested components: every composite glyph ends up referencing simple glyphs only.
+
+        Glyphs stay composite (nothing is decomposed) and, in variable fonts, the ``gvar``
+        deltas are rebuilt so the outlines are unchanged at every location.
+
+        :param glyph_names: The glyphs to flatten. Defaults to all glyphs with nested components.
+        :type glyph_names: Iterable[str] | None
+        :return: The flattened glyphs, and the glyphs that could not be flattened with the
+            reason.
+        :rtype: tuple[set[str], dict[str, str]]
+        """
+        flattened, skipped = flatten_nested_components(self.ttfont, glyph_names)
+        if flattened:
+            self.mark_modified()
+        return flattened, skipped
+
+    def fix_overlap_flags(
+        self, set_missing: bool = True, clear_unneeded: bool = True
+    ) -> tuple[set[str], set[str]]:
+        """
+        Set the overlap flag (``OVERLAP_SIMPLE``/``OVERLAP_COMPOUND``) on the glyphs whose
+        contours overlap and clear it on the others. Variable fonts are checked at the default
+        location and at every master.
+
+        :param set_missing: Set the flag on glyphs with overlaps that lack it.
+        :type set_missing: bool
+        :param clear_unneeded: Clear the flag on glyphs without overlaps that have it.
+        :type clear_unneeded: bool
+        :return: The glyphs where the flag was set, and the glyphs where it was cleared.
+        :rtype: tuple[set[str], set[str]]
+        """
+        flag_set, flag_cleared = set_overlap_flags(
+            self.ttfont, set_missing=set_missing, clear_unneeded=clear_unneeded
+        )
+        if flag_set or flag_cleared:
+            self.mark_modified()
+        return flag_set, flag_cleared
+
     def decompose_glyph(self, glyph_name: str) -> None:
         """
         Decompose the components of a given glyph name.
@@ -150,24 +196,44 @@ class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         """
         Remove duplicate components from composite glyphs.
 
+        A component is a duplicate when an earlier component of the same glyph references the
+        same glyph with the same offset, transformation and flags. In variable fonts it must
+        also move the same way in every ``gvar`` region; the ``gvar`` deltas of the removed
+        components are dropped so the point count stays consistent.
+
         :return: A set of glyph names that were fixed.
         :rtype: set[str]
         """
+        variations = self.ttfont["gvar"].variations if "gvar" in self.ttfont else {}
         fixed_glyphs = set()
         for glyph_name in self.ttfont.getGlyphOrder():
             glyph = self.table[glyph_name]
             if not glyph.isComposite():
                 continue
 
-            components = []
-            for component in glyph.components:
-                if component not in components:
-                    components.append(component)
-                else:
-                    fixed_glyphs.add(glyph_name)
+            tuples = variations.get(glyph_name, [])
+            deltas = [[(0, 0) if c is None else tuple(c) for c in t.coordinates] for t in tuples]
 
-            glyph.components = components
-            self.table[glyph_name] = glyph
+            def signature(index: int, _deltas: list = deltas) -> tuple:
+                return tuple(d[index] for d in _deltas)
+
+            keep: list[int] = []
+            for index, component in enumerate(glyph.components):
+                if any(
+                    glyph.components[k] == component and signature(k) == signature(index)
+                    for k in keep
+                ):
+                    continue
+                keep.append(index)
+
+            if len(keep) == len(glyph.components):
+                continue
+            count = len(glyph.components)
+            glyph.components = [glyph.components[k] for k in keep]
+            for variation in tuples:
+                coordinates = variation.coordinates
+                variation.coordinates = [coordinates[k] for k in keep] + coordinates[count:]
+            fixed_glyphs.add(glyph_name)
 
         if fixed_glyphs:
             self.mark_modified()

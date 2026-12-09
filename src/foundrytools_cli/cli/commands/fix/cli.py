@@ -35,11 +35,11 @@ def fix_duplicate_components(input_path: Path, **options: dict[str, Any]) -> Non
     """
 
     def task(font: Font) -> bool:
-        decomposed_glyphs = font.t_glyf.remove_duplicate_components()
+        fixed_glyphs = font.t_glyf.remove_duplicate_components()
 
-        if decomposed_glyphs:
+        if fixed_glyphs:
             logger.opt(colors=True).info(
-                f"Decomposed glyphs: <lc>{', '.join(decomposed_glyphs)}</lc>"
+                f"Removed duplicate components from: <lc>{', '.join(sorted(fixed_glyphs))}</lc>"
             )
             return True
 
@@ -380,6 +380,111 @@ def fix_integer_ppm_if_hinted(input_path: Path, **options: dict[str, Any]) -> No
         if font.ttfont.get("fpgm"):
             font.t_head.set_bit("flags", 3, True)
         return font.t_head.is_modified
+
+    runner = TaskRunner(input_path=input_path, task=task, **options)
+    runner.filter.filter_out_ps = True
+    runner.run()
+
+
+@cli.command("nested-components", cls=BaseCommand)
+def fix_nested_components(input_path: Path, **options: dict[str, Any]) -> None:
+    """
+    Flatten nested components.
+
+    fontbakery/fontspector check id: nested_components (found-nested-components)
+
+    Rationale:
+
+    There have been bugs rendering variable fonts with nested components (components that are
+    themselves composite glyphs). Additionally, some static fonts with nested components have
+    been reported to have rendering and printing issues.
+
+    When building the font with fontmake, the problem can be fixed by adding this to the command
+    line:
+
+    ``--filter FlattenComponentsFilter``
+
+    Fixing procedure:
+
+    * Replace each component that references a composite glyph with that glyph's own
+      components, combining offsets and transformations. Glyphs stay composite: nothing is
+      decomposed, the outlines and the point numbering do not change.
+    * In variable fonts, rebuild the ``gvar`` deltas of the flattened glyphs, so the outlines
+      are unchanged at every location in the design space.
+    * Glyphs that cannot be flattened exactly (components positioned by point matching, Apple
+      scaled offsets with a transformation) are left unchanged and reported.
+    """
+
+    def task(font: Font) -> bool:
+        flattened, skipped = font.t_glyf.flatten_components()
+        for glyph_name, reason in sorted(skipped.items()):
+            logger.warning(f"{glyph_name} not flattened: {reason}")
+        if flattened:
+            logger.opt(colors=True).info(
+                f"Flattened nested components in: <lc>{', '.join(sorted(flattened))}</lc>"
+            )
+            return True
+        return False
+
+    runner = TaskRunner(input_path=input_path, task=task, **options)
+    runner.filter.filter_out_ps = True
+    runner.run()
+
+
+@cli.command("overlaps-bit", cls=BaseCommand)
+@click.option(
+    "--only-set",
+    "clear_unneeded",
+    is_flag=True,
+    flag_value=False,
+    default=True,
+    help="Only set the flag on glyphs with overlaps; leave it on glyphs without overlaps.",
+)
+@click.option(
+    "--only-clear",
+    "set_missing",
+    is_flag=True,
+    flag_value=False,
+    default=True,
+    help="Only clear the flag on glyphs without overlaps; do not set it on glyphs with overlaps.",
+)
+def fix_overlaps_bit(input_path: Path, **options: dict[str, Any]) -> None:
+    """
+    Set the overlap flag on the glyphs with overlapping contours, and clear it on the others.
+
+    fontbakery/fontspector check id: overlaps_bit (no-overlaps-bit, overlaps-bit-set)
+
+    Rationale:
+
+    Fonts whose glyphs contain overlapping paths should have the overlaps bit set correctly to
+    avoid rendering errors (see https://github.com/google/fonts/issues/11120). This should
+    normally be done by the font compiler, but some compilers do not correctly set the bit, or
+    set it on every glyph.
+
+    Fixing procedure:
+
+    * Draw every glyph (components included) and compare its non-zero and even-odd fills: they
+      differ when two contours wound in the same direction overlap. Variable fonts are checked at
+      the default location and at the peak of every gvar region.
+    * Set OVERLAP_SIMPLE (first point of simple glyphs) or OVERLAP_COMPOUND (first component of
+      composite glyphs) on the glyphs with overlaps, and clear it on the others.
+    """
+
+    def task(font: Font, set_missing: bool = True, clear_unneeded: bool = True) -> bool:
+        flag_set, flag_cleared = font.t_glyf.fix_overlap_flags(
+            set_missing=set_missing, clear_unneeded=clear_unneeded
+        )
+        if flag_set:
+            logger.opt(colors=True).info(
+                f"Overlap flag set on {len(flag_set)} glyphs: "
+                f"<lc>{', '.join(sorted(flag_set))}</lc>"
+            )
+        if flag_cleared:
+            logger.opt(colors=True).info(
+                f"Overlap flag cleared on {len(flag_cleared)} glyphs: "
+                f"<lc>{', '.join(sorted(flag_cleared))}</lc>"
+            )
+        return bool(flag_set or flag_cleared)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_ps = True
