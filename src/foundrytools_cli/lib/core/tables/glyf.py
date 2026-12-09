@@ -9,6 +9,7 @@ from foundrytools_cli.lib.constants import T_FPGM, T_GLYF
 from foundrytools_cli.lib.core.tables.default import DefaultTbl
 from foundrytools_cli.lib.outlines.components import flatten_nested_components
 from foundrytools_cli.lib.outlines.extremes import add_extremes_to_glyf
+from foundrytools_cli.lib.outlines.overlaps import set_overlap_flags
 from foundrytools_cli.lib.outlines.pathops import correct_glyf_contours
 
 
@@ -106,6 +107,28 @@ class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         if flattened:
             self.mark_modified()
         return flattened, skipped
+
+    def fix_overlap_flags(
+        self, set_missing: bool = True, clear_unneeded: bool = True
+    ) -> tuple[set[str], set[str]]:
+        """
+        Set the overlap flag (``OVERLAP_SIMPLE``/``OVERLAP_COMPOUND``) on the glyphs whose
+        contours overlap and clear it on the others. Variable fonts are checked at the default
+        location and at every master.
+
+        :param set_missing: Set the flag on glyphs with overlaps that lack it.
+        :type set_missing: bool
+        :param clear_unneeded: Clear the flag on glyphs without overlaps that have it.
+        :type clear_unneeded: bool
+        :return: The glyphs where the flag was set, and the glyphs where it was cleared.
+        :rtype: tuple[set[str], set[str]]
+        """
+        flag_set, flag_cleared = set_overlap_flags(
+            self.ttfont, set_missing=set_missing, clear_unneeded=clear_unneeded
+        )
+        if flag_set or flag_cleared:
+            self.mark_modified()
+        return flag_set, flag_cleared
 
     def decompose_glyph(self, glyph_name: str) -> None:
         """

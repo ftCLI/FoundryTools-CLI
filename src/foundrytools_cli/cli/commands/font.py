@@ -67,6 +67,7 @@ def add_extremes(input_path: Path, **options: dict[str, Any]) -> None:
     "--keep-hinting",
     "remove_hinting",
     is_flag=True,
+    flag_value=False,
     default=True,
     help="Keep hinting for unmodified glyphs, default is to drop hinting",
 )
@@ -81,6 +82,7 @@ def add_extremes(input_path: Path, **options: dict[str, Any]) -> None:
     "--keep-unused-subroutines",
     "remove_unused_subroutines",
     is_flag=True,
+    flag_value=False,
     default=True,
     help="""
         Keep unused subroutines in CFF table after removing overlaps, default is to remove them

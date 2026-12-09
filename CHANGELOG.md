@@ -11,6 +11,19 @@
   are the same at every location. Glyphs that cannot be flattened exactly (components positioned by
   point matching, Apple scaled offsets with a transformation) are left unchanged and reported.
 
+### `fix overlaps-bit` (new)
+
+- Sets the overlap flag (`OVERLAP_SIMPLE` on simple glyphs, `OVERLAP_COMPOUND` on composite glyphs)
+  on the glyphs whose contours overlap and clears it on the others (fontbakery/fontspector
+  `overlaps_bit`). A glyph overlaps when two contours wound in the same direction cover the same
+  area, components included. Variable fonts are checked at the default location and at the peak of
+  every `gvar` region. `--only-set` and `--only-clear` do half of the job.
+
+### `font correct-contours`
+
+- `--keep-hinting` and `--keep-unused-subroutines` had no effect with Click 8.5: hinting and unused
+  subroutines were always removed.
+
 ### `fix duplicate-components`
 
 - In variable fonts, the `gvar` deltas of the removed components are dropped too. Before, the point

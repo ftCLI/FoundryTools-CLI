@@ -431,6 +431,66 @@ def fix_nested_components(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
+@cli.command("overlaps-bit", cls=BaseCommand)
+@click.option(
+    "--only-set",
+    "clear_unneeded",
+    is_flag=True,
+    flag_value=False,
+    default=True,
+    help="Only set the flag on glyphs with overlaps; leave it on glyphs without overlaps.",
+)
+@click.option(
+    "--only-clear",
+    "set_missing",
+    is_flag=True,
+    flag_value=False,
+    default=True,
+    help="Only clear the flag on glyphs without overlaps; do not set it on glyphs with overlaps.",
+)
+def fix_overlaps_bit(input_path: Path, **options: dict[str, Any]) -> None:
+    """
+    Set the overlap flag on the glyphs with overlapping contours, and clear it on the others.
+
+    fontbakery/fontspector check id: overlaps_bit (no-overlaps-bit, overlaps-bit-set)
+
+    Rationale:
+
+    Fonts whose glyphs contain overlapping paths should have the overlaps bit set correctly to
+    avoid rendering errors (see https://github.com/google/fonts/issues/11120). This should
+    normally be done by the font compiler, but some compilers do not correctly set the bit, or
+    set it on every glyph.
+
+    Fixing procedure:
+
+    * Draw every glyph (components included) and compare its non-zero and even-odd fills: they
+      differ when two contours wound in the same direction overlap. Variable fonts are checked at
+      the default location and at the peak of every gvar region.
+    * Set OVERLAP_SIMPLE (first point of simple glyphs) or OVERLAP_COMPOUND (first component of
+      composite glyphs) on the glyphs with overlaps, and clear it on the others.
+    """
+
+    def task(font: Font, set_missing: bool = True, clear_unneeded: bool = True) -> bool:
+        flag_set, flag_cleared = font.t_glyf.fix_overlap_flags(
+            set_missing=set_missing, clear_unneeded=clear_unneeded
+        )
+        if flag_set:
+            logger.opt(colors=True).info(
+                f"Overlap flag set on {len(flag_set)} glyphs: "
+                f"<lc>{', '.join(sorted(flag_set))}</lc>"
+            )
+        if flag_cleared:
+            logger.opt(colors=True).info(
+                f"Overlap flag cleared on {len(flag_cleared)} glyphs: "
+                f"<lc>{', '.join(sorted(flag_cleared))}</lc>"
+            )
+        return bool(flag_set or flag_cleared)
+
+    runner = TaskRunner(input_path=input_path, task=task, **options)
+    runner.filter.filter_out_ps = True
+    runner.run()
+
+
 @cli.command("transformed-components", cls=BaseCommand)
 def fix_transformed_components(input_path: Path, **options: dict[str, Any]) -> None:
     """
