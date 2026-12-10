@@ -1,4 +1,3 @@
-import importlib
 import subprocess  # nosec B404
 import sys
 import types
@@ -121,13 +120,3 @@ def test_hide_console_windows_wraps_once(monkeypatch: pytest.MonkeyPatch) -> Non
         {"creationflags": afdko_tools.CREATE_NO_WINDOW},
         {"creationflags": afdko_tools.CREATE_NO_WINDOW},
     ]
-
-
-def test_css_kit_is_a_deprecated_alias() -> None:
-    sys.modules.pop("foundrytools_cli.lib.utils.css_kit", None)
-    with pytest.warns(DeprecationWarning, match="css_builder"):
-        css_kit = importlib.import_module("foundrytools_cli.lib.utils.css_kit")
-    from foundrytools_cli.lib.utils import css_builder
-
-    assert css_kit.write_css_kits is css_builder.write_css_kits
-    assert css_kit.WebFontEntry is css_builder.WebFontEntry

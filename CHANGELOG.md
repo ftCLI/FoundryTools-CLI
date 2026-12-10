@@ -4,8 +4,7 @@
 
 ### Library
 
-- `lib.utils.css_kit` is renamed `lib.utils.css_builder`. The old module still works and raises a
-  `DeprecationWarning`.
+- `lib.utils.css_kit` is renamed `lib.utils.css_builder`; the old name is not kept.
 - AFDKO tools: `set_afdko_bin_dir()` and the `FOUNDRYTOOLS_AFDKO_BIN` environment variable name the
   folder of the AFDKO executables, which is searched first; applications frozen with PyInstaller are
   searched in their bundle folder. `makeotf` (used by `hhea recalc-caret-offset`) runs in the same
