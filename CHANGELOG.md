@@ -2,12 +2,21 @@
 
 ## Unreleased
 
+### `hhea recalc-caret-offset`
+
+- The caret offset is calculated in Python with the method of `makeotf`, instead of converting the
+  font to Type 1 with `tx` and rebuilding it with `makeotf`: no AFDKO tools, no temporary files, and
+  much faster. The italic angle is read from the `post` table (makeotf used the CFF `ItalicAngle`
+  of PostScript fonts). On TrueType fonts the result can differ by 1 unit from the old one, because
+  `tx` merged some quadratic curves and dropped implied on-curve points. In the library,
+  `recalc_caret_offset.calc_caret_offset()` returns the value without changing the font, and
+  `RecalcCaretOffsetError` was removed.
+
 ### Library
 
 - `lib.utils.css_kit` is renamed `lib.utils.css_builder`; the old name is not kept.
 - AFDKO tools: `set_afdko_bin_dir()` names the folder of the AFDKO executables, which is searched
-  first; applications frozen with PyInstaller are searched in their bundle folder. `makeotf` (used by `hhea recalc-caret-offset`) runs in the same
-  process, so it works where there is no `makeotf` command.
+  first; applications frozen with PyInstaller are searched in their bundle folder.
 - On Windows, `run_afdko_tool()` no longer opens a console window, and the new
   `hide_console_windows()` does the same for the tools that cffsubr and ttfautohint-py start. GUI
   applications call it once at startup.

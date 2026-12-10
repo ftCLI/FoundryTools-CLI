@@ -1,7 +1,5 @@
-"""Run the AFDKO command line tools (tx, sfntedit, makeotf...)."""
+"""Run the AFDKO command line tools (tx, sfntedit...)."""
 
-import contextlib
-import io
 import os
 import subprocess  # nosec B404
 import sys
@@ -54,31 +52,12 @@ def ensure_afdko_on_path() -> None:
         os.environ["PATH"] = os.pathsep.join([*missing, *paths])
 
 
-def _run_makeotf(args: list[str]) -> bool:
-    """
-    Run ``makeotf`` in this process. ``makeotf`` is a Python script, not an executable: an
-    application frozen with PyInstaller has no ``makeotf`` command to run.
-    """
-    from afdko import makeotf  # noqa: PLC0415
-
-    sink = io.StringIO()
-    try:
-        with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
-            code = makeotf.main(args)
-    except SystemExit as error:
-        code = error.code
-    return code in (None, 0)
-
-
-_IN_PROCESS: dict[str, Callable[[list[str]], bool]] = {"makeotf": _run_makeotf}
-
-
 def run_afdko_tool(args: list[str]) -> bool:
     """
     Run an AFDKO command line tool, with its output suppressed.
 
-    The executables are found as :func:`ensure_afdko_on_path` describes. ``makeotf`` runs in this
-    process. On Windows no console window is opened.
+    The executables are found as :func:`ensure_afdko_on_path` describes. On Windows no console
+    window is opened.
 
     :param args: The tool name followed by its arguments.
     :type args: list[str]
@@ -86,9 +65,6 @@ def run_afdko_tool(args: list[str]) -> bool:
     :rtype: bool
     """
     ensure_afdko_on_path()
-    in_process = _IN_PROCESS.get(args[0])
-    if in_process is not None:
-        return in_process(args[1:])
     try:
         # Fixed tool names; the arguments are file paths.
         subprocess.run(  # nosec B603

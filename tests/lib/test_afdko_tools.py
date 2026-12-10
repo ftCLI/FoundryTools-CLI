@@ -55,38 +55,6 @@ def test_failing_executable_returns_false(monkeypatch: pytest.MonkeyPatch) -> No
     assert not afdko_tools.run_afdko_tool(["tx"])
 
 
-@pytest.mark.parametrize(("result", "expected"), [(None, True), (0, True), (2, False)])
-def test_makeotf_runs_in_process(
-    monkeypatch: pytest.MonkeyPatch, result: int | None, expected: bool
-) -> None:
-    from afdko import makeotf
-
-    seen: list[list[str]] = []
-
-    def fake_main(args: list[str]) -> int | None:
-        seen.append(args)
-        print("makeotf output")
-        return result
-
-    def no_subprocess(*args: Any, **kwargs: Any) -> None:
-        raise AssertionError("makeotf must not run as a separate process")
-
-    monkeypatch.setattr(makeotf, "main", fake_main)
-    monkeypatch.setattr(afdko_tools.subprocess, "run", no_subprocess)
-    assert afdko_tools.run_afdko_tool(["makeotf", "-f", "a.pfa", "-o", "a.otf"]) is expected
-    assert seen == [["-f", "a.pfa", "-o", "a.otf"]]
-
-
-def test_makeotf_sys_exit_is_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    from afdko import makeotf
-
-    def fake_main(args: list[str]) -> None:
-        sys.exit(1)
-
-    monkeypatch.setattr(makeotf, "main", fake_main)
-    assert not afdko_tools.run_afdko_tool(["makeotf"])
-
-
 def test_hide_console_windows_does_nothing_off_windows(monkeypatch: pytest.MonkeyPatch) -> None:
     import cffsubr
 
