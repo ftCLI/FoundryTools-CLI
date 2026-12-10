@@ -28,8 +28,8 @@
 - New `OS2Table.set_monospaced_panose()`, used by `fix monospace`.
 - `GsubTable.get_feature_tags()` returns an empty set when the table has no `FeatureList` (it
   raised). `Font.get_features()` uses it for GSUB.
-- `Font.obfuscate_names()` writes through the `name` and `CFF` wrappers, so that their
-  `is_modified` reports the change.
+- `Font.obfuscate_names()` writes through the `name` and `CFF` wrappers, so that their `is_modified`
+  reports the change.
 - `CFFTable.set_names()` and `del_names()` have correct type hints (`str` and `bool` values).
 
 ## 3.0.1
