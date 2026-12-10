@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Library
+
+- `lib.utils.css_kit` is renamed `lib.utils.css_builder`. The old module still works and raises a
+  `DeprecationWarning`.
+- AFDKO tools: `set_afdko_bin_dir()` and the `FOUNDRYTOOLS_AFDKO_BIN` environment variable name the
+  folder of the AFDKO executables, which is searched first; applications frozen with PyInstaller
+  are searched in their bundle folder. `makeotf` (used by `hhea recalc-caret-offset`) runs in the
+  same process, so it works where there is no `makeotf` command.
+- On Windows, `run_afdko_tool()` no longer opens a console window, and the new
+  `hide_console_windows()` does the same for the tools that cffsubr and ttfautohint-py start. GUI
+  applications call it once at startup.
+
 ## 3.0.1
 
 ### All commands

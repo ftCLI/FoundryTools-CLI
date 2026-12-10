@@ -20,7 +20,7 @@ from foundrytools_cli.lib.app.var2static import (
 )
 from foundrytools_cli.lib.app.var2static import run as var2static
 from foundrytools_cli.lib.constants import T_DSIG, WOFF2_FLAVOR, WOFF_FLAVOR
-from foundrytools_cli.lib.utils.css_kit import WebFontEntry, write_css_kits
+from foundrytools_cli.lib.utils.css_builder import WebFontEntry, write_css_kits
 
 
 def _select_instance_coordinates(axes: list[Axis]) -> NamedInstance:
