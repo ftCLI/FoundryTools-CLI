@@ -41,12 +41,15 @@ class GsubTable(DefaultTbl):  # pylint: disable=too-few-public-methods
 
     def get_feature_tags(self) -> set[str]:
         """
-        Returns a list of all the feature tags in the font's GSUB table.
+        Returns the feature tags in the font's GSUB table.
 
-        :return: The feature tags.
-        :rtype: list[str]
+        :return: The feature tags (empty if the table has no ``FeatureList``).
+        :rtype: set[str]
         """
-        return {record.FeatureTag for record in self.table.table.FeatureList.FeatureRecord}
+        feature_list = self.table.table.FeatureList
+        if not feature_list:
+            return set()
+        return {record.FeatureTag for record in feature_list.FeatureRecord}
 
     # Name ID fields of the FeatureParams of ssXX (UINameID) and cvXX features.
     _UI_NAME_ID_ATTRS = (

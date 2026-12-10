@@ -770,6 +770,14 @@ class OS2Table(DefaultTbl):  # pylint: disable=too-many-public-methods, too-many
             )
         self.table.usUpperOpticalPointSize = value
 
+    def set_monospaced_panose(self) -> None:
+        """
+        Marks the font as monospaced in the PANOSE classification: ``bFamilyType`` 2 (Latin Text)
+        and ``bProportion`` 9 (Monospaced).
+        """
+        self.table.panose.bFamilyType = 2
+        self.table.panose.bProportion = 9
+
     def recalc_avg_char_width(self) -> int:
         """
         Recalculates the ``OS/2.xAvgCharWidth`` value.

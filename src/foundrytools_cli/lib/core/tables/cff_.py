@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from fontTools.cffLib import PrivateDict, TopDict
+from fontTools.misc.psCharStrings import SimpleT2Decompiler
 from fontTools.pens.recordingPen import RecordingPen
 from fontTools.pens.roundingPen import RoundingPen
 from fontTools.pens.t2CharStringPen import T2CharStringPen
@@ -194,12 +195,12 @@ class CFFTable(DefaultTbl):
                 values.append(None)
         return tuple(self.table.cff.fontNames), tuple(values)
 
-    def set_names(self, **kwargs: dict[str, str]) -> bool:
+    def set_names(self, **kwargs: str | None) -> bool:
         """
         Sets the ``cff.fontNames[0]`` and ``topDictIndex[0]`` values.
 
         :param kwargs: The values to set in the CFF table.
-        :type kwargs: dict[str, str]
+        :type kwargs: str | None
         :return: ``True`` if the names were changed, ``False`` otherwise.
         :rtype: bool
         """
@@ -238,12 +239,12 @@ class CFFTable(DefaultTbl):
         for attr_name, attr_value in names.items():
             setattr(self.top_dict, attr_name, attr_value)
 
-    def del_names(self, **kwargs: dict[str, str]) -> bool:
+    def del_names(self, **kwargs: bool | None) -> bool:
         """
         Deletes names from ``topDictIndex[0]`` using the provided keyword arguments.
 
         :param kwargs: The names to delete from the ``CFF`` table ``TopDict``.
-        :type kwargs: dict[str, str]
+        :type kwargs: bool | None
         :return: ``True`` if the names were changed, ``False`` otherwise.
         :rtype: bool
         """
@@ -294,6 +295,22 @@ class CFFTable(DefaultTbl):
                 old_value = str(getattr(top_dict, attr_name))
                 new_value = old_value.replace(old_string, new_string).replace("  ", " ").strip()
                 setattr(top_dict, attr_name, new_value)
+
+    def has_hints(self) -> bool:
+        """
+        Return ``True`` if any charstring contains hints (stems, hint masks or counter masks),
+        subroutines included.
+
+        :rtype: bool
+        """
+        cff = self.table.cff
+        for charstring in cff.topDictIndex[0].CharStrings.values():
+            private = charstring.private
+            decompiler = SimpleT2Decompiler(getattr(private, "Subrs", []), cff.GlobalSubrs, private)
+            decompiler.execute(charstring)
+            if decompiler.hintCount:
+                return True
+        return False
 
     def remove_hinting(self, drop_hinting_data: bool = False) -> None:
         """

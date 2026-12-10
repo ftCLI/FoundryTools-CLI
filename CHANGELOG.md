@@ -22,6 +22,15 @@
 - On Windows, `run_afdko_tool()` no longer opens a console window, and the new
   `hide_console_windows()` does the same for the tools that cffsubr and ttfautohint-py start. GUI
   applications call it once at startup.
+- `Font.remove_non_windows_names()` is replaced by `NameTable.keep_platforms(platform_ids)`
+  (`font.t_name.keep_platforms([3])`); the old method is not kept.
+- `otf_dehint.has_hints(font)` is now `CFFTable.has_hints()`.
+- New `OS2Table.set_monospaced_panose()`, used by `fix monospace`.
+- `GsubTable.get_feature_tags()` returns an empty set when the table has no `FeatureList` (it
+  raised). `Font.get_features()` uses it for GSUB.
+- `Font.obfuscate_names()` writes through the `name` and `CFF` wrappers, so that their
+  `is_modified` reports the change.
+- `CFFTable.set_names()` and `del_names()` have correct type hints (`str` and `bool` values).
 
 ## 3.0.1
 
