@@ -158,3 +158,17 @@ def test_ttf2otf_tx_with_target_upm(ttf_path: Path, tmp_path: Path) -> None:
     with TTFont(out / "test.otf") as font:
         assert font["head"].unitsPerEm == 2000
     assert sorted(p.name for p in out.iterdir()) == ["test.otf"]
+
+
+def test_hhea_recalc_caret_offset_keeps_web_flavor(otf_path: Path, tmp_path: Path) -> None:
+    woff2 = tmp_path / "italic.woff2"
+    with TTFont(otf_path) as font:
+        font["post"].italicAngle = -12.0
+        font.flavor = "woff2"
+        font.save(woff2)
+    out = tmp_path / "out"
+    result = _invoke("hhea", "recalc-caret-offset", woff2, "-out", out)
+    assert result.exit_code == 0, result.output
+    with TTFont(out / "italic.woff2") as font:
+        assert font.flavor == "woff2"
+        assert font["hhea"].caretOffset == -74

@@ -6,14 +6,16 @@
 
 - The caret offset is calculated in Python with the method of `makeotf`, instead of converting the
   font to Type 1 with `tx` and rebuilding it with `makeotf`: no AFDKO tools, no temporary files, and
-  much faster. The italic angle is read from the `post` table (makeotf used the CFF `ItalicAngle` of
-  PostScript fonts). On TrueType fonts the result can differ by 1 unit from the old one, because
-  `tx` merged some quadratic curves and dropped implied on-curve points. In the library,
-  `recalc_caret_offset.calc_caret_offset()` returns the value without changing the font, and
-  `RecalcCaretOffsetError` was removed.
+  much faster. The italic angle is read from the `post` table (makeotf used the CFF `ItalicAngle`
+  of PostScript fonts). On TrueType fonts the result can differ by 1 unit from the old one, because
+  `tx` merged some quadratic curves and dropped implied on-curve points.
 
 ### Library
 
+- `HheaTable.calc_caret_offset(italic_angle=None)` calculates the caret offset without changing the
+  font. The `lib.app.recalc_caret_offset` module and its `RecalcCaretOffsetError` were removed.
+- `HheaTable.calc_caret_slope_run(italic_angle)` used the angle of the `post` table even when an
+  angle was given.
 - `lib.utils.css_kit` is renamed `lib.utils.css_builder`; the old name is not kept.
 - AFDKO tools: `set_afdko_bin_dir()` names the folder of the AFDKO executables, which is searched
   first; applications frozen with PyInstaller are searched in their bundle folder.

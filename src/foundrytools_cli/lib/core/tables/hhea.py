@@ -1,11 +1,52 @@
 import math
 
 from fontTools.misc.roundTools import otRound
+from fontTools.pens.basePen import BasePen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._h_h_e_a import table__h_h_e_a
 
 from foundrytools_cli.lib.constants import T_HEAD, T_HHEA, T_POST
 from foundrytools_cli.lib.core.tables.default import DefaultTbl
+
+#: The glyphs that ``makeotf`` measures for the caret offset, in order of preference: O, Osmall,
+#: zerooldstyle.
+CARET_OFFSET_CODEPOINTS = (0x004F, 0xF76F, 0xF730)
+
+
+class _UprightEdgesPen(BasePen):
+    """
+    Collects the leftmost and rightmost on-curve point of a glyph shown upright, that is, with
+    its points sheared by the italic angle. Like ``makeotf``, only the end points of segments are
+    measured; quadratic curves are split at their implied on-curve points.
+    """
+
+    def __init__(self, glyph_set: object, tangent: float) -> None:
+        super().__init__(glyph_set)  # type: ignore[arg-type]
+        self.tangent = tangent
+        self.left = math.inf
+        # makeotf starts from 0 too: a glyph lying left of its origin has a right edge of 0.
+        self.right = 0.0
+
+    def _check(self, point: tuple[float, float]) -> None:
+        x = point[0] - point[1] * self.tangent
+        self.left = min(self.left, x)
+        self.right = max(self.right, x)
+
+    def _moveTo(self, pt: tuple[float, float]) -> None:
+        self._check(pt)
+
+    def _lineTo(self, pt: tuple[float, float]) -> None:
+        self._check(pt)
+
+    def _curveToOne(
+        self, pt1: tuple[float, float], pt2: tuple[float, float], pt3: tuple[float, float]
+    ) -> None:
+        self._check(pt3)
+
+
+def _round_half_away(value: float) -> int:
+    """Round half away from zero, as the ``RND`` macro of ``makeotf``."""
+    return int(value + 0.5) if value > 0 else int(value - 0.5)
 
 
 class HheaTable(DefaultTbl):
@@ -237,7 +278,42 @@ class HheaTable(DefaultTbl):
 
         if italic_angle == 0:
             return 0
-        return otRound(
-            math.tan(math.radians(-self.ttfont[T_POST].italicAngle))
-            * self.ttfont[T_HEAD].unitsPerEm
+        return otRound(math.tan(math.radians(-italic_angle)) * self.ttfont[T_HEAD].unitsPerEm)
+
+    def calc_caret_offset(self, italic_angle: int | float | None = None) -> int:
+        """
+        Calculate the ``caretOffset`` field of the ``hhea`` table with the method of ``makeotf``
+        (``calcCaretOffset`` in ``hotconv/hhea.c``): the glyph O (or Osmall, or zerooldstyle) is
+        sheared upright by the italic angle, and the offset is ``a - (a + b) / 2``, where ``a``
+        and ``b`` are its left and right side bearings measured on its on-curve points. Upright
+        fonts, and fonts without those glyphs, get 0.
+
+        :param italic_angle: The italic angle to use for the calculation. If ``None``, the italic
+            angle from the ``post`` table will be used.
+        :type italic_angle: Optional[Union[int, float]]
+        :return: The caret offset value.
+        :rtype: int
+        """
+
+        if italic_angle is None:
+            italic_angle = self.ttfont[T_POST].italicAngle
+
+        if italic_angle == 0:
+            return 0
+        cmap = self.ttfont.getBestCmap() or {}
+        glyph_name = next(
+            (cmap[codepoint] for codepoint in CARET_OFFSET_CODEPOINTS if codepoint in cmap), None
         )
+        if glyph_name is None:
+            return 0
+
+        glyph_set = self.ttfont.getGlyphSet()
+        glyph = glyph_set[glyph_name]
+        pen = _UprightEdgesPen(glyph_set, math.tan(math.radians(-italic_angle)))
+        glyph.draw(pen)
+        if pen.left == math.inf:
+            return 0
+
+        left_side_bearing = pen.left
+        right_side_bearing = glyph.width - pen.right
+        return _round_half_away(left_side_bearing - (left_side_bearing + right_side_bearing) / 2)
