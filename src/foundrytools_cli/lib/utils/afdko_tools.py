@@ -10,9 +10,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-#: Environment variable naming a folder that holds the AFDKO executables. It is searched first.
-AFDKO_BIN_ENV = "FOUNDRYTOOLS_AFDKO_BIN"
-
 #: ``creationflags`` that keep a child process from opening a console window on Windows.
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -37,8 +34,6 @@ def _scripts_dirs() -> list[str]:
     dirs: list[str] = []
     if _bin_dir is not None:
         dirs.append(str(_bin_dir))
-    if os.environ.get(AFDKO_BIN_ENV):
-        dirs.append(os.environ[AFDKO_BIN_ENV])
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
         dirs.append(str(sys._MEIPASS))
     dirs += [sysconfig.get_path("scripts"), str(Path(sys.executable).parent)]
@@ -48,11 +43,10 @@ def _scripts_dirs() -> list[str]:
 def ensure_afdko_on_path() -> None:
     """
     Put the folders where the AFDKO executables can be first on ``PATH``: the folder set with
-    :func:`set_afdko_bin_dir`, the one named by the ``FOUNDRYTOOLS_AFDKO_BIN`` environment
-    variable, the bundle folder of a frozen application, and the folder of the interpreter's
-    scripts. The latter is not always on ``PATH`` (a virtual environment that is not activated,
-    pipx, uv tool), and the AFDKO Python tools (``checkoutlinesufo``, ``makeotf``) run ``tx`` and
-    others through ``PATH``.
+    :func:`set_afdko_bin_dir`, the bundle folder of a frozen application, and the folder of the
+    interpreter's scripts. The latter is not always on ``PATH`` (a virtual environment that is not
+    activated, pipx, uv tool), and the AFDKO Python tools (``checkoutlinesufo``, ``makeotf``) run
+    ``tx`` and others through ``PATH``.
     """
     paths = os.environ.get("PATH", "").split(os.pathsep)
     missing = [d for d in _scripts_dirs() if d not in paths]

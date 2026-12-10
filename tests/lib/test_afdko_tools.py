@@ -15,17 +15,14 @@ def _reset_bin_dir() -> Any:
     afdko_tools.set_afdko_bin_dir(None)
 
 
-def test_bin_dir_and_env_come_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    env_dir = tmp_path / "env"
-    monkeypatch.setenv(afdko_tools.AFDKO_BIN_ENV, str(env_dir))
+def test_bin_dir_comes_first(tmp_path: Path) -> None:
     afdko_tools.set_afdko_bin_dir(tmp_path / "set")
     dirs = afdko_tools._scripts_dirs()
-    assert dirs[:2] == [str(tmp_path / "set"), str(env_dir)]
+    assert dirs[0] == str(tmp_path / "set")
     assert str(Path(sys.executable).parent) in dirs
 
 
 def test_frozen_bundle_dir_is_searched(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(afdko_tools.AFDKO_BIN_ENV, raising=False)
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
     assert afdko_tools._scripts_dirs()[0] == str(tmp_path)
