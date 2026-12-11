@@ -14,19 +14,19 @@ Usage: cli fix vertical-metrics [OPTIONS] INPUT_PATH
 Options:
   -m, --method [gf|bbox|keep-line-height]
                                   How the typo and hhea values are computed.
-                                  
+
                                   ``gf``: the Google Fonts scheme. The ascender is the top of
                                   Abreveacute (U+1EAE), or Agrave (U+00C0), in the tallest font or
                                   instance of the family; the descender is the deepest descender of
                                   the lowercase a-z.
-                                  
+
                                   ``bbox``: the family bounding box, the same as the win values.
-                                  
+
                                   ``keep-line-height``: keep each font's current line height, for
                                   families already in use. If USE_TYPO_METRICS is on, the typo line
                                   gap is split between ascender and descender; otherwise the typo
                                   values take the old win values.
-                                  
+
                                   With every method, the win values are set to the family bounding
                                   box, the line gaps to 0 and USE_TYPO_METRICS is turned on.
                                   [default: gf]
@@ -45,12 +45,12 @@ Options:
                                   1).
   -r, --recursive                 Recursively find font files both in input directory and its
                                   subdirectories.
-                                  
+
                                   Only applicable if ``INPUT_PATH`` is a directory.
   -out, --output-dir DIRECTORY    The directory where output files are to be saved.
-                                  
+
                                   If not specified, files will be saved to the same folder.
-                                  
+
                                   If the output directory doesn't exist, it will be created, as well
                                   as any missing parent directories.
   -ow, --overwrite / -no-ow, --no-overwrite
@@ -62,11 +62,11 @@ Options:
                                   ``CFF `` and ``head`` bounding boxes and the ``hhea``/``vhea``
                                   min/max values. With ``-no-rbb`` they are kept as they are.
   -rtb, --reorder-tables          Reorder the font's tables on save.
-                                  
+
                                   When this option is active, tables are sorted by tag on save
                                   (recommended by the OpenType specification).
   -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
-                                  
+
                                   By default, the original ``modified`` timestamp is kept.
   --dry-run                       Run the command and log the changes, without saving the fonts.
   -h, --help                      Show this message and exit.
