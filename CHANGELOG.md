@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### `ftcli run` (experimental)
+
+- New `ftcli run RECIPE INPUT_PATH`: run several operations of the catalog on each font, which is
+  opened and saved once. `RECIPE` is a JSON file,
+  `{"version": 1, "steps": [{"op": "fix.empty-notdef"}, {"op": "fix.italic-angle", "params": {"mode": 3}}]}`,
+  and the parameters have the names of the command line options. Steps that do not apply to a font
+  are skipped. It takes the options shared by every command (`-out`, `--dry-run`, ...). The help
+  lists the available operations. The recipe format may change in any release.
+
 ### `ftcli fix`
 
 - Every `fix` command except `vertical-metrics` is now built from the operations catalog. The
