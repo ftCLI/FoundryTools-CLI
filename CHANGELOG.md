@@ -10,6 +10,12 @@
   PostScript fonts). On TrueType fonts the result can differ by 1 unit from the old one, because
   `tx` merged some quadratic curves and dropped implied on-curve points.
 
+### `converter ttf2otf -m tx`
+
+- `sfntedit` is no longer used: the CFF table written by `tx` is inserted with fontTools, and the
+  temporary files go to a temporary folder instead of the output folder. The fonts written are the
+  same, byte for byte.
+
 ### Library
 
 - `HheaTable.calc_caret_offset(italic_angle=None)` calculates the caret offset without changing the
@@ -36,6 +42,11 @@
   callbacks and a `should_stop` callable; `process_font()`, `save_font()` and `output_path()` do the
   single steps. `SaveOptions` moved there from `cli.utils.task_runner`, and the commands'
   `TaskRunner` now runs on it, with the same output and exit codes.
+- New `lib.convert` module with the conversions of the `converter` commands, which now run on it:
+  `ttf_to_otf()`, `ttf_to_otf_tx()`, `otf_to_ttf()`, `sfnt_to_web()`, `export_instances()`,
+  `extract_collection()` and `converted_file_path()`. They report their steps through an `on_log`
+  callable instead of logging. `lib.batch.save_font()` and the `lib.convert` functions create a
+  missing output folder.
 
 ## 3.0.1
 

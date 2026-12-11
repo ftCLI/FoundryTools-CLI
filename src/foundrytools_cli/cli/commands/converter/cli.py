@@ -1,26 +1,21 @@
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import click
-from fontTools.misc.cliTools import makeOutputFileName
 from fontTools.ttLib.tables._f_v_a_r import Axis, NamedInstance
-from pathvalidate import sanitize_filename
 
-from foundrytools_cli.cli.commands.converter.ttf_to_otf import ttf2otf, ttf2otf_with_tx
 from foundrytools_cli.cli.utils import BaseCommand, choice_to_int_callback
 from foundrytools_cli.cli.utils.logger import log_exception, logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.cli.utils.timer import Timer
-from foundrytools_cli.lib import Font, FontFinder
-from foundrytools_cli.lib.app.var2static import (
-    BadInstanceError,
-    UpdateNameTableError,
-    Var2StaticError,
-    check_update_name_table,
-)
-from foundrytools_cli.lib.app.var2static import run as var2static
-from foundrytools_cli.lib.constants import T_DSIG, WOFF2_FLAVOR, WOFF_FLAVOR
+from foundrytools_cli.lib import Font, FontFinder, convert
+from foundrytools_cli.lib.constants import WOFF2_FLAVOR, WOFF_FLAVOR
 from foundrytools_cli.lib.utils.css_builder import WebFontEntry, write_css_kits
+
+
+def _log(level: str, message: str) -> None:
+    """Log the steps reported by :mod:`foundrytools_cli.lib.convert`."""
+    logger.log(level, message)
 
 
 def _select_instance_coordinates(axes: list[Axis]) -> NamedInstance:
@@ -80,22 +75,10 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
         overwrite: bool = True,
         reorder_tables: bool = False,
     ) -> None:
-        flavor = font.ttfont.flavor
-        suffix = ".ttf" if flavor is not None else ""
-        extension = font.get_file_ext() if flavor is not None else ".ttf"
-        out_file = font.get_file_path(
-            output_dir=output_dir, overwrite=overwrite, extension=extension, suffix=suffix
+        out_file = convert.converted_file_path(
+            font, ".ttf", output_dir=output_dir, overwrite=overwrite
         )
-
-        tolerance = tolerance / 1000 * font.t_head.units_per_em
-
-        logger.info("Converting to TTF...")
-        font.to_ttf(max_err=tolerance, reverse_direction=True)
-
-        if target_upm:
-            logger.info(f"Scaling UPM to {target_upm}...")
-            font.scale_upm(target_upm=target_upm)
-
+        convert.otf_to_ttf(font, tolerance=tolerance, target_upm=target_upm, on_log=_log)
         font.save(out_file, reorder_tables=reorder_tables)
         logger.success(f"File saved to {out_file}")
 
@@ -197,12 +180,51 @@ def ttf_to_otf(input_path: Path, **options: dict[str, Any]) -> None:
     Convert TrueType flavored fonts to PostScript flavored fonts.
     """
 
-    if options["mode"] == "tx":
+    mode = options.pop("mode")
+    if mode == "tx":
         options.pop("tolerance")
         options.pop("simplify")
-        task = ttf2otf_with_tx
-    else:
-        task = ttf2otf  # type: ignore
+
+    def task(
+        font: Font,
+        tolerance: float = 1.0,
+        simplify: int = 0,
+        target_upm: int | None = None,
+        correct_contours: bool = True,
+        check_outlines: bool = False,
+        subroutinize: bool = True,
+        recalc_hinting_data: bool = False,
+        output_dir: Path | None = None,
+        overwrite: bool = True,
+    ) -> None:
+        out_file = convert.converted_file_path(
+            font, ".otf", output_dir=output_dir, overwrite=overwrite
+        )
+        if mode == "tx":
+            convert.ttf_to_otf_tx(
+                font,
+                target_upm=target_upm,
+                correct_contours=correct_contours,
+                check_outlines=check_outlines,
+                recalc_hinting_data=recalc_hinting_data,
+                subroutinize=subroutinize,
+                on_log=_log,
+            )
+            font.save(out_file, reorder_tables=None)
+        else:
+            convert.ttf_to_otf(
+                font,
+                tolerance=tolerance,
+                simplify=simplify,
+                target_upm=target_upm,
+                correct_contours=correct_contours,
+                check_outlines=check_outlines,
+                recalc_hinting_data=recalc_hinting_data,
+                subroutinize=subroutinize,
+                on_log=_log,
+            )
+            font.save(out_file, reorder_tables=True)
+        logger.success(f"File saved to {out_file}")
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.save_if_modified = False
@@ -309,58 +331,20 @@ def sfnt_to_web(input_path: Path, **options: dict[str, Any]) -> None:  # noqa: C
         remove_non_windows_names: bool = False,
         remove_dsig: bool = False,
     ) -> None:
-        suffix = font.get_file_ext()
-        source_file = font.file
-
-        out_formats = [WOFF_FLAVOR, WOFF2_FLAVOR] if out_format is None else [out_format]
-
-        if remove_unused_glyphs:
-            logger.info("Removing unused glyphs...")
-            removed = font.remove_unused_glyphs()
-            logger.info(f"Removed {len(removed)} unused glyphs")
-
-        family = ""
-        if obfuscate_names:
-            logger.info("Obfuscating names...")
-            family, ps_name = font.obfuscate_names()
-            if source_file is not None:
-                source_file = source_file.with_name(ps_name + source_file.suffix)
-
+        entries = convert.sfnt_to_web(
+            font,
+            formats=[WOFF_FLAVOR, WOFF2_FLAVOR] if out_format is None else [out_format],
+            output_dir=output_dir,
+            overwrite=overwrite,
+            reorder_tables=reorder_tables,
+            remove_unused_glyphs=remove_unused_glyphs,
+            obfuscate_names=obfuscate_names,
+            remove_non_windows_names=remove_non_windows_names,
+            remove_dsig=remove_dsig,
+            on_log=_log,
+        )
         if css_kit:
-            family = family or font.t_name.get_best_family_name()
-            weight = int(font.t_os_2.table.usWeightClass) if "OS/2" in font.ttfont else 400
-            italic = font.flags.is_italic
-            features = font.get_features()
-
-        if remove_non_windows_names:
-            removed_names = font.t_name.keep_platforms([3])
-            logger.info(f"Removed {removed_names} non-Windows name records")
-
-        if remove_dsig and font.del_table(T_DSIG):
-            logger.info("Removed the DSIG table")
-
-        for flavor in out_formats:
-            logger.info(f"Converting to {flavor.upper()}")
-            if flavor == WOFF_FLAVOR:
-                font.to_woff()
-            else:
-                font.to_woff2()
-            out_file = font.get_file_path(
-                file=source_file, output_dir=output_dir, overwrite=overwrite, suffix=suffix
-            )
-            font.save(out_file, reorder_tables=reorder_tables)
-            logger.success(f"File saved to {out_file}")
-            if css_kit:
-                css_entries.append(
-                    WebFontEntry(
-                        file=out_file,
-                        format=flavor,
-                        family=family,
-                        weight=weight,
-                        italic=italic,
-                        features=features,
-                    )
-                )
+            css_entries.extend(entries)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_woff = True
@@ -415,44 +399,21 @@ def variable_to_static(input_path: Path, **options: dict[str, Any]) -> None:
         recalc_bboxes: bool = True,
         recalc_timestamp: bool = False,
     ) -> None:
+        instances = None
         if select_instance:
-            axes = var_font.t_fvar.table.axes
-            selected_instance = _select_instance_coordinates(axes)
-            requested_instances = [selected_instance]
-        else:
-            requested_instances = var_font.t_fvar.table.instances
-
-        if not requested_instances:
-            raise ValueError("No instances found in the variable font.")
-
-        if output_dir is None:
-            if var_font.file is None:
-                raise ValueError("Cannot determine the output directory.")
-            output_dir = var_font.file.parent
-
-        try:
-            check_update_name_table(var_font)
-            update_font_names = True
-        except UpdateNameTableError as e:
-            logger.warning(f"The name table cannot be updated: {e}")
-            update_font_names = False
-
-        for i, instance in enumerate(requested_instances, start=1):
-            logger.info(f"Exporting instance {i} of {len(requested_instances)}")
-            try:
-                static_font, file_name = var2static(var_font, instance, update_font_names, overlap)
-            except (BadInstanceError, Var2StaticError) as e:
-                log_exception(e)
-                continue
-
-            out_file = makeOutputFileName(
-                sanitize_filename(file_name), output_dir, overWrite=overwrite
-            )
-            static_font.ttfont.recalcBBoxes = recalc_bboxes
-            static_font.ttfont.recalcTimestamp = recalc_timestamp
-            static_font.save(out_file, reorder_tables=reorder_tables)
-            static_font.close()
-            logger.success(f"Static instance saved to {out_file}\n")
+            instances = [_select_instance_coordinates(var_font.t_fvar.table.axes)]
+        convert.export_instances(
+            var_font,
+            instances,
+            output_dir=output_dir,
+            overwrite=overwrite,
+            reorder_tables=reorder_tables,
+            overlap=overlap,
+            recalc_bboxes=recalc_bboxes,
+            recalc_timestamp=recalc_timestamp,
+            on_log=_log,
+            on_error=log_exception,
+        )
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_static = True
@@ -489,35 +450,25 @@ def ttc_to_sfnt(input_path: Path, **options: dict[str, Any]) -> None:
         found += 1
         timer_2.start()
         collection_file = Path(collection.fonts[0].reader.file.name)
-        output_dir = options.get("output_dir") or collection_file.parent
+        output_dir = cast(Path | None, options.get("output_dir")) or collection_file.parent
         logger.info(f"Converting {collection_file} ({len(collection.fonts)} fonts in collection)")
-        written: set[Path] = set()
-        for font in collection.fonts:
-            try:
-                font.recalcBBoxes = recalc_bboxes
-                font.recalcTimestamp = recalc_timestamp
-                font_wrapper = Font(font)
-                font_wrapper.ensure_postscript_name()
-                file_stem = sanitize_filename(font_wrapper.t_name.get_debug_name(6))
-                file_ext = font_wrapper.get_file_ext()
-                out_file = Path(
-                    makeOutputFileName(
-                        file_stem, outputDir=output_dir, overWrite=overwrite, extension=file_ext
-                    )
-                )
-                if out_file in written:
-                    # Another font of this collection has the same name: do not overwrite it.
-                    out_file = Path(
-                        makeOutputFileName(
-                            file_stem, outputDir=output_dir, overWrite=False, extension=file_ext
-                        )
-                    )
-                font_wrapper.save(out_file, reorder_tables=reorder_tables)
-                written.add(out_file)
-                logger.success(f"File saved to {out_file}")
-            except Exception as e:
-                log_exception(e)
-                failed += 1
+        errors: list[BaseException] = []
+
+        def on_error(e: BaseException, _errors: list[BaseException] = errors) -> None:
+            log_exception(e)
+            _errors.append(e)
+
+        convert.extract_collection(
+            collection,
+            output_dir=output_dir,
+            overwrite=overwrite,
+            reorder_tables=reorder_tables,
+            recalc_bboxes=recalc_bboxes,
+            recalc_timestamp=recalc_timestamp,
+            on_log=_log,
+            on_error=on_error,
+        )
+        failed += len(errors)
         collection.close()
         timer_2.stop()
         print()

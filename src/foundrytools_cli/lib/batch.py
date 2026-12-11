@@ -156,8 +156,8 @@ def output_path(font: Font, options: SaveOptions) -> Path:
 
 def save_font(font: Font, options: SaveOptions) -> Path:
     """
-    Save a font with ``options`` and return the output file. In a dry run nothing is written and
-    the file that would be written is returned.
+    Save a font with ``options`` and return the output file; a missing output folder is created.
+    In a dry run nothing is written and the file that would be written is returned.
 
     :param font: The font.
     :param options: The save options.
@@ -165,6 +165,7 @@ def save_font(font: Font, options: SaveOptions) -> Path:
     """
     out_file = output_path(font, options)
     if not options.dry_run:
+        out_file.parent.mkdir(parents=True, exist_ok=True)
         font.save(out_file, reorder_tables=options.reorder_tables)
     return out_file
 
