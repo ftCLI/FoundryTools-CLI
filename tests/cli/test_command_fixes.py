@@ -172,3 +172,20 @@ def test_hhea_recalc_caret_offset_keeps_web_flavor(otf_path: Path, tmp_path: Pat
     with TTFont(out / "italic.woff2") as font:
         assert font.flavor == "woff2"
         assert font["hhea"].caretOffset == -74
+
+
+def test_save_error_is_logged_and_fails(
+    ttf_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, log: list[str]
+) -> None:
+    from foundrytools_cli.lib.core.font import Font as LibFont
+
+    def broken_save(*_args: object, **_kwargs: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(LibFont, "save", broken_save)
+    result = CliRunner().invoke(
+        cli, ["os2", "set-attrs", "-wght", "700", str(ttf_path), "-out", str(tmp_path / "o")]
+    )
+    assert result.exit_code == 1
+    assert any("disk full" in message for message in log)
+    assert not any("File saved" in message for message in log)
