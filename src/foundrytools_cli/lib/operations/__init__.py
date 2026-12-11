@@ -1,0 +1,286 @@
+"""
+The catalog of font operations: each operation is described once, with its parameters, the fonts
+it applies to and the function that runs it, so that the command line options, a graphical form or
+a recipe can all be built from the same description.
+
+.. warning::
+
+    This API is provisional: it may change in any release, without deprecation, until a
+    graphical application uses it. The command line commands built from it are stable.
+
+.. code-block:: python
+
+    from foundrytools_cli.lib import Font
+    from foundrytools_cli.lib.operations import get_operation
+
+    operation = get_operation("fix.overlaps-bit")
+    with Font("MyFont.ttf") as font:
+        result = operation(font, mode="set")
+        for message in result.messages:
+            print(message.level, message.text, ", ".join(message.items))
+        if result.modified:
+            font.save("MyFont-fixed.ttf")
+
+Nothing here prints or logs: an operation returns its messages in an :class:`OperationResult`.
+"""
+
+import importlib
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any, cast
+
+from foundrytools_cli.lib.core.font import Font
+from foundrytools_cli.lib.utils.font_finder import FinderFilter
+
+__all__ = [
+    "Level",
+    "Message",
+    "Operation",
+    "OperationError",
+    "OperationResult",
+    "Param",
+    "all_operations",
+    "get_operation",
+    "register",
+]
+
+# The modules that define operations, imported the first time the catalog is read.
+_MODULES = ("fix",)
+_REGISTRY: dict[str, "Operation"] = {}
+
+
+class OperationError(Exception):
+    """Raised for an unknown operation or invalid parameter values."""
+
+
+class Level(StrEnum):
+    """The level of a message, with the names used by the ``ftcli`` logger."""
+
+    INFO = "INFO"
+    SUCCESS = "SUCCESS"
+    WARNING = "WARNING"
+    ERROR = "ERROR"
+
+
+@dataclass(frozen=True)
+class Message:
+    """
+    A message from an operation.
+
+    :param level: The level of the message.
+    :param text: The text. When ``items`` is not empty, it is followed by ``": "`` and the items.
+    :param items: Names (usually glyph names) the message is about, shown as a list.
+    """
+
+    level: Level
+    text: str
+    items: tuple[str, ...] = ()
+
+    def __str__(self) -> str:
+        return f"{self.text}: {', '.join(self.items)}" if self.items else self.text
+
+
+@dataclass
+class OperationResult:
+    """What an operation did to a font: whether it changed it, and its messages."""
+
+    modified: bool = False
+    messages: list[Message] = field(default_factory=list)
+
+    def info(self, text: str, items: tuple[str, ...] | list[str] = ()) -> None:
+        """Add an informational message."""
+        self.messages.append(Message(Level.INFO, text, tuple(items)))
+
+    def warning(self, text: str, items: tuple[str, ...] | list[str] = ()) -> None:
+        """Add a warning."""
+        self.messages.append(Message(Level.WARNING, text, tuple(items)))
+
+    def error(self, text: str, items: tuple[str, ...] | list[str] = ()) -> None:
+        """Add an error: the font counts as failed."""
+        self.messages.append(Message(Level.ERROR, text, tuple(items)))
+
+    @property
+    def failed(self) -> bool:
+        """True when an error message was added."""
+        return any(m.level is Level.ERROR for m in self.messages)
+
+
+@dataclass(frozen=True)
+class Param:  # pylint: disable=too-many-instance-attributes
+    """
+    A parameter of an operation.
+
+    :param name: The keyword argument name (``min_slant``).
+    :param type: ``bool``, ``int``, ``float`` or ``str``.
+    :param default: The default value. ``None`` with ``required=False`` means "not set".
+    :param help: The help text.
+    :param choices: The accepted values, for a ``str`` parameter.
+    :param min: The minimum value, for a number.
+    :param max: The maximum value, for a number.
+    :param required: The value must be given.
+    :param flags: The command line spellings (``("-m", "--mode")``). By default, ``--`` and the
+        name with dashes.
+    :param show_default: Show the default value in the command line help.
+    """
+
+    name: str
+    type: type
+    default: Any = None
+    help: str = ""
+    choices: tuple[str, ...] | None = None
+    min: float | None = None
+    max: float | None = None
+    required: bool = False
+    flags: tuple[str, ...] = ()
+    show_default: bool = True
+
+    @property
+    def cli_flags(self) -> tuple[str, ...]:
+        """The command line spellings of the parameter."""
+        return self.flags or ("--" + self.name.replace("_", "-"),)
+
+    def check(self, value: Any) -> Any:
+        """
+        Return the value, converted from ``int`` to ``float`` where needed.
+
+        :raises OperationError: If the value has the wrong type or is out of range.
+        """
+        if value is None:
+            if self.required:
+                raise OperationError(f"{self.name}: a value is required")
+            return None
+        if self.type is float and isinstance(value, int) and not isinstance(value, bool):
+            value = float(value)
+        # bool is a subclass of int: refuse true/false where a number is expected.
+        if not isinstance(value, self.type) or (self.type is not bool and isinstance(value, bool)):
+            raise OperationError(f"{self.name}: expected {self.type.__name__}, got {value!r}")
+        if self.choices is not None and value not in self.choices:
+            raise OperationError(f"{self.name}: {value!r} is not one of {', '.join(self.choices)}")
+        number = cast(float, value)
+        if self.min is not None and number < self.min:
+            raise OperationError(f"{self.name}: {value!r} is less than {self.min}")
+        if self.max is not None and number > self.max:
+            raise OperationError(f"{self.name}: {value!r} is greater than {self.max}")
+        return value
+
+
+@dataclass(frozen=True)
+class Operation:  # pylint: disable=too-many-instance-attributes
+    """
+    An operation on one font.
+
+    :param id: ``group.name``, as on the command line (``fix.overlaps-bit``).
+    :param run: Called as ``run(font, **params)`` with every parameter; returns the result.
+    :param description: The full description, the first sentence being the summary. By default,
+        the docstring of ``run``.
+    :param params: The parameters.
+    :param truetype_only: Only TrueType-flavored fonts (``glyf`` outlines).
+    :param cff_only: Only PostScript-flavored fonts (``CFF``/``CFF2`` outlines).
+    :param static_only: Only static fonts.
+    :param variable_only: Only variable fonts.
+    """
+
+    id: str
+    run: Callable[..., OperationResult]
+    description: str = ""
+    params: tuple[Param, ...] = ()
+    truetype_only: bool = False
+    cff_only: bool = False
+    static_only: bool = False
+    variable_only: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.description:
+            object.__setattr__(self, "description", self.run.__doc__ or "")
+
+    @property
+    def group(self) -> str:
+        """The group of the operation (``fix``)."""
+        return self.id.partition(".")[0]
+
+    @property
+    def name(self) -> str:
+        """The name of the operation in its group (``overlaps-bit``)."""
+        return self.id.partition(".")[2]
+
+    def finder_filter(self) -> FinderFilter:
+        """A filter that leaves out the fonts the operation does not apply to."""
+        return FinderFilter(
+            filter_out_ps=self.truetype_only,
+            filter_out_tt=self.cff_only,
+            filter_out_variable=self.static_only,
+            filter_out_static=self.variable_only,
+        )
+
+    def not_applicable_reason(self, font: Font) -> str | None:
+        """Why the operation does not apply to a font, or None if it does."""
+        if self.truetype_only and not font.is_tt:
+            return "TrueType fonts only"
+        if self.cff_only and not font.is_ps:
+            return "PostScript fonts only"
+        if self.static_only and font.is_variable:
+            return "static fonts only"
+        if self.variable_only and not font.is_variable:
+            return "variable fonts only"
+        return None
+
+    def bind(self, **values: Any) -> dict[str, Any]:
+        """
+        Return every parameter, with the given values and the defaults of the others.
+
+        :raises OperationError: For an unknown parameter or an invalid value.
+        """
+        known = {p.name: p for p in self.params}
+        unknown = set(values) - set(known)
+        if unknown:
+            raise OperationError(f"{self.id}: unknown parameter(s) {', '.join(sorted(unknown))}")
+        try:
+            return {
+                name: param.check(values.get(name, param.default)) for name, param in known.items()
+            }
+        except OperationError as e:
+            raise OperationError(f"{self.id}: {e}") from e
+
+    def __call__(self, font: Font, **values: Any) -> OperationResult:
+        """Check the values and run the operation on a font."""
+        return self.run(font, **self.bind(**values))
+
+
+def register(operation: Operation) -> Operation:
+    """
+    Add an operation to the catalog.
+
+    :raises OperationError: If an operation with the same id is already registered.
+    """
+    if operation.id in _REGISTRY:
+        raise OperationError(f"Operation {operation.id} is already registered")
+    _REGISTRY[operation.id] = operation
+    return operation
+
+
+def _load() -> None:
+    for module in _MODULES:
+        importlib.import_module(f"{__name__}.{module}")
+
+
+def all_operations(group: str | None = None) -> list[Operation]:
+    """The operations of the catalog, or of one group, sorted by id."""
+    _load()
+    return sorted(
+        (op for op in _REGISTRY.values() if group is None or op.group == group),
+        key=lambda op: op.id,
+    )
+
+
+def get_operation(operation_id: str) -> Operation:
+    """
+    Return an operation by id.
+
+    :raises OperationError: If there is no such operation.
+    """
+    _load()
+    try:
+        return _REGISTRY[operation_id]
+    except KeyError:
+        raise OperationError(f"Unknown operation {operation_id}") from None

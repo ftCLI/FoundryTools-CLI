@@ -6,48 +6,17 @@ import click
 
 from foundrytools_cli.cli.utils import BaseCommand
 from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.operations import command_from
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.app.fix_vertical_metrics import Method as VerticalMetricsMethod
+from foundrytools_cli.lib.operations import all_operations
 
 cli = click.Group(help="Fix font errors.")
 
-
-@cli.command("duplicate-components", cls=BaseCommand)
-def fix_duplicate_components(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Remove duplicate components.
-
-    fontbakery check id: com.google.fonts/check/glyf_non_transformed_duplicate_components
-
-    Rationale:
-
-    There have been cases in which fonts had faulty double quote marks, with each of them
-    containing two single quote marks as components with the same x, y coordinates which makes
-    them visually look like single quote marks.
-
-    This check ensures that glyphs do not contain duplicate components which have the same x,
-    y coordinates.
-
-    Fixing procedure:
-
-    * Remove duplicate components which have the same x,y coordinates.
-    """
-
-    def task(font: Font) -> bool:
-        fixed_glyphs = font.t_glyf.remove_duplicate_components()
-
-        if fixed_glyphs:
-            logger.opt(colors=True).info(
-                f"Removed duplicate components from: <lc>{', '.join(sorted(fixed_glyphs))}</lc>"
-            )
-            return True
-
-        return False
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.filter.filter_out_ps = True
-    runner.run()
+# Commands built from the operations catalog.
+for _operation in all_operations("fix"):
+    cli.add_command(command_from(_operation))
 
 
 @cli.command("empty-notdef", cls=BaseCommand)
@@ -432,61 +401,6 @@ def fix_nested_components(input_path: Path, **options: dict[str, Any]) -> None:
             )
             return True
         return False
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.filter.filter_out_ps = True
-    runner.run()
-
-
-@cli.command("overlaps-bit", cls=BaseCommand)
-@click.option(
-    "-m",
-    "--mode",
-    type=click.Choice(["both", "set", "clear"]),
-    default="both",
-    show_default=True,
-    help="""
-    ``set``: only set the flag on glyphs with overlaps. ``clear``: only clear it on glyphs without
-    overlaps. ``both``: do both.
-    """,
-)
-def fix_overlaps_bit(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Set the overlap flag on the glyphs with overlapping contours, and clear it on the others.
-
-    fontbakery/fontspector check id: overlaps_bit (no-overlaps-bit, overlaps-bit-set)
-
-    Rationale:
-
-    Fonts whose glyphs contain overlapping paths should have the overlaps bit set correctly to
-    avoid rendering errors (see https://github.com/google/fonts/issues/11120). This should
-    normally be done by the font compiler, but some compilers do not correctly set the bit, or
-    set it on every glyph.
-
-    Fixing procedure:
-
-    * Draw every glyph (components included) and compare its non-zero and even-odd fills: they
-      differ when two contours wound in the same direction overlap. Variable fonts are checked at
-      the default location and at the peak of every gvar region.
-    * Set OVERLAP_SIMPLE (first point of simple glyphs) or OVERLAP_COMPOUND (first component of
-      composite glyphs) on the glyphs with overlaps, and clear it on the others.
-    """
-
-    def task(font: Font, mode: str = "both") -> bool:
-        flag_set, flag_cleared = font.t_glyf.fix_overlap_flags(
-            set_missing=mode in ("both", "set"), clear_unneeded=mode in ("both", "clear")
-        )
-        if flag_set:
-            logger.opt(colors=True).info(
-                f"Overlap flag set on {len(flag_set)} glyphs: "
-                f"<lc>{', '.join(sorted(flag_set))}</lc>"
-            )
-        if flag_cleared:
-            logger.opt(colors=True).info(
-                f"Overlap flag cleared on {len(flag_cleared)} glyphs: "
-                f"<lc>{', '.join(sorted(flag_cleared))}</lc>"
-            )
-        return bool(flag_set or flag_cleared)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_ps = True
