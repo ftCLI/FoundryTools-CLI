@@ -64,3 +64,14 @@ def test_command_from(fonts_dir: Path, tmp_path: Path, log: list[str]) -> None:
 
     result = runner.invoke(command, [str(fonts_dir), "--size", "0"])
     assert result.exit_code == 2
+
+
+def test_log_result_values(log: list[str]) -> None:
+    from foundrytools_cli.cli.utils.operations import log_result
+
+    result = OperationResult()
+    result.info("italic_angle", old="-12.0", new="0.0")
+    result.info("is_italic", old="False")
+    result.warning("Glyphs <a>", ["x<y"])
+    log_result(result)
+    assert log[-3:] == ["italic_angle: -12.0 -> 0.0", "is_italic: False -> OK", "Glyphs <a>: x<y"]

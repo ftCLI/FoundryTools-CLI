@@ -71,13 +71,19 @@ class Message:
     :param level: The level of the message.
     :param text: The text. When ``items`` is not empty, it is followed by ``": "`` and the items.
     :param items: Names (usually glyph names) the message is about, shown as a list.
+    :param old: For a checked value (``text`` is its name): the value found.
+    :param new: The value written, or None when the value found was correct.
     """
 
     level: Level
     text: str
     items: tuple[str, ...] = ()
+    old: str | None = None
+    new: str | None = None
 
     def __str__(self) -> str:
+        if self.old is not None:
+            return f"{self.text}: {self.old} -> {'OK' if self.new is None else self.new}"
         return f"{self.text}: {', '.join(self.items)}" if self.items else self.text
 
 
@@ -88,17 +94,35 @@ class OperationResult:
     modified: bool = False
     messages: list[Message] = field(default_factory=list)
 
-    def info(self, text: str, items: tuple[str, ...] | list[str] = ()) -> None:
+    def info(
+        self,
+        text: str,
+        items: tuple[str, ...] | list[str] = (),
+        old: str | None = None,
+        new: str | None = None,
+    ) -> None:
         """Add an informational message."""
-        self.messages.append(Message(Level.INFO, text, tuple(items)))
+        self.messages.append(Message(Level.INFO, text, tuple(items), old, new))
 
-    def warning(self, text: str, items: tuple[str, ...] | list[str] = ()) -> None:
+    def warning(
+        self,
+        text: str,
+        items: tuple[str, ...] | list[str] = (),
+        old: str | None = None,
+        new: str | None = None,
+    ) -> None:
         """Add a warning."""
-        self.messages.append(Message(Level.WARNING, text, tuple(items)))
+        self.messages.append(Message(Level.WARNING, text, tuple(items), old, new))
 
-    def error(self, text: str, items: tuple[str, ...] | list[str] = ()) -> None:
+    def error(
+        self,
+        text: str,
+        items: tuple[str, ...] | list[str] = (),
+        old: str | None = None,
+        new: str | None = None,
+    ) -> None:
         """Add an error: the font counts as failed."""
-        self.messages.append(Message(Level.ERROR, text, tuple(items)))
+        self.messages.append(Message(Level.ERROR, text, tuple(items), old, new))
 
     @property
     def failed(self) -> bool:

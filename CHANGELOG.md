@@ -2,14 +2,25 @@
 
 ## Unreleased
 
+### `ftcli fix`
+
+- Every `fix` command except `vertical-metrics` is now built from the operations catalog. The
+  options and the help are unchanged.
+- `fix monospace` no longer fails on fonts without a `GDEF` table.
+- `fix empty-notdef` shows its warnings ("The '.notdef' glyph is not empty") through the `ftcli`
+  logger, like the other commands, instead of as plain text.
+- `fix unreachable-glyphs` and `fix transformed-components` list the glyphs sorted by name and
+  highlighted, like the other `fix` commands. Before, the order changed from run to run.
+
 ### Library
 
 - New `lib.operations` (provisional API, it may change without deprecation): a catalog of font
   operations. Each `Operation` has an id (`fix.overlaps-bit`), a description, typed parameters
   (`Param`), the fonts it applies to and the function that runs it, which returns an
   `OperationResult` (changed or not, and the messages) instead of logging. `get_operation()` and
-  `all_operations()` read the catalog. `fix duplicate-components` and `fix overlaps-bit` are the
-  first commands built from it; their options, help and output are unchanged.
+  `all_operations()` read the catalog. `lib.operations.fix` has the `fix` operations (all but
+  `vertical-metrics`, which works on whole families). A `Message` can report a checked value (`old`,
+  and `new` when it was changed), as `fix italic-angle` does.
 
 ## 3.1.0
 
