@@ -94,3 +94,13 @@ def test_var2static(vf_path: Path, tmp_path: Path, output_in_input_dir: bool) ->
     _run(*args)
     statics = [p for p in out.iterdir() if p.name != vf_path.name]
     assert len(statics) == 1
+
+
+def test_otf2ttf_autohint(otf_path: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    _run("otf2ttf", str(otf_path), "-out", str(out))
+    with TTFont(out / "test.ttf") as font:
+        assert "fpgm" not in font
+    _run("otf2ttf", str(otf_path), "-out", str(out), "--autohint", "-ow")
+    with TTFont(out / "test.ttf") as font:
+        assert "fpgm" in font
