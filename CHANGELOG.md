@@ -19,8 +19,8 @@
   (`Param`), the fonts it applies to and the function that runs it, which returns an
   `OperationResult` (changed or not, and the messages) instead of logging. `get_operation()` and
   `all_operations()` read the catalog. `lib.operations.fix` has the `fix` operations (all but
-  `vertical-metrics`, which works on whole families). A `Message` can report a checked value
-  (`old`, and `new` when it was changed), as `fix italic-angle` does.
+  `vertical-metrics`, which works on whole families). A `Message` can report a checked value (`old`,
+  and `new` when it was changed), as `fix italic-angle` does.
 
 ## 3.1.0
 
