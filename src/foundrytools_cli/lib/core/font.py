@@ -96,6 +96,7 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         self._ttfont: TTFont | None = None
         self._modified = False
         self._init_font(font_source, lazy, recalc_bboxes, recalc_timestamp)
+        self._initial_tags = self._table_tags()
         self._init_tables()  # Ensure tables are initialized before flags
         self.flags = StyleFlags(self)
 
@@ -228,6 +229,37 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         :rtype: bool
         """
         return self._modified or any(table.is_modified for table in self._loaded_tables())
+
+    def _table_tags(self) -> set[str]:
+        return set(self.ttfont.keys()) - {"GlyphOrder"}
+
+    def changes(self) -> dict[str, list[str]]:
+        """
+        Describe how the font changed since it was loaded, table by table: tables added or
+        removed, and for the tables changed through their wrappers (``font.t_os_2``...) the values
+        changed (``usWeightClass: 400 -> 500``), or only ``changed`` for the tables that are not
+        compared value by value (``CFF``, ``glyf``, ``GSUB``, ``GDEF``).
+
+        Changes made to ``font.ttfont`` directly, or before the ``TTFont`` was replaced, are not
+        described: then a ``"*"`` entry says that the font changed.
+
+        :return: The lines of each table tag, sorted by tag; empty if nothing changed.
+        """
+        tags = self._table_tags()
+        report: dict[str, list[str]] = {}
+        for tag in sorted(tags - self._initial_tags):
+            report[tag] = ["added"]
+        for tag in sorted(self._initial_tags - tags):
+            report[tag] = ["removed"]
+        for table in self._loaded_tables():
+            tag = table.table.tableTag
+            if tag not in report:
+                lines = table.changes()
+                if lines:
+                    report[tag] = lines
+        if not report and self.is_modified:
+            report["*"] = ["changed"]
+        return dict(sorted(report.items()))
 
     def mark_modified(self) -> None:
         """Flag the font as modified, e.g. after changing ``self.ttfont`` directly."""

@@ -2,6 +2,7 @@ from pathlib import Path
 
 from pathvalidate import sanitize_filename, sanitize_filepath
 
+from foundrytools_cli.cli.commands.utils.simulated_files import SimulatedFiles
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.constants import T_HEAD, T_NAME
@@ -77,6 +78,7 @@ def main(
     sort_by_extension: bool = False,
     delete_empty_directories: bool = False,
     dry_run: bool = False,
+    files: SimulatedFiles | None = None,
 ) -> None:
     """
     Organizes the given font files based on specified sorting options.
@@ -90,6 +92,8 @@ def main(
         delete_empty_directories (bool, optional): Whether to delete empty directories after moving
             the font file. Defaults to False.
         dry_run (bool, optional): Only log where the font would be moved. Defaults to False.
+        files (SimulatedFiles, optional): In a dry run, the files of the batch as the real run
+            would leave them, so that conflicts between fonts of the batch are reported.
 
     Raises:
         AttributeError: If the font file is None.
@@ -111,14 +115,17 @@ def main(
             out_dir.mkdir(parents=True, exist_ok=True)
 
         new_file = font.get_file_path(file=out_dir.joinpath(font.file.name), overwrite=True)
+        simulated = dry_run and files is not None
 
         if font.file == new_file:
             logger.skip("No changes made")  # type: ignore
-        elif new_file.exists():
+        elif files.exists(new_file) if simulated and files is not None else new_file.exists():
             logger.opt(colors=True).warning(
                 f"<red>{new_file.relative_to(base_dir)}</> already exists"
             )
         elif dry_run:
+            if files is not None:
+                files.move(font.file, new_file)
             logger.opt(colors=True).info(
                 f"Dry run: {font.file.relative_to(base_dir)} <magenta>--></> "
                 f"<green>{new_file.relative_to(base_dir)}</>"

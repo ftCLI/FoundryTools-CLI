@@ -43,7 +43,7 @@ def subroutinize_flag() -> Callable:
     return make_options(_subroutinize_flag)
 
 
-@cli.command("autohint", cls=BaseCommand)
+@cli.command("autohint", cls=BaseCommand, dry_run=False)
 @click.option(
     "-ac",
     "--allow-changes",
@@ -122,7 +122,7 @@ def autohint(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
-@cli.command("dehint", cls=BaseCommand)
+@cli.command("dehint", cls=BaseCommand, dry_run=False)
 @click.option(
     "-dh",
     "--drop-hinting-data",
@@ -154,7 +154,7 @@ def dehint(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
-@cli.command("subr", cls=BaseCommand)
+@cli.command("subr", cls=BaseCommand, dry_run=False)
 def subr(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Subroutinize OpenType-PS fonts with ``cffsubr``.
@@ -169,7 +169,7 @@ def subr(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
-@cli.command("desubr", cls=BaseCommand)
+@cli.command("desubr", cls=BaseCommand, dry_run=False)
 def desubr(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Desubroutinize OpenType-PS fonts with ``cffsubr``.
@@ -184,7 +184,7 @@ def desubr(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
-@cli.command("check-outlines", cls=BaseCommand)
+@cli.command("check-outlines", cls=BaseCommand, dry_run=False)
 @subroutinize_flag()
 def check_outlines(input_path: Path, **options: dict[str, Any]) -> None:
     """
@@ -208,7 +208,7 @@ def check_outlines(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
-@cli.command("round-coordinates", cls=BaseCommand)
+@cli.command("round-coordinates", cls=BaseCommand, dry_run=False)
 @click.option(
     "-dh",
     "--drop-hinting-data",
@@ -255,7 +255,7 @@ def _log_stems_result(result: otf_recalc_stems.StemsResult, report: bool) -> Non
             logger.info(f"  {group.width}: {group.count}, {' '.join(sorted(group.glyphs))}")
 
 
-@cli.command("recalc-stems", cls=BaseCommand)
+@cli.command("recalc-stems", cls=BaseCommand, dry_run=False)
 @click.option(
     "-all",
     "--report-all-stems",
@@ -460,7 +460,7 @@ def _parse_zone(ctx: click.Context, param: click.Parameter, value: tuple[str, ..
     return zones
 
 
-@cli.command("recalc-zones", cls=BaseCommand)
+@cli.command("recalc-zones", cls=BaseCommand, dry_run=False)
 @click.option(
     "--replace",
     is_flag=True,

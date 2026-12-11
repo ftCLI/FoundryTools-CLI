@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- The `ttf` and `otf` commands no longer have `--dry-run`, like the `converter` commands.
+- `assistant init -q` is now `-y`/`--yes` (overwrite existing files without asking), so it no longer
+  clashes with `ftcli -q`. There is no alias for the old option.
+
+### `--dry-run`
+
+- A dry run now says where each font would be saved ("Dry run: would be saved to ...") and lists
+  what would change, table by table (for example `OS/2 usWeightClass: 400 -> 500`, the `name` and
+  `cmap` records added, removed or changed, the tables added or removed). The same list is logged
+  at debug level by normal runs with `ftcli --debug`.
+- The output folder given with `-out` is no longer created by a dry run.
+- `utils font-renamer` and `utils font-organizer` with `--dry-run` now see the names taken by the
+  earlier fonts of the same batch, so they report the same conflicts as a real run.
+- New `utils sync-timestamps --dry-run`: log the current and the new timestamps without changing
+  them.
+
 ### `ftcli run` (experimental)
 
 - New `ftcli run RECIPE INPUT_PATH`: run several operations of the catalog on each font, which is

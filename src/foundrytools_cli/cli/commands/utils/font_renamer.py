@@ -4,6 +4,7 @@ from pathlib import Path
 
 from pathvalidate import sanitize_filename
 
+from foundrytools_cli.cli.commands.utils.simulated_files import SimulatedFiles
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.lib import Font
 
@@ -116,9 +117,14 @@ def _get_file_stem(font: Font, source: int = 1) -> str:
     return sanitize_filename(file_name, platform="auto")
 
 
-def main(font: Font, source: int = 1, dry_run: bool = False) -> None:
+def main(
+    font: Font, source: int = 1, dry_run: bool = False, files: SimulatedFiles | None = None
+) -> None:
     """
     Renames the given font files.
+
+    :param files: In a dry run, the files of the batch as the real run would leave them, so that
+        two fonts that would get the same name are reported as in the real run.
     """
     if font.file is None:
         raise AttributeError("Font file is None")
@@ -140,12 +146,15 @@ def main(font: Font, source: int = 1, dry_run: bool = False) -> None:
         logger.skip(f"{old_file.name} is already named correctly")  # type: ignore
         return
 
-    if new_file.exists():
+    exists = files.exists(new_file) if dry_run and files is not None else new_file.exists()
+    if exists:
         logger.warning(f"Another file named {new_file.name} already exists")
         logger.skip(f"{old_file.name} was not renamed")  # type: ignore
         return
 
     if dry_run:
+        if files is not None:
+            files.move(old_file, new_file)
         logger.info(f"Dry run: {old_file.name} --> {new_file.name}")
         return
 

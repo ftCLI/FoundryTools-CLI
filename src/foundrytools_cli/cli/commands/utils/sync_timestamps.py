@@ -63,9 +63,28 @@ def _get_folder_timestamps(
     return folder_timestamps
 
 
-def _set_timestamps(path_timestamps: dict[Path, tuple[int, int]]) -> None:
+def _log_planned_timestamps(path: Path, timestamps: tuple[int, int]) -> None:
+    """Log the current and the new modified timestamp (and created timestamp on Windows)."""
+    current_mtime = int(path.stat().st_mtime) - epoch_diff
+    if platform.system() == "Windows":
+        current_ctime = int(path.stat().st_ctime) - epoch_diff
+        logger.info(
+            f"Dry run: created timestamp  : {timestampToString(current_ctime)} -> "
+            f"{timestampToString(timestamps[0])}"
+        )
+    logger.info(
+        f"Dry run: modified timestamp : {timestampToString(current_mtime)} -> "
+        f"{timestampToString(timestamps[1])}"
+    )
+
+
+def _set_timestamps(path_timestamps: dict[Path, tuple[int, int]], dry_run: bool = False) -> None:
     for path, timestamps in path_timestamps.items():
         logger.opt(colors=True).info(f"Current path: <light-cyan>{path}</>")
+        if dry_run:
+            _log_planned_timestamps(path, timestamps)
+            print()
+            continue
 
         # Set the file creation time on Windows. Figure out a way to do this on other platforms.
         if platform.system() == "Windows":
@@ -97,10 +116,10 @@ def _set_mtime_and_atime(path: Path, timestamp: int) -> None:
         logger.error(f"Error setting file timestamps: {e}")
 
 
-def main(input_path: Path, recursive: bool = False) -> None:
+def main(input_path: Path, recursive: bool = False, dry_run: bool = False) -> None:
     """
     Aligns files created and modified timestamps with the created and modified values stored in the
-    head table.
+    head table. With ``dry_run``, only logs the current and the new timestamps.
     """
 
     logger.info("Collecting file and folder timestamps...")
@@ -112,5 +131,5 @@ def main(input_path: Path, recursive: bool = False) -> None:
     folders = {file.parent for file in file_timestamps}
     folder_timestamps = _get_folder_timestamps(folders, file_timestamps)
 
-    _set_timestamps(file_timestamps)
-    _set_timestamps(folder_timestamps)
+    _set_timestamps(file_timestamps, dry_run=dry_run)
+    _set_timestamps(folder_timestamps, dry_run=dry_run)

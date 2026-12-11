@@ -6,6 +6,7 @@ import click
 
 from foundrytools_cli.cli.utils import choice_to_int_callback, make_options
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
+from foundrytools_cli.lib import Font
 
 
 def recursive_flag() -> Callable:
@@ -68,7 +69,13 @@ def font_renamer(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Renames the given font files.
     """
-    from foundrytools_cli.cli.commands.utils.font_renamer import main as task
+    from foundrytools_cli.cli.commands.utils.font_renamer import main
+    from foundrytools_cli.cli.commands.utils.simulated_files import SimulatedFiles
+
+    files = SimulatedFiles()
+
+    def task(font: Font, source: int = 1, dry_run: bool = False) -> None:
+        main(font, source=source, dry_run=dry_run, files=files)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.save_if_modified = False
@@ -110,7 +117,30 @@ def font_organizer(input_path: Path, **options: dict[str, Any]) -> None:
     # This is a workaround to make the task work with the current TaskRunner
     options["in_path"] = cast(Any, input_path)
 
-    from foundrytools_cli.cli.commands.utils.font_organizer import main as task
+    from foundrytools_cli.cli.commands.utils.font_organizer import main
+    from foundrytools_cli.cli.commands.utils.simulated_files import SimulatedFiles
+
+    files = SimulatedFiles()
+
+    def task(  # pylint: disable=too-many-arguments
+        font: Font,
+        in_path: Path,
+        sort_by_manufacturer: bool = False,
+        sort_by_font_revision: bool = False,
+        sort_by_extension: bool = False,
+        delete_empty_directories: bool = False,
+        dry_run: bool = False,
+    ) -> None:
+        main(
+            font,
+            in_path,
+            sort_by_manufacturer=sort_by_manufacturer,
+            sort_by_font_revision=sort_by_font_revision,
+            sort_by_extension=sort_by_extension,
+            delete_empty_directories=delete_empty_directories,
+            dry_run=dry_run,
+            files=files,
+        )
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.save_if_modified = False
@@ -120,7 +150,12 @@ def font_organizer(input_path: Path, **options: dict[str, Any]) -> None:
 @cli.command("sync-timestamps", no_args_is_help=True)
 @click.argument("input_path", type=click.Path(exists=True, resolve_path=True, path_type=Path))
 @recursive_flag()
-def align_timestamps(input_path: Path, recursive: bool = False) -> None:
+@click.option(
+    "--dry-run",
+    is_flag=True,
+    help="Log the current and the new timestamps without changing them.",
+)
+def align_timestamps(input_path: Path, recursive: bool = False, dry_run: bool = False) -> None:
     """
     Syncs the modified and created timestamps of the font files in the given path with the
     created and modified timestamps stored in their head table.
@@ -128,4 +163,4 @@ def align_timestamps(input_path: Path, recursive: bool = False) -> None:
 
     from foundrytools_cli.cli.commands.utils.sync_timestamps import main as task
 
-    task(input_path, recursive=recursive)
+    task(input_path, recursive=recursive, dry_run=dry_run)

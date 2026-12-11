@@ -4,7 +4,7 @@ from typing import Any, get_type_hints
 
 import click
 
-from foundrytools_cli.cli.utils.logger import log_exception, logger
+from foundrytools_cli.cli.utils.logger import is_debug, log_exception, logger
 from foundrytools_cli.cli.utils.timer import Timer
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.batch import FontResult, FontStatus, SaveOptions, SavePolicy, run_batch
@@ -112,6 +112,7 @@ class TaskRunner:
         self.saved = 0
         self.unchanged = 0
         self.failed = 0
+        self._changes: dict[str, list[str]] = {}
 
     def run(self) -> None:
         """
@@ -155,9 +156,10 @@ class TaskRunner:
             logger.remove(sink_id)
         total_timer.stop()
         if found > 1 and self.show_progress:
-            if self.config.save_options.dry_run:
+            saving = self.save_if_modified or self.force_modified
+            if saving and self.config.save_options.dry_run:
                 summary = f"{self.saved} would be saved, {self.unchanged} unchanged"
-            elif self.save_if_modified or self.force_modified:
+            elif saving:
                 summary = f"{self.saved} saved, {self.unchanged} unchanged"
             else:
                 summary = f"{self.saved + self.unchanged} processed"
@@ -187,7 +189,11 @@ class TaskRunner:
         # The error is logged here, so that the font counts as failed and is not saved (unless
         # ``force_modified`` is set), as the commands have always done.
         try:
-            return bool(self.task(font, **self.config.task_options))
+            changed = bool(self.task(font, **self.config.task_options))
+            # The report is taken before saving: saving can reload the font and its tables.
+            if changed and (self.config.save_options.dry_run or is_debug()):
+                self._changes = font.changes()
+            return changed
         except click.exceptions.Exit:
             raise
         except Exception as e:  # pylint: disable=broad-except
@@ -196,16 +202,25 @@ class TaskRunner:
 
     def _on_start(self, font: Font) -> None:
         self._errors.clear()
+        self._changes = {}
         if self.show_progress:
             logger.info(f"Processing file {font.file}")
+
+    def _log_changes(self, log: Callable[[str], None]) -> None:
+        """Log the changes of the font, table by table (``OS/2  usWeightClass: 400 -> 500``)."""
+        for tag, lines in self._changes.items():
+            for line in lines:
+                log(f"  {tag:<4}  {line}")
 
     def _on_result(self, _font: Font, result: FontResult) -> None:
         if result.status is FontStatus.FAILED and result.error is not None:
             log_exception(result.error)
         elif result.status is FontStatus.SAVED:
             if result.dry_run:
-                logger.info("Dry run: the font is not saved")
+                logger.info(f"Dry run: would be saved to {result.out_file}")
+                self._log_changes(logger.info)
             else:
+                self._log_changes(logger.debug)
                 logger.success(f"File saved to {result.out_file}")
         elif self.save_if_modified:
             logger.skip("No changes made")  # type: ignore

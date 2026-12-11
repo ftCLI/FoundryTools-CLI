@@ -63,19 +63,19 @@ _recursive = click.option(
 @_input_path
 @_recursive
 @click.option(
-    "-q",
-    "--quiet",
+    "-y",
+    "--yes",
     is_flag=True,
     help="Overwrite existing files without asking.",
 )
-def init(input_path: Path, recursive: bool, quiet: bool) -> None:
+def init(input_path: Path, recursive: bool, yes: bool) -> None:
     """
     Create ``styles_mapping.json`` and ``fonts_data.json`` in the ``ftCLI_files`` folder.
 
     If INPUT_PATH is a font file, the data contains only that font. If the files already exist,
     you are asked before overwriting them. Variable fonts are skipped.
     """
-    create_project_files(input_path, recursive=recursive, overwrite=quiet, ask=not quiet)
+    create_project_files(input_path, recursive=recursive, overwrite=yes, ask=not yes)
 
 
 @cli.command("ui")
