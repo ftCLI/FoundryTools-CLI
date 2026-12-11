@@ -52,10 +52,9 @@
   `extract_collection()` and `converted_file_path()`. They report their steps through an `on_log`
   callable instead of logging. `lib.batch.save_font()` and the `lib.convert` functions create a
   missing output folder.
-- `lib.convert` also has `instance_at()` (an instance at any axis values, for
-  `export_instances()`), `organized_output_dir()` and `organization_level_name()` (output
-  subfolders by family, format, outlines, UPM, tolerance or simplification, from Fontvertx), and
-  `otf_to_ttf(autohint=...)`.
+- `lib.convert` also has `instance_at()` (an instance at any axis values, for `export_instances()`),
+  `organized_output_dir()` and `organization_level_name()` (output subfolders by family, format,
+  outlines, UPM, tolerance or simplification, from Fontvertx), and `otf_to_ttf(autohint=...)`.
 - New `lib.utils.inspection`, from Fontvertx: `inspect_font()` reads the format, outlines, UPM,
   axes, named instances and names of a font or collection, and `incompatibility()` tells why a
   `converter` command does not apply to it.
