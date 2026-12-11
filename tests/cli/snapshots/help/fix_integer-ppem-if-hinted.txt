@@ -1,0 +1,48 @@
+Usage: cli fix integer-ppem-if-hinted [OPTIONS] INPUT_PATH
+
+  Sets the ``head.flags`` bit 3 to force integer ppem for hinted fonts.
+
+  fontbakery check id: com.google.fonts/check/integer_ppem_if_hinted
+
+  Rationale:
+
+  Hinted fonts must have head table flag bit 3 set.
+
+  Per https://docs.microsoft.com/en-us/typography/opentype/spec/head, bit 3 of Head::flags decides
+  whether PPEM should be rounded. This bit should always be set for hinted fonts.
+
+  Note: Bit 3 = Force ppem to integer values for all internal scaler math;
+
+  Fixing procedure:
+
+  * Check if the font is hinted by looking for the presence of the ``fpgm`` table. * Set the
+  ``head.flags`` bit 3 to force integer ppem for hinted fonts.
+
+Options:
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+                                  
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+                                  
+                                  If not specified, files will be saved to the same folder.
+                                  
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save (default). With ``-no-ow``, an
+                                  existing file is kept and the new one gets a number suffix
+                                  (``#1``, ``#2``, etc.).
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save (default): the ``glyf``,
+                                  ``CFF `` and ``head`` bounding boxes and the ``hhea``/``vhea``
+                                  min/max values. With ``-no-rbb`` they are kept as they are.
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+                                  
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+                                  
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.

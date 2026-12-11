@@ -1,0 +1,37 @@
+Usage: cli fix empty-notdef [OPTIONS] INPUT_PATH
+
+  Fixes the empty .notdef glyph by drawing a simple rectangle.
+
+  Glyph 0 must be assigned to a .notdef glyph. The .notdef glyph is very important for providing the
+  user feedback that a glyph is not found in the font. This glyph should not be left without an
+  outline as the user will only see what looks like a space if a glyph is missing and not be aware
+  of the active font’s limitation.
+
+Options:
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+                                  
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+                                  
+                                  If not specified, files will be saved to the same folder.
+                                  
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save (default). With ``-no-ow``, an
+                                  existing file is kept and the new one gets a number suffix
+                                  (``#1``, ``#2``, etc.).
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save (default): the ``glyf``,
+                                  ``CFF `` and ``head`` bounding boxes and the ``hhea``/``vhea``
+                                  min/max values. With ``-no-rbb`` they are kept as they are.
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+                                  
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+                                  
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.

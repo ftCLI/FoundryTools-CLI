@@ -1,0 +1,72 @@
+Usage: cli fix vertical-metrics [OPTIONS] INPUT_PATH
+
+  Make the vertical metrics consistent across each font family.
+
+  All the fonts of a family get the same values. The glyphs are measured directly, at every named
+  instance and at the corners of the design space for variable fonts, so that the win values cover
+  every glyph of the family. Fonts with different unitsPerEm are supported.
+
+  An OS/2 table older than version 4 is upgraded to version 4, because USE_TYPO_METRICS is not
+  defined before it.
+
+  More info: https://googlefonts.github.io/gf-guide/metrics.html
+
+Options:
+  -m, --method [gf|bbox|keep-line-height]
+                                  How the typo and hhea values are computed.
+                                  
+                                  ``gf``: the Google Fonts scheme. The ascender is the top of
+                                  Abreveacute (U+1EAE), or Agrave (U+00C0), in the tallest font or
+                                  instance of the family; the descender is the deepest descender of
+                                  the lowercase a-z.
+                                  
+                                  ``bbox``: the family bounding box, the same as the win values.
+                                  
+                                  ``keep-line-height``: keep each font's current line height, for
+                                  families already in use. If USE_TYPO_METRICS is on, the typo line
+                                  gap is split between ascender and descender; otherwise the typo
+                                  values take the old win values.
+                                  
+                                  With every method, the win values are set to the family bounding
+                                  box, the line gaps to 0 and USE_TYPO_METRICS is turned on.
+                                  [default: gf]
+  --ascender INTEGER              Set the typo and hhea ascender to this value, in font units.
+  --descender INTEGER             Set the typo and hhea descender to this value, in font units
+                                  (negative).
+  --line-gap INTEGER RANGE        Set the typo and hhea line gap to this value, in font units.
+                                  Defaults to 0.  [x>=0]
+  --min-line-height FLOAT RANGE   With the gf method, the minimum line height as a multiple of the
+                                  em. If the reference glyphs give a shorter line, the missing space
+                                  is added half to the ascender and half to the descender (the line
+                                  gap stays 0). Use 0 to keep the measured values.  [default: 1.2;
+                                  x>=0]
+  --single-family                 Treat all the fonts found as one family. By default, fonts are
+                                  grouped by their typographic family name (name ID 16, or name ID
+                                  1).
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+                                  
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+                                  
+                                  If not specified, files will be saved to the same folder.
+                                  
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save (default). With ``-no-ow``, an
+                                  existing file is kept and the new one gets a number suffix
+                                  (``#1``, ``#2``, etc.).
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save (default): the ``glyf``,
+                                  ``CFF `` and ``head`` bounding boxes and the ``hhea``/``vhea``
+                                  min/max values. With ``-no-rbb`` they are kept as they are.
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+                                  
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+                                  
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.

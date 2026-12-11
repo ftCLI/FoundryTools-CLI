@@ -1,0 +1,53 @@
+Usage: cli fix nested-components [OPTIONS] INPUT_PATH
+
+  Flatten nested components.
+
+  fontbakery/fontspector check id: nested_components (found-nested-components)
+
+  Rationale:
+
+  There have been bugs rendering variable fonts with nested components (components that are
+  themselves composite glyphs). Additionally, some static fonts with nested components have been
+  reported to have rendering and printing issues.
+
+  When building the font with fontmake, the problem can be fixed by adding this to the command line:
+
+  ``--filter FlattenComponentsFilter``
+
+  Fixing procedure:
+
+  * Replace each component that references a composite glyph with that glyph's own   components,
+  combining offsets and transformations. Glyphs stay composite: nothing is   decomposed, the
+  outlines and the point numbering do not change. * In variable fonts, rebuild the ``gvar`` deltas
+  of the flattened glyphs, so the outlines   are unchanged at every location in the design space. *
+  Glyphs that cannot be flattened exactly (components positioned by point matching, Apple   scaled
+  offsets with a transformation) are left unchanged and reported.
+
+Options:
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+                                  
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+                                  
+                                  If not specified, files will be saved to the same folder.
+                                  
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save (default). With ``-no-ow``, an
+                                  existing file is kept and the new one gets a number suffix
+                                  (``#1``, ``#2``, etc.).
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save (default): the ``glyf``,
+                                  ``CFF `` and ``head`` bounding boxes and the ``hhea``/``vhea``
+                                  min/max values. With ``-no-rbb`` they are kept as they are.
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+                                  
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+                                  
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.
