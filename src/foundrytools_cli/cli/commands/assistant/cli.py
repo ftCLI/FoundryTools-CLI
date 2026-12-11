@@ -3,20 +3,16 @@ from typing import Any
 
 import click
 
-from foundrytools_cli.cli.commands.assistant.ui import AssistantUI, create_project_files
+from foundrytools_cli.cli.commands.assistant.ui import (
+    AssistantUI,
+    create_project_files,
+    log_legacy_fonts_data,
+)
 from foundrytools_cli.cli.utils import BaseCommand
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
-from foundrytools_cli.lib.app import assistant_commit
-from foundrytools_cli.lib.assistant.fonts_data import (
-    FontRow,
-    FontsDataError,
-    fonts_root,
-    get_fonts_data_path,
-    read_fonts_data,
-    resolve_file_name,
-)
+from foundrytools_cli.lib.assistant.fonts_data import FontRow, FontsDataError
 from foundrytools_cli.lib.assistant.naming import (
     NAME_IDS,
     SHORTEN_OPTICAL_IDS,
@@ -24,7 +20,11 @@ from foundrytools_cli.lib.assistant.naming import (
     SHORTEN_WEIGHT_IDS,
     SHORTEN_WIDTH_IDS,
     NamingOptions,
-    find_name_collisions,
+)
+from foundrytools_cli.lib.assistant.session import (
+    AssistantOptionsError,
+    AssistantProject,
+    commit_row,
 )
 
 cli = click.Group(
@@ -37,9 +37,10 @@ cli = click.Group(
     ``usWidthClass`` value, with the italic and oblique slopes and with the optical sizes (for
     example, 500: Md, Medium; 3: Cn, Condensed; It, Italic; Obl, Oblique; Capt, Caption).
 
-    * ``fonts_data.csv``: one row per font, with file name, family name, bold/italic/oblique flags,
+    * ``fonts_data.json``: one row per font, with file name, family name, bold/italic/oblique flags,
     width class and words, weight class and words, slope words, a ``selected`` column and optical
-    size words. Only selected rows are processed by ``commit``.
+    size words. Only selected rows are processed by ``commit``. A ``fonts_data.csv`` written by
+    earlier versions is still read, and it is saved as ``fonts_data.json`` by ``init`` or ``ui``.
 
     Create the files with ``ftcli assistant init``, edit them with ``ftcli assistant ui`` (or with
     any editor), then write the data to the fonts with ``ftcli assistant commit``.
@@ -69,7 +70,7 @@ _recursive = click.option(
 )
 def init(input_path: Path, recursive: bool, quiet: bool) -> None:
     """
-    Create ``styles_mapping.json`` and ``fonts_data.csv`` in the ``ftCLI_files`` folder.
+    Create ``styles_mapping.json`` and ``fonts_data.json`` in the ``ftCLI_files`` folder.
 
     If INPUT_PATH is a font file, the data contains only that font. If the files already exist,
     you are asked before overwriting them. Variable fonts are skipped.
@@ -82,7 +83,7 @@ def init(input_path: Path, recursive: bool, quiet: bool) -> None:
 @_recursive
 def ui(input_path: Path, recursive: bool) -> None:
     """
-    Open the interactive editor for ``styles_mapping.json`` and ``fonts_data.csv``.
+    Open the interactive editor for ``styles_mapping.json`` and ``fonts_data.json``.
 
     The files are created first if they don't exist.
     """
@@ -105,19 +106,22 @@ def _int_choice(values: tuple[int, ...]) -> click.Choice:
     return click.Choice([str(v) for v in values])
 
 
-def _load_rows(fonts_data_file: Path, options: NamingOptions) -> dict[Path, FontRow] | None:
+def _load_rows(project: AssistantProject, options: NamingOptions) -> dict[Path, FontRow] | None:
     """
     Reads the fonts data and maps each row to the absolute path of its font. Returns None, after
     logging why, if the data can't be read or if two selected rows would get the same names.
     """
+    fonts_data_file = project.fonts_data_source
+    if project.uses_legacy_fonts_data:
+        log_legacy_fonts_data(project)
     try:
-        rows = read_fonts_data(fonts_data_file)
+        rows = project.load_rows()
     except FontsDataError as e:
         logger.error(f"{e}. Run 'ftcli assistant init' first.")
         return None
 
     # Two fonts with the same names would replace each other in applications: stop before saving.
-    collisions = find_name_collisions((r for r in rows if r.selected), options)
+    collisions = project.find_collisions(rows, options)
     if collisions:
         for collision in collisions:
             logger.error(collision)
@@ -127,14 +131,56 @@ def _load_rows(fonts_data_file: Path, options: NamingOptions) -> dict[Path, Font
         )
         return None
 
-    root = fonts_root(fonts_data_file)
-    rows_by_file: dict[Path, FontRow] = {}
-    for row in rows:
-        file = resolve_file_name(row.file_name, root)
+    rows_by_file = project.rows_by_file(rows)
+    for file, row in rows_by_file.items():
         if not file.exists():
             logger.warning(f"{row.file_name} listed in {fonts_data_file} does not exist")
-        rows_by_file[file.resolve()] = row
     return rows_by_file
+
+
+# Command line parameters of ``commit`` and the NamingOptions fields they set.
+_OPTION_FIELDS = {
+    "width_elidable": "width_elidable",
+    "weight_elidable": "weight_elidable",
+    "optical_elidable": "optical_elidable",
+    "linked_styles": "linked_styles",
+    "exclude_namerecords": "exclude_name_ids",
+    "shorten_width": "shorten_width",
+    "shorten_weight": "shorten_weight",
+    "shorten_slope": "shorten_slope",
+    "shorten_optical": "shorten_optical",
+    "keep_width_elidable": "keep_width_elidable",
+    "keep_weight_elidable": "keep_weight_elidable",
+    "keep_optical_elidable": "keep_optical_elidable",
+    "super_family": "super_family",
+    "alt_uid": "alt_uid",
+    "oblique_not_italic": "oblique_not_italic",
+    "auto_shorten": "auto_shorten",
+    "cff": "cff",
+}
+
+
+def _merge_saved_options(project: AssistantProject, options: NamingOptions) -> bool:
+    """
+    Fills the options not given on the command line with the saved ones. Returns False, after
+    logging why, if the options file can't be read.
+    """
+    try:
+        saved = project.load_options()
+    except AssistantOptionsError as e:
+        logger.error(f"{e}. Fix or delete the file, or save new options with --save-options.")
+        return False
+    if saved is None:
+        return True
+    logger.info(f"Reading the commit options from {project.options_file}")
+    ctx = click.get_current_context()
+    for param, field_name in _OPTION_FIELDS.items():
+        if ctx.get_parameter_source(param) in (
+            click.core.ParameterSource.DEFAULT,
+            click.core.ParameterSource.DEFAULT_MAP,
+        ):
+            setattr(options, field_name, getattr(saved, field_name))
+    return True
 
 
 @cli.command("commit", cls=BaseCommand)
@@ -276,6 +322,15 @@ def _load_rows(fonts_data_file: Path, options: NamingOptions) -> dict[Path, Font
     is_flag=True,
     help="Also write fontNames, FullName, FamilyName, Weight and version in the CFF table.",
 )
+@click.option(
+    "--save-options",
+    is_flag=True,
+    help="""
+    Save the naming options of this run in ``ftCLI_files/assistant_options.json``. When the file
+    exists, ``commit`` reads it and uses the saved value of each option not given on the command
+    line.
+    """,
+)
 def commit(  # pylint: disable=too-many-arguments, too-many-locals
     input_path: Path,
     width_elidable: str,
@@ -295,10 +350,11 @@ def commit(  # pylint: disable=too-many-arguments, too-many-locals
     oblique_not_italic: bool,
     auto_shorten: bool,
     cff: bool,
+    save_options: bool,
     **options: dict[str, Any],
 ) -> None:
     """
-    Write the data of the selected rows of ``fonts_data.csv`` to the fonts.
+    Write the data of the selected rows of ``fonts_data.json`` to the fonts.
 
     Nothing is written if two selected rows would get the same PostScript name or the same
     family and subfamily names.
@@ -323,8 +379,14 @@ def commit(  # pylint: disable=too-many-arguments, too-many-locals
         cff=cff,
     )
 
-    fonts_data_file = get_fonts_data_path(input_path)
-    rows_by_file = _load_rows(fonts_data_file, naming_options)
+    project = AssistantProject(input_path)
+    if not _merge_saved_options(project, naming_options):
+        click.get_current_context().exit(1)
+    if save_options:
+        logger.success(f"Options saved to {project.save_options(naming_options)}")  # type: ignore[attr-defined]
+
+    fonts_data_file = project.fonts_data_source
+    rows_by_file = _load_rows(project, naming_options)
     if rows_by_file is None:
         return
 
@@ -338,16 +400,10 @@ def commit(  # pylint: disable=too-many-arguments, too-many-locals
         if not row.selected:
             logger.skip("Not selected")  # type: ignore[attr-defined]
             return False
-        modified, name_set = assistant_commit.run(font, row, naming_options)
-        if row.is_bold != name_set.is_bold:
-            action = "set" if name_set.is_bold else "cleared"
-            logger.warning(
-                f"is_bold is {int(row.is_bold)} in {fonts_data_file.name}, but the bold flag is "
-                f"set only with --linked-styles: bold flag {action}"
-            )
-        for warning in name_set.warnings:
+        result = commit_row(font, row, naming_options)
+        for warning in result.warnings:
             logger.warning(warning)
-        return modified
+        return result.modified
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_variable = True

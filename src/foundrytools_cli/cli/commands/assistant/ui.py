@@ -12,18 +12,11 @@ from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.lib.assistant.fonts_data import (
     SOURCES,
     FontRow,
-    fonts_root,
-    get_fonts_data_path,
-    get_styles_mapping_path,
-    read_fonts_data,
-    recalc_row,
-    resolve_file_name,
-    row_from_font,
+    FontsDataError,
     write_fonts_data,
 )
+from foundrytools_cli.lib.assistant.session import AssistantProject
 from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping
-from foundrytools_cli.lib.core.font import Font
-from foundrytools_cli.lib.utils.font_finder import FinderFilter, FinderOptions, FontFinder
 
 EXIT = "x"
 
@@ -34,36 +27,54 @@ def _confirm(text: str = "Save changes?") -> bool:
     )
 
 
-def build_rows(input_path: Path, mapping: StylesMapping, recursive: bool = False) -> list[FontRow]:
-    """Reads one row per static font in ``input_path``, opening one font at a time."""
-    root = fonts_root(get_fonts_data_path(input_path))
-    finder = FontFinder(
-        input_path,
-        options=FinderOptions(recursive=recursive, lazy=True),
-        filter_=FinderFilter(filter_out_variable=True),
+def log_legacy_fonts_data(project: AssistantProject) -> None:
+    """Tells the user that the rows come from the ``fonts_data.json`` of earlier versions."""
+    logger.info(
+        f"Reading {project.legacy_fonts_data_file} (CSV format of earlier versions). "
+        f"It is saved as {project.fonts_data_file.name} by 'ftcli assistant init' or 'ui'."
     )
-    rows = []
-    for font in finder.generate_fonts():
-        with font:
-            try:
-                rows.append(row_from_font(font, mapping, root))
-            except Exception as e:  # pylint: disable=broad-except
-                logger.error(f"{font.file}: {e}")
-    rows.sort(key=lambda r: r.file_name)
-    return rows
+
+
+def _rebuild_legacy(project: AssistantProject, overwrite: bool, ask: bool) -> bool:
+    """Whether to build the fonts data from the fonts instead of converting an old CSV."""
+    if overwrite:
+        return True
+    return ask and click.confirm(
+        f"{project.legacy_fonts_data_file} already exists. Rebuild the fonts data from the fonts "
+        f"instead of converting it to {project.fonts_data_file.name}?",
+        default=False,
+    )
+
+
+def _convert_legacy(project: AssistantProject) -> None:
+    """Saves the rows of an old ``fonts_data.csv`` to ``fonts_data.json``; the CSV is kept."""
+    try:
+        rows = project.load_rows()
+    except FontsDataError as e:
+        logger.error(f"{e}. Run 'ftcli assistant init' and rebuild the fonts data.")
+        return
+    project.save_rows(rows)
+    logger.success(  # type: ignore[attr-defined]
+        f"{project.legacy_fonts_data_file.name} converted to {project.fonts_data_file}"
+    )
+
+
+def _log_font_error(file: Path | None, error: Exception) -> None:
+    logger.error(f"{file}: {error}")
 
 
 def create_project_files(
     input_path: Path, recursive: bool = False, overwrite: bool = False, ask: bool = True
 ) -> None:
     """
-    Creates ``styles_mapping.json`` and ``fonts_data.csv``.
+    Creates ``styles_mapping.json`` and ``fonts_data.json``.
 
     Existing files are overwritten when ``overwrite`` is True, or when ``ask`` is True and the user
     confirms; otherwise they are kept.
     """
-    styles_mapping_file = get_styles_mapping_path(input_path)
-    fonts_data_file = get_fonts_data_path(input_path)
+    project = AssistantProject(input_path, recursive=recursive)
+    styles_mapping_file = project.styles_mapping_file
+    fonts_data_file = project.fonts_data_file
 
     def should_write(file: Path) -> bool:
         if not file.exists() or overwrite:
@@ -71,42 +82,44 @@ def create_project_files(
         return ask and click.confirm(f"{file} already exists. Overwrite?", default=False)
 
     if should_write(styles_mapping_file):
-        StylesMapping().save(styles_mapping_file)
+        project.create_styles_mapping()
         logger.success(f"File saved to {styles_mapping_file}")  # type: ignore[attr-defined]
     else:
         logger.skip(f"{styles_mapping_file} not changed")  # type: ignore[attr-defined]
 
-    if should_write(fonts_data_file):
-        mapping = StylesMapping.load(styles_mapping_file)
-        rows = build_rows(input_path, mapping, recursive=recursive)
+    if project.uses_legacy_fonts_data and not _rebuild_legacy(project, overwrite, ask):
+        _convert_legacy(project)
+    elif should_write(fonts_data_file):
+        rows = project.scan_rows(on_error=_log_font_error)
         if not rows:
             logger.warning(f"No static fonts found in {input_path}")
-        write_fonts_data(fonts_data_file, rows)
+        project.save_rows(rows)
         logger.success(f"File saved to {fonts_data_file}")  # type: ignore[attr-defined]
     else:
         logger.skip(f"{fonts_data_file} not changed")  # type: ignore[attr-defined]
 
 
 class AssistantUI:
-    """A text interface to edit ``styles_mapping.json`` and ``fonts_data.csv``."""
+    """A text interface to edit ``styles_mapping.json`` and ``fonts_data.json``."""
 
     def __init__(self, input_path: Path, recursive: bool = False, console: Console | None = None):
         self.input_path = input_path
         self.recursive = recursive
-        self.mapping_file = get_styles_mapping_path(input_path)
-        self.data_file = get_fonts_data_path(input_path)
-        self.root = fonts_root(self.data_file)
+        self.project = AssistantProject(input_path, recursive=recursive)
+        self.mapping_file = self.project.styles_mapping_file
+        self.data_file = self.project.fonts_data_file
+        self.root = self.project.root
         self.console = console or Console()
 
     # Helpers -------------------------------------------------------------------------------------
 
     @property
     def mapping(self) -> StylesMapping:
-        return StylesMapping.load(self.mapping_file)
+        return self.project.load_styles_mapping()
 
     @property
     def rows(self) -> list[FontRow]:
-        return read_fonts_data(self.data_file)
+        return self.project.load_rows()
 
     def _prompt_command(self, commands: dict[str, str]) -> str:
         click.secho("\nAVAILABLE COMMANDS:\n", bold=True, fg="green")
@@ -364,9 +377,7 @@ class AssistantUI:
 
     def _reset_data(self) -> None:
         if _confirm("Reset data?"):
-            write_fonts_data(
-                self.data_file, build_rows(self.input_path, self.mapping, recursive=self.recursive)
-            )
+            self.project.save_rows(self.project.scan_rows(on_error=_log_font_error))
 
     def _recalc_data(self) -> None:
         click.echo("\nPlease, select the string to use to recalculate data")
@@ -375,18 +386,9 @@ class AssistantUI:
         source = self._prompt_int("Your selection", 0, max(SOURCES), default=0)
         if not _confirm("Recalc data?"):
             return
-        mapping = self.mapping
         rows = self.rows
-        for row in rows:
-            if not row.selected:
-                continue
-            file = resolve_file_name(row.file_name, self.root)
-            try:
-                with Font(file, lazy=True) as font:
-                    recalc_row(row, font, mapping, source)
-            except Exception as e:  # pylint: disable=broad-except
-                logger.error(f"{file}: {e}")
-        write_fonts_data(self.data_file, rows)
+        self.project.recalc_rows(rows, source, on_error=_log_font_error)
+        self.project.save_rows(rows)
 
     # Styles mapping editor -----------------------------------------------------------------------
 
