@@ -10,6 +10,13 @@
   PostScript fonts). On TrueType fonts the result can differ by 1 unit from the old one, because
   `tx` merged some quadratic curves and dropped implied on-curve points.
 
+### `assistant commit`
+
+- New `--save-options` flag: save the naming options of the run in
+  `ftCLI_files/assistant_options.json`. When the file exists, `commit` says that it reads it and
+  uses the saved value of each option not given on the command line. Without the file nothing
+  changes.
+
 ### `converter otf2ttf`
 
 - New `--autohint` flag: autohint the converted fonts with ttfautohint, as Fontvertx does. Off by
@@ -58,6 +65,9 @@
 - New `lib.utils.inspection`, from Fontvertx: `inspect_font()` reads the format, outlines, UPM,
   axes, named instances and names of a font or collection, and `incompatibility()` tells why a
   `converter` command does not apply to it.
+- New `lib.assistant.session`: `AssistantProject` (styles mapping, fonts data and commit options of
+  an `ftCLI_files` folder: scan, load, save, recalculate rows, name preview, collisions) and
+  `commit_row()`. The `assistant` commands run on it.
 
 ## 3.0.1
 

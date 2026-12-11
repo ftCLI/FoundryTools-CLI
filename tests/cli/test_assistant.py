@@ -147,3 +147,32 @@ def test_ui_set_optical_size(family_dir: Path) -> None:
     invoke("ui", str(family_dir), input_="d\n2\n2\np\ncapt\ny\nx\n")
     rows = read_fonts_data(family_dir / "ftCLI_files" / "fonts_data.csv")
     assert [(r.opt, r.optical) for r in rows] == [("Capt", "Caption"), ("", "")]
+
+
+def test_commit_save_options(family_dir: Path, log: list[str]) -> None:
+    invoke("init", str(family_dir))
+    options_file = family_dir / "ftCLI_files" / "assistant_options.json"
+    assert not options_file.exists()
+
+    invoke("commit", str(family_dir), "-sf", "-swgt", "4", "--save-options")
+    assert options_file.exists()
+    assert any("Options saved to" in m for m in log)
+
+    # The saved options apply when not given; the command line wins over them.
+    from foundrytools_cli.lib.assistant.session import AssistantProject
+
+    project = AssistantProject(family_dir)
+    saved = project.load_options()
+    assert saved is not None and saved.super_family and saved.shorten_weight == {4}
+
+    log.clear()
+    invoke("commit", str(family_dir), "--weight-elidable", "Book")
+    assert any("Reading the commit options" in m for m in log)
+    assert project.load_options() == saved  # not saved again
+
+
+def test_commit_bad_options_file(family_dir: Path) -> None:
+    invoke("init", str(family_dir))
+    (family_dir / "ftCLI_files" / "assistant_options.json").write_text("{", encoding="utf-8")
+    result = CliRunner().invoke(cli, ["assistant", "commit", str(family_dir)])
+    assert result.exit_code == 1

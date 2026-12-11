@@ -9,21 +9,9 @@ from rich.console import Console
 from rich.table import Table
 
 from foundrytools_cli.cli.utils.logger import logger
-from foundrytools_cli.lib.assistant.fonts_data import (
-    SOURCES,
-    FontRow,
-    fonts_root,
-    get_fonts_data_path,
-    get_styles_mapping_path,
-    read_fonts_data,
-    recalc_row,
-    resolve_file_name,
-    row_from_font,
-    write_fonts_data,
-)
+from foundrytools_cli.lib.assistant.fonts_data import SOURCES, FontRow, write_fonts_data
+from foundrytools_cli.lib.assistant.session import AssistantProject
 from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping
-from foundrytools_cli.lib.core.font import Font
-from foundrytools_cli.lib.utils.font_finder import FinderFilter, FinderOptions, FontFinder
 
 EXIT = "x"
 
@@ -34,23 +22,8 @@ def _confirm(text: str = "Save changes?") -> bool:
     )
 
 
-def build_rows(input_path: Path, mapping: StylesMapping, recursive: bool = False) -> list[FontRow]:
-    """Reads one row per static font in ``input_path``, opening one font at a time."""
-    root = fonts_root(get_fonts_data_path(input_path))
-    finder = FontFinder(
-        input_path,
-        options=FinderOptions(recursive=recursive, lazy=True),
-        filter_=FinderFilter(filter_out_variable=True),
-    )
-    rows = []
-    for font in finder.generate_fonts():
-        with font:
-            try:
-                rows.append(row_from_font(font, mapping, root))
-            except Exception as e:  # pylint: disable=broad-except
-                logger.error(f"{font.file}: {e}")
-    rows.sort(key=lambda r: r.file_name)
-    return rows
+def _log_font_error(file: Path | None, error: Exception) -> None:
+    logger.error(f"{file}: {error}")
 
 
 def create_project_files(
@@ -62,8 +35,9 @@ def create_project_files(
     Existing files are overwritten when ``overwrite`` is True, or when ``ask`` is True and the user
     confirms; otherwise they are kept.
     """
-    styles_mapping_file = get_styles_mapping_path(input_path)
-    fonts_data_file = get_fonts_data_path(input_path)
+    project = AssistantProject(input_path, recursive=recursive)
+    styles_mapping_file = project.styles_mapping_file
+    fonts_data_file = project.fonts_data_file
 
     def should_write(file: Path) -> bool:
         if not file.exists() or overwrite:
@@ -71,17 +45,16 @@ def create_project_files(
         return ask and click.confirm(f"{file} already exists. Overwrite?", default=False)
 
     if should_write(styles_mapping_file):
-        StylesMapping().save(styles_mapping_file)
+        project.create_styles_mapping()
         logger.success(f"File saved to {styles_mapping_file}")  # type: ignore[attr-defined]
     else:
         logger.skip(f"{styles_mapping_file} not changed")  # type: ignore[attr-defined]
 
     if should_write(fonts_data_file):
-        mapping = StylesMapping.load(styles_mapping_file)
-        rows = build_rows(input_path, mapping, recursive=recursive)
+        rows = project.scan_rows(on_error=_log_font_error)
         if not rows:
             logger.warning(f"No static fonts found in {input_path}")
-        write_fonts_data(fonts_data_file, rows)
+        project.save_rows(rows)
         logger.success(f"File saved to {fonts_data_file}")  # type: ignore[attr-defined]
     else:
         logger.skip(f"{fonts_data_file} not changed")  # type: ignore[attr-defined]
@@ -93,20 +66,21 @@ class AssistantUI:
     def __init__(self, input_path: Path, recursive: bool = False, console: Console | None = None):
         self.input_path = input_path
         self.recursive = recursive
-        self.mapping_file = get_styles_mapping_path(input_path)
-        self.data_file = get_fonts_data_path(input_path)
-        self.root = fonts_root(self.data_file)
+        self.project = AssistantProject(input_path, recursive=recursive)
+        self.mapping_file = self.project.styles_mapping_file
+        self.data_file = self.project.fonts_data_file
+        self.root = self.project.root
         self.console = console or Console()
 
     # Helpers -------------------------------------------------------------------------------------
 
     @property
     def mapping(self) -> StylesMapping:
-        return StylesMapping.load(self.mapping_file)
+        return self.project.load_styles_mapping()
 
     @property
     def rows(self) -> list[FontRow]:
-        return read_fonts_data(self.data_file)
+        return self.project.load_rows()
 
     def _prompt_command(self, commands: dict[str, str]) -> str:
         click.secho("\nAVAILABLE COMMANDS:\n", bold=True, fg="green")
@@ -364,9 +338,7 @@ class AssistantUI:
 
     def _reset_data(self) -> None:
         if _confirm("Reset data?"):
-            write_fonts_data(
-                self.data_file, build_rows(self.input_path, self.mapping, recursive=self.recursive)
-            )
+            self.project.save_rows(self.project.scan_rows(on_error=_log_font_error))
 
     def _recalc_data(self) -> None:
         click.echo("\nPlease, select the string to use to recalculate data")
@@ -375,18 +347,9 @@ class AssistantUI:
         source = self._prompt_int("Your selection", 0, max(SOURCES), default=0)
         if not _confirm("Recalc data?"):
             return
-        mapping = self.mapping
         rows = self.rows
-        for row in rows:
-            if not row.selected:
-                continue
-            file = resolve_file_name(row.file_name, self.root)
-            try:
-                with Font(file, lazy=True) as font:
-                    recalc_row(row, font, mapping, source)
-            except Exception as e:  # pylint: disable=broad-except
-                logger.error(f"{file}: {e}")
-        write_fonts_data(self.data_file, rows)
+        self.project.recalc_rows(rows, source, on_error=_log_font_error)
+        self.project.save_rows(rows)
 
     # Styles mapping editor -----------------------------------------------------------------------
 
