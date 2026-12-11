@@ -139,3 +139,47 @@ def test_extract_collection(fonts_dir: Path, tmp_path: Path) -> None:
     assert len(written) == 2
     assert all(path.exists() for path in written)
     assert len(log) == 2
+
+
+def test_otf_to_ttf_autohint(otf_path: Path) -> None:
+    log = Log()
+    with Font(otf_path) as font:
+        convert.otf_to_ttf(font, autohint=True, on_log=log)
+        assert "fpgm" in font.ttfont
+        assert "prep" in font.ttfont
+    assert log.messages() == ["Converting to TTF...", "Autohinting..."]
+
+
+def test_instance_at(vf_path: Path, tmp_path: Path) -> None:
+    with Font(vf_path) as font:
+        instance = convert.instance_at(font, {"wght": 550})
+        assert instance.coordinates == {"wght": 550.0}
+        default = convert.instance_at(font, {})
+        assert default.coordinates == {"wght": 400.0}
+        with pytest.raises(ValueError, match="wdth"):
+            convert.instance_at(font, {"wdth": 100})
+        written = convert.export_instances(font, [instance], output_dir=tmp_path / "o")
+    assert len(written) == 1
+    with TTFont(written[0]) as static:
+        assert static["OS/2"].usWeightClass == 550
+
+
+def test_organization_level_name() -> None:
+    values = {"family": "IBM Plex/Sans", "format": "woff2", "upm": "1000"}
+    assert convert.organization_level_name(("family",), values) == "IBM PlexSans"
+    assert convert.organization_level_name(("format", "upm"), values) == "woff2_upm_1000"
+    with pytest.raises(ValueError):
+        convert.organization_level_name((), values)
+    with pytest.raises(ValueError):
+        convert.organization_level_name(("simplify",), values)
+
+
+def test_organized_output_dir(ttf_path: Path, tmp_path: Path) -> None:
+    with Font(ttf_path) as font:
+        convert.ttf_to_otf(font, subroutinize=False)
+        font.to_woff2()
+        out = convert.organized_output_dir(
+            font, tmp_path, [("family",), ("format", "outline"), ("tolerance",)], tolerance=1.0
+        )
+    assert out == tmp_path / "IBM Plex Sans" / "woff2_ps" / "tolerance_1"
+    assert not out.exists()

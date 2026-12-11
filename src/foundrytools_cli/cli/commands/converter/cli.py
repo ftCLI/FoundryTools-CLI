@@ -62,6 +62,12 @@ cli = click.Group("converter", help="Font conversion utilities.")
     (which in some cases can lead to corrupted outlines).
     """,
 )
+@click.option(
+    "--autohint",
+    is_flag=True,
+    default=False,
+    help="Autohint the converted fonts with ``ttfautohint``.",
+)
 def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Convert PostScript flavored fonts to TrueType flavored fonts.
@@ -71,6 +77,7 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
         font: Font,
         tolerance: float = 1.0,
         target_upm: int | None = None,
+        autohint: bool = False,
         output_dir: Path | None = None,
         overwrite: bool = True,
         reorder_tables: bool = False,
@@ -78,7 +85,9 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
         out_file = convert.converted_file_path(
             font, ".ttf", output_dir=output_dir, overwrite=overwrite
         )
-        convert.otf_to_ttf(font, tolerance=tolerance, target_upm=target_upm, on_log=_log)
+        convert.otf_to_ttf(
+            font, tolerance=tolerance, target_upm=target_upm, autohint=autohint, on_log=_log
+        )
         font.save(out_file, reorder_tables=reorder_tables)
         logger.success(f"File saved to {out_file}")
 
