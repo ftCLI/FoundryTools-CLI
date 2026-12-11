@@ -13,6 +13,7 @@ from foundrytools_cli.cli.commands.os_2 import cli as os_2
 from foundrytools_cli.cli.commands.otf import cli as otf
 from foundrytools_cli.cli.commands.post import cli as post
 from foundrytools_cli.cli.commands.print import cli as print_
+from foundrytools_cli.cli.commands.run import cli as run
 from foundrytools_cli.cli.commands.ttf import cli as ttf
 from foundrytools_cli.cli.commands.utils import cli as utils
 from foundrytools_cli.cli.utils.logger import set_verbosity
@@ -36,6 +37,7 @@ from foundrytools_cli.cli.utils.logger import set_verbosity
         "otf": otf,
         "post": post,
         "print": print_,
+        "run": run,
         "ttf": ttf,
         "utils": utils,
     },
