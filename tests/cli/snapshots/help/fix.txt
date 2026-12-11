@@ -1,0 +1,23 @@
+Usage: cli fix [OPTIONS] COMMAND [ARGS]...
+
+  Fix font errors.
+
+Options:
+  -h, --help  Show this message and exit.
+
+Commands:
+  duplicate-components    Remove duplicate components.
+  empty-notdef            Fixes the empty .notdef glyph by drawing a simple rectangle.
+  fs-selection            Fixes the style flags (Regular, Italic, Bold) in the...
+  integer-ppem-if-hinted  Sets the ``head.flags`` bit 3 to force integer ppem for hinted fonts.
+  italic-angle            Fixes the italic angle and related attributes in the font.
+  kern-table              Fix the ``kern`` table by removing pairs that contain unmapped glyphs.
+  legacy-accents          Check that legacy accents aren't used in composite glyphs.
+  monospace               Fix metadata in monospaced fonts
+  nbsp-missing            Fixes the missing non-breaking space glyph by double mapping the...
+  nbsp-width              Fixes the width of the non-breaking space glyph to be the same as the...
+  nested-components       Flatten nested components.
+  overlaps-bit            Set the overlap flag on the glyphs with overlapping contours, and...
+  transformed-components  Decompose glyphs with transformed components.
+  unreachable-glyphs      Remove unreachable glyphs from the font.
+  vertical-metrics        Make the vertical metrics consistent across each font family.

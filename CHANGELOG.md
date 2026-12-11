@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Library
+
+- New `lib.operations` (provisional API, it may change without deprecation): a catalog of font
+  operations. Each `Operation` has an id (`fix.overlaps-bit`), a description, typed parameters
+  (`Param`), the fonts it applies to and the function that runs it, which returns an
+  `OperationResult` (changed or not, and the messages) instead of logging. `get_operation()` and
+  `all_operations()` read the catalog. `fix duplicate-components` and `fix overlaps-bit` are the
+  first commands built from it; their options, help and output are unchanged.
+
 ## 3.1.0
 
 ### `hhea recalc-caret-offset`

@@ -1,0 +1,43 @@
+Usage: cli fix fs-selection [OPTIONS] INPUT_PATH
+
+  Fixes the style flags (Regular, Italic, Bold) in the ``OS/2.fsSelection`` field and in the
+  ``head.macStyle`` field.
+
+  fontbakery check id: com.google.fonts/check/fsselection
+
+  The ``OS/2.fsSelection`` field is a bit field used to specify the stylistic qualities of the font
+  - in particular, it specifies to some operating systems whether the font is italic (bit 0), bold
+  (bit 5) or regular (bit 6).
+
+  This fix verifies that the ``fsSelection`` field is set correctly for the font style. If the font
+  is not bold or italic, the regular bit is set. If the font is bold or italic, the regular bit is
+  cleared.
+
+Options:
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save (default). With ``-no-ow``, an
+                                  existing file is kept and the new one gets a number suffix
+                                  (``#1``, ``#2``, etc.).
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save (default): the ``glyf``,
+                                  ``CFF `` and ``head`` bounding boxes and the ``hhea``/``vhea``
+                                  min/max values. With ``-no-rbb`` they are kept as they are.
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.

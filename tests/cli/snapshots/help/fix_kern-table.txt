@@ -1,0 +1,61 @@
+Usage: cli fix kern-table [OPTIONS] INPUT_PATH
+
+  Fix the ``kern`` table by removing pairs that contain unmapped glyphs.
+
+  fontbakery check id: com.google.fonts/check/kern_table
+
+  Rationale:
+
+  Even though all fonts should have their kerning implemented in the ``GPOS`` table, there may be
+  kerning info at the ``kern`` table as well.
+
+  Some applications such as MS PowerPoint require kerning info on the kern table. More specifically,
+  they require a format 0 kern subtable from a kern table version 0 with only glyphs defined in the
+  ``cmap`` table, which is the only one that Windows understands (and which is also the simplest and
+  more limited of all the kern subtables).
+
+  Google Fonts ingests fonts made for download and use on desktops, and does all web font
+  optimizations in the serving pipeline (using libre libraries that anyone can replicate.)
+
+  Ideally, TTFs intended for desktop users (and thus the ones intended for Google Fonts) should have
+  both ``kern`` and ``GPOS`` tables.
+
+  Given all of the above, we currently treat kerning on a v0 ``kern`` table as a good-to-have ( but
+  optional) feature.
+
+  * Original proposal: legacy:check/066
+  * See also: https://github.com/fonttools/fontbakery/issues/1675
+  * See also: https://github.com/fonttools/fontbakery/issues/3148
+
+  Fixing procedure:
+
+  * Remove glyphs that are not defined in the ``cmap`` table from the ``kern`` table.
+
+Options:
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save (default). With ``-no-ow``, an
+                                  existing file is kept and the new one gets a number suffix
+                                  (``#1``, ``#2``, etc.).
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save (default): the ``glyf``,
+                                  ``CFF `` and ``head`` bounding boxes and the ``hhea``/``vhea``
+                                  min/max values. With ``-no-rbb`` they are kept as they are.
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.
