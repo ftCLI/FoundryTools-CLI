@@ -1,22 +1,29 @@
 """
-The fonts data used by ``ftcli assistant``: one row per font, stored as CSV.
+The fonts data used by ``ftcli assistant``: one row per font, stored as JSON::
 
-The CSV columns are the same used by FoundryTools-CLI 1.x, so that existing ``fonts_data.csv`` files
-keep working. File names are stored relative to the fonts folder (the parent of the folder holding
-the CSV), so the data no longer depends on the directory the commands are run from.
+    {"version": 1, "fonts": [{"file_name": "Font-Bold.otf", "family_name": "Font", ...}]}
+
+The ``fonts_data.csv`` files written by earlier versions (FoundryTools-CLI 1.x to 3.0) can still be
+read: their columns are the same keys. File names are stored relative to the fonts folder (the
+parent of the folder holding the data file), so the data does not depend on the directory the
+commands are run from.
 """
 
 import csv
+import json
 import re
-from dataclasses import asdict, dataclass, fields
+from dataclasses import MISSING, asdict, dataclass, fields
 from pathlib import Path
+from typing import Any
 
 from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping
 from foundrytools_cli.lib.core.font import Font
 
 PROJECT_DIR_NAME = "ftCLI_files"
 STYLES_MAPPING_FILE_NAME = "styles_mapping.json"
-FONTS_DATA_FILE_NAME = "fonts_data.csv"
+FONTS_DATA_FILE_NAME = "fonts_data.json"
+LEGACY_FONTS_DATA_FILE_NAME = "fonts_data.csv"
+FONTS_DATA_FORMAT_VERSION = 1
 
 # Sources of the string used to recalculate style data.
 SOURCE_FILE_NAME = 0
@@ -54,8 +61,13 @@ def get_styles_mapping_path(input_path: Path) -> Path:
 
 
 def get_fonts_data_path(input_path: Path) -> Path:
-    """Returns the path of the ``fonts_data.csv`` file."""
+    """Returns the path of the ``fonts_data.json`` file."""
     return get_project_dir(input_path) / FONTS_DATA_FILE_NAME
+
+
+def get_legacy_fonts_data_path(input_path: Path) -> Path:
+    """Returns the path of the ``fonts_data.csv`` file written by earlier versions."""
+    return get_project_dir(input_path) / LEGACY_FONTS_DATA_FILE_NAME
 
 
 @dataclass
@@ -108,9 +120,30 @@ class FontRow:  # pylint: disable=too-many-instance-attributes
         except (KeyError, ValueError) as e:
             raise FontsDataError(f"Invalid row {data}: {e}") from e
 
-    def to_csv(self) -> dict[str, str]:
-        """Returns the row as a CSV record."""
-        return {k: str(int(v)) if isinstance(v, bool) else str(v) for k, v in asdict(self).items()}
+    @classmethod
+    def from_dict(cls, data: Any) -> "FontRow":
+        """Builds a row from a JSON object, checking the type of each value."""
+        if not isinstance(data, dict):
+            raise FontsDataError(f"Invalid row {data!r}: expected an object")
+        values: dict[str, Any] = {}
+        for f in fields(cls):
+            if f.name not in data:
+                if f.default is MISSING:
+                    raise FontsDataError(f"Invalid row {data}: missing {f.name!r}")
+                continue
+            value = data[f.name]
+            expected = _FIELD_TYPES[f.name]
+            # bool is a subclass of int: don't accept true/false where a number is expected.
+            if not isinstance(value, expected) or (expected is int and isinstance(value, bool)):
+                raise FontsDataError(
+                    f"Invalid row {data}: {f.name!r} must be {_TYPE_NAMES[expected]}"
+                )
+            values[f.name] = value
+        return cls(**values)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Returns the row as a JSON object."""
+        return asdict(self)
 
     def set_italic(self, value: bool, mapping: StylesMapping) -> None:
         """Sets the italic flag and the slope words accordingly."""
@@ -137,10 +170,37 @@ class FontRow:  # pylint: disable=too-many-instance-attributes
 
 
 FIELD_NAMES = tuple(f.name for f in fields(FontRow))
+_FIELD_TYPES: dict[str, type] = {f.name: f.type for f in fields(FontRow)}  # type: ignore[misc]
+_TYPE_NAMES = {bool: "true or false", int: "an integer", str: "a string"}
 
 
 def read_fonts_data(file: Path) -> list[FontRow]:
-    """Reads the rows of a fonts data file."""
+    """
+    Reads the rows of a fonts data file: JSON, or the CSV written by earlier versions when the
+    file name ends with ``.csv``.
+
+    :raises FontsDataError: If the file cannot be read or is not valid.
+    """
+    file = Path(file)
+    if file.suffix.lower() == ".csv":
+        return _read_csv(file)
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+    except OSError as e:
+        raise FontsDataError(f"Cannot read {file}: {e}") from e
+    except ValueError as e:
+        raise FontsDataError(f"{file} is not valid JSON: {e}") from e
+    if not isinstance(data, dict) or not isinstance(data.get("fonts"), list):
+        raise FontsDataError(f"{file}: expected an object with a 'fonts' list")
+    version = data.get("version")
+    if version != FONTS_DATA_FORMAT_VERSION:
+        raise FontsDataError(
+            f"{file}: unsupported version {version!r} (expected {FONTS_DATA_FORMAT_VERSION})"
+        )
+    return [FontRow.from_dict(record) for record in data["fonts"]]
+
+
+def _read_csv(file: Path) -> list[FontRow]:
     try:
         with open(file, encoding="utf-8-sig", newline="") as f:
             return [FontRow.from_csv(record) for record in csv.DictReader(f)]
@@ -149,13 +209,11 @@ def read_fonts_data(file: Path) -> list[FontRow]:
 
 
 def write_fonts_data(file: Path, rows: list[FontRow]) -> None:
-    """Writes the rows to a fonts data file, creating the parent directory if needed."""
+    """Writes the rows to a JSON fonts data file, creating the parent directory if needed."""
     file = Path(file)
     file.parent.mkdir(parents=True, exist_ok=True)
-    with open(file, "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=FIELD_NAMES)
-        writer.writeheader()
-        writer.writerows(row.to_csv() for row in rows)
+    data = {"version": FONTS_DATA_FORMAT_VERSION, "fonts": [row.to_dict() for row in rows]}
+    file.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def fonts_root(fonts_data_file: Path) -> Path:
@@ -164,7 +222,7 @@ def fonts_root(fonts_data_file: Path) -> Path:
 
 
 def relative_file_name(file: Path, root: Path) -> str:
-    """Returns the path stored in the CSV: relative to ``root`` when possible."""
+    """Returns the path stored in the fonts data: relative to ``root`` when possible."""
     file = Path(file).resolve()
     try:
         return file.relative_to(root).as_posix()
@@ -174,7 +232,7 @@ def relative_file_name(file: Path, root: Path) -> str:
 
 def resolve_file_name(file_name: str, root: Path) -> Path:
     """
-    Returns the absolute path of a font stored in the CSV.
+    Returns the absolute path of a font stored in the fonts data.
 
     Relative paths are resolved against the fonts folder. Files written by FoundryTools-CLI 1.x
     stored paths relative to the working directory, so that location is tried as a fallback.

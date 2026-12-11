@@ -13,10 +13,10 @@ from typing import Any
 
 from foundrytools_cli.lib.app import assistant_commit
 from foundrytools_cli.lib.assistant.fonts_data import (
-    FONTS_DATA_FILE_NAME,
     FontRow,
     fonts_root,
     get_fonts_data_path,
+    get_legacy_fonts_data_path,
     get_project_dir,
     get_styles_mapping_path,
     read_fonts_data,
@@ -123,7 +123,7 @@ def commit_row(font: Font, row: FontRow, options: NamingOptions) -> CommitResult
     if row.is_bold != name_set.is_bold:
         action = "set" if name_set.is_bold else "cleared"
         warnings.append(
-            f"is_bold is {int(row.is_bold)} in {FONTS_DATA_FILE_NAME}, but the bold flag is "
+            f"is_bold is {str(row.is_bold).lower()} in the fonts data, but the bold flag is "
             f"set only with --linked-styles: bold flag {action}"
         )
     warnings.extend(name_set.warnings)
@@ -144,6 +144,7 @@ class AssistantProject:
         self.project_dir = get_project_dir(self.input_path)
         self.styles_mapping_file = get_styles_mapping_path(self.input_path)
         self.fonts_data_file = get_fonts_data_path(self.input_path)
+        self.legacy_fonts_data_file = get_legacy_fonts_data_path(self.input_path)
         self.options_file = self.project_dir / OPTIONS_FILE_NAME
         self.root = fonts_root(self.fonts_data_file)
 
@@ -193,16 +194,29 @@ class AssistantProject:
         rows.sort(key=lambda r: r.file_name)
         return rows
 
+    @property
+    def uses_legacy_fonts_data(self) -> bool:
+        """
+        True when the project has only the ``fonts_data.csv`` of earlier versions: the rows are read
+        from it, and :meth:`save_rows` writes them to ``fonts_data.json``. The CSV is never deleted.
+        """
+        return not self.fonts_data_file.exists() and self.legacy_fonts_data_file.exists()
+
+    @property
+    def fonts_data_source(self) -> Path:
+        """The file :meth:`load_rows` reads: ``fonts_data.json``, or the CSV of earlier versions."""
+        return self.legacy_fonts_data_file if self.uses_legacy_fonts_data else self.fonts_data_file
+
     def load_rows(self) -> list[FontRow]:
         """
-        Read the fonts data.
+        Read the fonts data from :attr:`fonts_data_source`.
 
         :raises FontsDataError: If the file cannot be read.
         """
-        return read_fonts_data(self.fonts_data_file)
+        return read_fonts_data(self.fonts_data_source)
 
     def save_rows(self, rows: list[FontRow]) -> None:
-        """Write the fonts data."""
+        """Write the fonts data to ``fonts_data.json``."""
         write_fonts_data(self.fonts_data_file, rows)
 
     def font_file(self, row: FontRow) -> Path:

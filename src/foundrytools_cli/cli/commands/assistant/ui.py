@@ -9,7 +9,12 @@ from rich.console import Console
 from rich.table import Table
 
 from foundrytools_cli.cli.utils.logger import logger
-from foundrytools_cli.lib.assistant.fonts_data import SOURCES, FontRow, write_fonts_data
+from foundrytools_cli.lib.assistant.fonts_data import (
+    SOURCES,
+    FontRow,
+    FontsDataError,
+    write_fonts_data,
+)
 from foundrytools_cli.lib.assistant.session import AssistantProject
 from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping
 
@@ -22,6 +27,38 @@ def _confirm(text: str = "Save changes?") -> bool:
     )
 
 
+def log_legacy_fonts_data(project: AssistantProject) -> None:
+    """Tells the user that the rows come from the ``fonts_data.json`` of earlier versions."""
+    logger.info(
+        f"Reading {project.legacy_fonts_data_file} (CSV format of earlier versions). "
+        f"It is saved as {project.fonts_data_file.name} by 'ftcli assistant init' or 'ui'."
+    )
+
+
+def _rebuild_legacy(project: AssistantProject, overwrite: bool, ask: bool) -> bool:
+    """Whether to build the fonts data from the fonts instead of converting an old CSV."""
+    if overwrite:
+        return True
+    return ask and click.confirm(
+        f"{project.legacy_fonts_data_file} already exists. Rebuild the fonts data from the fonts "
+        f"instead of converting it to {project.fonts_data_file.name}?",
+        default=False,
+    )
+
+
+def _convert_legacy(project: AssistantProject) -> None:
+    """Saves the rows of an old ``fonts_data.csv`` to ``fonts_data.json``; the CSV is kept."""
+    try:
+        rows = project.load_rows()
+    except FontsDataError as e:
+        logger.error(f"{e}. Run 'ftcli assistant init' and rebuild the fonts data.")
+        return
+    project.save_rows(rows)
+    logger.success(  # type: ignore[attr-defined]
+        f"{project.legacy_fonts_data_file.name} converted to {project.fonts_data_file}"
+    )
+
+
 def _log_font_error(file: Path | None, error: Exception) -> None:
     logger.error(f"{file}: {error}")
 
@@ -30,7 +67,7 @@ def create_project_files(
     input_path: Path, recursive: bool = False, overwrite: bool = False, ask: bool = True
 ) -> None:
     """
-    Creates ``styles_mapping.json`` and ``fonts_data.csv``.
+    Creates ``styles_mapping.json`` and ``fonts_data.json``.
 
     Existing files are overwritten when ``overwrite`` is True, or when ``ask`` is True and the user
     confirms; otherwise they are kept.
@@ -50,7 +87,9 @@ def create_project_files(
     else:
         logger.skip(f"{styles_mapping_file} not changed")  # type: ignore[attr-defined]
 
-    if should_write(fonts_data_file):
+    if project.uses_legacy_fonts_data and not _rebuild_legacy(project, overwrite, ask):
+        _convert_legacy(project)
+    elif should_write(fonts_data_file):
         rows = project.scan_rows(on_error=_log_font_error)
         if not rows:
             logger.warning(f"No static fonts found in {input_path}")
@@ -61,7 +100,7 @@ def create_project_files(
 
 
 class AssistantUI:
-    """A text interface to edit ``styles_mapping.json`` and ``fonts_data.csv``."""
+    """A text interface to edit ``styles_mapping.json`` and ``fonts_data.json``."""
 
     def __init__(self, input_path: Path, recursive: bool = False, console: Console | None = None):
         self.input_path = input_path

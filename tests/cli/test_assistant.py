@@ -1,5 +1,6 @@
 """End-to-end tests for ``ftcli assistant``."""
 
+import csv
 import shutil
 from pathlib import Path
 
@@ -9,7 +10,11 @@ from click.testing import CliRunner
 from foundrytools_cli.__main__ import cli
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.lib import Font
-from foundrytools_cli.lib.assistant.fonts_data import read_fonts_data, write_fonts_data
+from foundrytools_cli.lib.assistant.fonts_data import (
+    FIELD_NAMES,
+    read_fonts_data,
+    write_fonts_data,
+)
 
 
 @pytest.fixture
@@ -30,20 +35,20 @@ def invoke(*args: str, input_: str | None = None) -> str:
 
 def test_init_skips_variable_fonts(family_dir: Path) -> None:
     invoke("init", str(family_dir))
-    rows = read_fonts_data(family_dir / "ftCLI_files" / "fonts_data.csv")
+    rows = read_fonts_data(family_dir / "ftCLI_files" / "fonts_data.json")
     assert [r.file_name for r in rows] == ["MyFam-BoldItalic.ttf", "MyFam-CondensedBlack.otf"]
     assert (family_dir / "ftCLI_files" / "styles_mapping.json").exists()
 
 
 def test_init_single_file(family_dir: Path) -> None:
     invoke("init", str(family_dir / "MyFam-BoldItalic.ttf"))
-    rows = read_fonts_data(family_dir / "ftCLI_files" / "fonts_data.csv")
+    rows = read_fonts_data(family_dir / "ftCLI_files" / "fonts_data.json")
     assert [r.file_name for r in rows] == ["MyFam-BoldItalic.ttf"]
 
 
 def test_init_keeps_existing_files_when_declined(family_dir: Path) -> None:
     invoke("init", str(family_dir))
-    data = family_dir / "ftCLI_files" / "fonts_data.csv"
+    data = family_dir / "ftCLI_files" / "fonts_data.json"
     data.write_text("edited", encoding="utf-8")
     invoke("init", str(family_dir), input_="n\nn\n")
     assert data.read_text(encoding="utf-8") == "edited"
@@ -53,14 +58,14 @@ def test_init_keeps_existing_files_when_declined(family_dir: Path) -> None:
 
 def test_commit(family_dir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     invoke("init", str(family_dir))
-    data = family_dir / "ftCLI_files" / "fonts_data.csv"
+    data = family_dir / "ftCLI_files" / "fonts_data.json"
     rows = read_fonts_data(data)
     for row in rows:
         row.family_name = "My Fam"
     rows[1].selected = False
     write_fonts_data(data, rows)
 
-    # Paths in the CSV don't depend on the working directory.
+    # Paths in the fonts data don't depend on the working directory.
     monkeypatch.chdir(tmp_path)
     invoke("commit", str(family_dir), "-ls", "400", "700")
     with Font(family_dir / "MyFam-BoldItalic.ttf") as font:
@@ -80,7 +85,7 @@ def test_ui_recalc_and_commit(family_dir: Path) -> None:
     # Set the family name, recalculate data from the file names, exit.
     keys = "f\nMy Fam\ny\nc\n0\ny\nx\n"
     invoke("ui", str(family_dir), input_=keys)
-    rows = read_fonts_data(family_dir / "ftCLI_files" / "fonts_data.csv")
+    rows = read_fonts_data(family_dir / "ftCLI_files" / "fonts_data.json")
     bold_italic, condensed_black = rows
     assert (bold_italic.us_weight_class, bold_italic.is_italic, bold_italic.slope) == (
         700,
@@ -130,7 +135,7 @@ def test_optical_sizes_and_collisions(tmp_path: Path, fonts_dir: Path) -> None:
 
     # Set the family name and recalculate from the file names: optical sizes are recognized.
     invoke("ui", str(folder), input_="f\nTribune\ny\nc\n0\ny\nx\n")
-    rows = read_fonts_data(folder / "ftCLI_files" / "fonts_data.csv")
+    rows = read_fonts_data(folder / "ftCLI_files" / "fonts_data.json")
     assert [r.optical for r in rows] == ["", "Caption", "Display"]
 
     invoke("commit", str(folder))
@@ -145,7 +150,7 @@ def test_optical_sizes_and_collisions(tmp_path: Path, fonts_dir: Path) -> None:
 def test_ui_set_optical_size(family_dir: Path) -> None:
     # Select only the first row, set its optical size to Caption, exit.
     invoke("ui", str(family_dir), input_="d\n2\n2\np\ncapt\ny\nx\n")
-    rows = read_fonts_data(family_dir / "ftCLI_files" / "fonts_data.csv")
+    rows = read_fonts_data(family_dir / "ftCLI_files" / "fonts_data.json")
     assert [(r.opt, r.optical) for r in rows] == [("Capt", "Caption"), ("", "")]
 
 
@@ -176,3 +181,48 @@ def test_commit_bad_options_file(family_dir: Path) -> None:
     (family_dir / "ftCLI_files" / "assistant_options.json").write_text("{", encoding="utf-8")
     result = CliRunner().invoke(cli, ["assistant", "commit", str(family_dir)])
     assert result.exit_code == 1
+
+
+def _make_legacy_project(family_dir: Path) -> Path:
+    """Turns the fonts data of a new project into the fonts_data.csv of earlier versions."""
+    invoke("init", str(family_dir))
+    project_dir = family_dir / "ftCLI_files"
+    rows = read_fonts_data(project_dir / "fonts_data.json")
+    for row in rows:
+        row.family_name = "Legacy Fam"
+    rows[1].selected = False  # both fonts are IBM Plex Sans Regular: avoid a name collision
+    (project_dir / "fonts_data.json").unlink()
+    legacy = project_dir / "fonts_data.csv"
+    with open(legacy, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=FIELD_NAMES)
+        writer.writeheader()
+        writer.writerows(
+            {k: int(v) if isinstance(v, bool) else v for k, v in row.to_dict().items()}
+            for row in rows
+        )
+    return legacy
+
+
+def test_commit_reads_legacy_csv(family_dir: Path, log: list[str]) -> None:
+    legacy = _make_legacy_project(family_dir)
+    log.clear()
+    invoke("commit", str(family_dir))
+    assert any("CSV format of earlier versions" in m for m in log)
+    assert not (legacy.parent / "fonts_data.json").exists()  # commit doesn't convert
+    with Font(family_dir / "MyFam-BoldItalic.ttf") as font:
+        assert font.t_name.get_debug_name(1) == "Legacy Fam Regular"
+
+
+def test_init_converts_legacy_csv(family_dir: Path) -> None:
+    legacy = _make_legacy_project(family_dir)
+    invoke("init", str(family_dir), input_="n\nn\n")
+    rows = read_fonts_data(legacy.parent / "fonts_data.json")
+    assert {r.family_name for r in rows} == {"Legacy Fam"}
+    assert legacy.exists()  # the CSV is kept
+
+
+def test_init_rebuilds_legacy_csv(family_dir: Path) -> None:
+    legacy = _make_legacy_project(family_dir)
+    invoke("init", str(family_dir), "-q")
+    rows = read_fonts_data(legacy.parent / "fonts_data.json")
+    assert "Legacy Fam" not in {r.family_name for r in rows}

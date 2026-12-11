@@ -3,7 +3,11 @@ from typing import Any
 
 import click
 
-from foundrytools_cli.cli.commands.assistant.ui import AssistantUI, create_project_files
+from foundrytools_cli.cli.commands.assistant.ui import (
+    AssistantUI,
+    create_project_files,
+    log_legacy_fonts_data,
+)
 from foundrytools_cli.cli.utils import BaseCommand
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
@@ -33,9 +37,10 @@ cli = click.Group(
     ``usWidthClass`` value, with the italic and oblique slopes and with the optical sizes (for
     example, 500: Md, Medium; 3: Cn, Condensed; It, Italic; Obl, Oblique; Capt, Caption).
 
-    * ``fonts_data.csv``: one row per font, with file name, family name, bold/italic/oblique flags,
+    * ``fonts_data.json``: one row per font, with file name, family name, bold/italic/oblique flags,
     width class and words, weight class and words, slope words, a ``selected`` column and optical
-    size words. Only selected rows are processed by ``commit``.
+    size words. Only selected rows are processed by ``commit``. A ``fonts_data.csv`` written by
+    earlier versions is still read, and it is saved as ``fonts_data.json`` by ``init`` or ``ui``.
 
     Create the files with ``ftcli assistant init``, edit them with ``ftcli assistant ui`` (or with
     any editor), then write the data to the fonts with ``ftcli assistant commit``.
@@ -65,7 +70,7 @@ _recursive = click.option(
 )
 def init(input_path: Path, recursive: bool, quiet: bool) -> None:
     """
-    Create ``styles_mapping.json`` and ``fonts_data.csv`` in the ``ftCLI_files`` folder.
+    Create ``styles_mapping.json`` and ``fonts_data.json`` in the ``ftCLI_files`` folder.
 
     If INPUT_PATH is a font file, the data contains only that font. If the files already exist,
     you are asked before overwriting them. Variable fonts are skipped.
@@ -78,7 +83,7 @@ def init(input_path: Path, recursive: bool, quiet: bool) -> None:
 @_recursive
 def ui(input_path: Path, recursive: bool) -> None:
     """
-    Open the interactive editor for ``styles_mapping.json`` and ``fonts_data.csv``.
+    Open the interactive editor for ``styles_mapping.json`` and ``fonts_data.json``.
 
     The files are created first if they don't exist.
     """
@@ -106,7 +111,9 @@ def _load_rows(project: AssistantProject, options: NamingOptions) -> dict[Path, 
     Reads the fonts data and maps each row to the absolute path of its font. Returns None, after
     logging why, if the data can't be read or if two selected rows would get the same names.
     """
-    fonts_data_file = project.fonts_data_file
+    fonts_data_file = project.fonts_data_source
+    if project.uses_legacy_fonts_data:
+        log_legacy_fonts_data(project)
     try:
         rows = project.load_rows()
     except FontsDataError as e:
@@ -347,7 +354,7 @@ def commit(  # pylint: disable=too-many-arguments, too-many-locals
     **options: dict[str, Any],
 ) -> None:
     """
-    Write the data of the selected rows of ``fonts_data.csv`` to the fonts.
+    Write the data of the selected rows of ``fonts_data.json`` to the fonts.
 
     Nothing is written if two selected rows would get the same PostScript name or the same
     family and subfamily names.
@@ -378,7 +385,7 @@ def commit(  # pylint: disable=too-many-arguments, too-many-locals
     if save_options:
         logger.success(f"Options saved to {project.save_options(naming_options)}")  # type: ignore[attr-defined]
 
-    fonts_data_file = project.fonts_data_file
+    fonts_data_file = project.fonts_data_source
     rows_by_file = _load_rows(project, naming_options)
     if rows_by_file is None:
         return

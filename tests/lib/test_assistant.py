@@ -1,5 +1,6 @@
 """Tests for the data model and naming logic of ``ftcli assistant``."""
 
+import csv
 import json
 import shutil
 from pathlib import Path
@@ -9,8 +10,10 @@ import pytest
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.app import assistant_commit
 from foundrytools_cli.lib.assistant.fonts_data import (
+    FIELD_NAMES,
     SOURCE_FILE_NAME,
     FontRow,
+    FontsDataError,
     match_style_words,
     read_fonts_data,
     recalc_row,
@@ -215,11 +218,86 @@ def test_styles_mapping_round_trip(tmp_path: Path) -> None:
     assert json.loads(file.read_text())["italics"] == ["It", "Italic"]
 
 
+def write_legacy_csv(file: Path, rows: list[FontRow]) -> None:
+    """Writes a fonts_data.csv as FoundryTools-CLI 1.x to 3.0 did."""
+    with open(file, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=FIELD_NAMES)
+        writer.writeheader()
+        writer.writerows(
+            {k: int(v) if isinstance(v, bool) else v for k, v in row.to_dict().items()}
+            for row in rows
+        )
+
+
 def test_fonts_data_round_trip_utf8(tmp_path: Path) -> None:
-    file = tmp_path / "fonts_data.csv"
+    file = tmp_path / "fonts_data.json"
     rows = [make_row(family="Ünïcödé Ж", italic=True)]
     write_fonts_data(file, rows)
     assert read_fonts_data(file) == rows
+    data = json.loads(file.read_text(encoding="utf-8"))
+    assert data["version"] == 1
+    assert data["fonts"][0]["is_italic"] is True
+    assert data["fonts"][0]["us_weight_class"] == rows[0].us_weight_class
+    assert "Ünïcödé Ж" in file.read_text(encoding="utf-8")
+
+
+def test_fonts_data_reads_legacy_csv(tmp_path: Path) -> None:
+    rows = [make_row(family="Ünïcödé Ж", italic=True), make_row()]
+    rows[1].selected = False
+    file = tmp_path / "fonts_data.csv"
+    write_legacy_csv(file, rows)
+    assert read_fonts_data(file) == rows
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("{", "not valid JSON"),
+        ("[]", "'fonts' list"),
+        ('{"fonts": []}', "unsupported version None"),
+        ('{"version": 2, "fonts": []}', "unsupported version 2"),
+        ('{"version": 1, "fonts": [1]}', "expected an object"),
+    ],
+)
+def test_fonts_data_invalid_json(tmp_path: Path, content: str, message: str) -> None:
+    file = tmp_path / "fonts_data.json"
+    file.write_text(content, encoding="utf-8")
+    with pytest.raises(FontsDataError, match=message):
+        read_fonts_data(file)
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "message"),
+    [
+        ("is_bold", 1, "true or false"),
+        ("us_weight_class", True, "an integer"),
+        ("us_weight_class", "400", "an integer"),
+        ("family_name", None, "a string"),
+    ],
+)
+def test_fonts_data_checks_types(tmp_path: Path, key: str, value: object, message: str) -> None:
+    file = tmp_path / "fonts_data.json"
+    write_fonts_data(file, [make_row()])
+    data = json.loads(file.read_text(encoding="utf-8"))
+    data["fonts"][0][key] = value
+    file.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(FontsDataError, match=f"{key}.*{message}"):
+        read_fonts_data(file)
+
+
+def test_fonts_data_optional_keys(tmp_path: Path) -> None:
+    file = tmp_path / "fonts_data.json"
+    write_fonts_data(file, [make_row()])
+    data = json.loads(file.read_text(encoding="utf-8"))
+    for key in ("selected", "opt", "optical"):
+        del data["fonts"][0][key]
+    file.write_text(json.dumps(data), encoding="utf-8")
+    (row,) = read_fonts_data(file)
+    assert row.selected and (row.opt, row.optical) == ("", "")
+    del data["fonts"][0]["family_name"]
+    file.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(FontsDataError, match="missing 'family_name'"):
+        read_fonts_data(file)
 
 
 def test_legacy_relative_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -390,7 +468,7 @@ def test_files_without_optical_sizes(tmp_path: Path) -> None:
     assert StylesMapping.load(mapping_file).optical_sizes == MAPPING.optical_sizes
 
     csv_file = tmp_path / "fonts_data.csv"
-    write_fonts_data(csv_file, [make_row()])
+    write_legacy_csv(csv_file, [make_row()])
     lines = csv_file.read_text().splitlines()
     csv_file.write_text("\n".join(",".join(line.split(",")[:-2]) for line in lines) + "\n")
     (row,) = read_fonts_data(csv_file)

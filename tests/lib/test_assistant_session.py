@@ -1,3 +1,4 @@
+import csv
 import json
 import shutil
 from pathlib import Path
@@ -5,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from foundrytools_cli.lib import Font
-from foundrytools_cli.lib.assistant.fonts_data import SOURCE_FILE_NAME
+from foundrytools_cli.lib.assistant.fonts_data import FIELD_NAMES, SOURCE_FILE_NAME
 from foundrytools_cli.lib.assistant.naming import NamingOptions
 from foundrytools_cli.lib.assistant.session import (
     AssistantOptionsError,
@@ -30,7 +31,7 @@ def project(tmp_path: Path, fonts_dir: Path) -> AssistantProject:
 
 def test_paths(project: AssistantProject) -> None:
     assert project.project_dir == project.input_path / "ftCLI_files"
-    assert project.fonts_data_file.name == "fonts_data.csv"
+    assert project.fonts_data_file.name == "fonts_data.json"
     assert project.options_file.name == "assistant_options.json"
     assert project.root == project.input_path.resolve()
 
@@ -114,3 +115,22 @@ def test_options_errors(project: AssistantProject) -> None:
     with pytest.raises(AssistantOptionsError):
         options_from_dict({"linked_styles": [400]})
     assert options_from_dict({"unknown": 1}) == NamingOptions()
+
+
+def test_legacy_fonts_data(project: AssistantProject) -> None:
+    rows = project.scan_rows()
+    assert not project.uses_legacy_fonts_data
+    assert project.fonts_data_source == project.fonts_data_file
+    with open(project.legacy_fonts_data_file, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=FIELD_NAMES)
+        writer.writeheader()
+        writer.writerows(
+            {k: int(v) if isinstance(v, bool) else v for k, v in row.to_dict().items()}
+            for row in rows
+        )
+    assert project.uses_legacy_fonts_data
+    assert project.fonts_data_source == project.legacy_fonts_data_file
+    assert project.load_rows() == rows
+    project.save_rows(rows)
+    assert project.fonts_data_file.exists() and project.legacy_fonts_data_file.exists()
+    assert not project.uses_legacy_fonts_data
