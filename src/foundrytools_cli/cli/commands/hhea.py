@@ -7,7 +7,6 @@ from foundrytools_cli.cli.utils import BaseCommand, ensure_at_least_one_param
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
-from foundrytools_cli.lib.app.recalc_caret_offset import run as recalc_caret_offset_run
 
 cli = click.Group(help="Utilities for editing the ``hhea`` table.")
 
@@ -42,7 +41,8 @@ def recalc_caret_offset(input_path: Path, **options: dict[str, Any]) -> None:
 
     def task(font: Font) -> bool:
         current_offset = font.t_hhea.caret_offset
-        calculated_offset = recalc_caret_offset_run(font)
+        calculated_offset = font.t_hhea.calc_caret_offset()
+        font.t_hhea.caret_offset = calculated_offset
         if current_offset != calculated_offset:
             logger.info(f"Recalculated caret offset from {current_offset} to {calculated_offset}.")
         return font.t_hhea.is_modified

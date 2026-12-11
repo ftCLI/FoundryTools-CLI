@@ -93,8 +93,7 @@ def run(font: Font) -> bool:
 
         if seems_monospaced:
             font.t_post.fixed_pitch = True
-            font.t_os_2.table.panose.bFamilyType = 2
-            font.t_os_2.table.panose.bProportion = 9
+            font.t_os_2.set_monospaced_panose()
             font.t_hhea.advance_width_max = width_max
 
             modified = font.t_os_2.is_modified or font.t_post.is_modified or font.t_hhea.is_modified

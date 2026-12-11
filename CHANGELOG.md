@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased
+
+### `hhea recalc-caret-offset`
+
+- The caret offset is calculated in Python with the method of `makeotf`, instead of converting the
+  font to Type 1 with `tx` and rebuilding it with `makeotf`: no AFDKO tools, no temporary files, and
+  much faster. The italic angle is read from the `post` table (makeotf used the CFF `ItalicAngle` of
+  PostScript fonts). On TrueType fonts the result can differ by 1 unit from the old one, because
+  `tx` merged some quadratic curves and dropped implied on-curve points.
+
+### Library
+
+- `HheaTable.calc_caret_offset(italic_angle=None)` calculates the caret offset without changing the
+  font. The `lib.app.recalc_caret_offset` module and its `RecalcCaretOffsetError` were removed.
+- `HheaTable.calc_caret_slope_run(italic_angle)` used the angle of the `post` table even when an
+  angle was given.
+- `lib.utils.css_kit` is renamed `lib.utils.css_builder`; the old name is not kept.
+- AFDKO tools: `set_afdko_bin_dir()` names the folder of the AFDKO executables, which is searched
+  first; applications frozen with PyInstaller are searched in their bundle folder.
+- On Windows, `run_afdko_tool()` no longer opens a console window, and the new
+  `hide_console_windows()` does the same for the tools that cffsubr and ttfautohint-py start. GUI
+  applications call it once at startup.
+- `Font.remove_non_windows_names()` is replaced by `NameTable.keep_platforms(platform_ids)`
+  (`font.t_name.keep_platforms([3])`); the old method is not kept.
+- `otf_dehint.has_hints(font)` is now `CFFTable.has_hints()`.
+- New `OS2Table.set_monospaced_panose()`, used by `fix monospace`.
+- `GsubTable.get_feature_tags()` returns an empty set when the table has no `FeatureList` (it
+  raised). `Font.get_features()` uses it for GSUB.
+- `Font.obfuscate_names()` writes through the `name` and `CFF` wrappers, so that their `is_modified`
+  reports the change.
+- `CFFTable.set_names()` and `del_names()` have correct type hints (`str` and `bool` values).
+
 ## 3.0.1
 
 ### All commands

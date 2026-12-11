@@ -736,42 +736,24 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         :return: The obfuscated family name and PostScript name.
         :rtype: tuple[str, str]
         """
-        name_table = self.ttfont[const.T_NAME]
-        family = str(name_table.getBestFamilyName() or "")
-        original_ps = str(name_table.getDebugName(6) or family)
-        subfamily = str(name_table.getDebugName(2) or "Regular")
+        name_table = self.t_name
+        # The raw getters return None for a missing record (the wrapper ones return "None").
+        family = str(name_table.table.getBestFamilyName() or "")
+        original_ps = str(name_table.table.getDebugName(6) or family)
+        subfamily = str(name_table.table.getDebugName(2) or "Regular")
 
         def digest(value: str, length: int) -> str:
             return hashlib.sha256(value.encode("utf-8")).hexdigest()[:length]
 
         new_family = f"f{digest(family, 10)}"
         new_ps = f"{new_family}-{digest(original_ps, 8)}"
-        for name_id in (1, 2, 3, 4, 6, 16, 17, 21, 22, 25):
-            name_table.removeNames(nameID=name_id)
+        name_table.remove_names(name_ids=(1, 2, 3, 4, 6, 16, 17, 21, 22, 25))
         entries = {1: new_family, 2: subfamily, 3: new_ps, 4: new_ps, 6: new_ps}
         for name_id, value in entries.items():
-            name_table.setName(value, name_id, *const.WINDOWS_EN_US)
-            name_table.setName(value, name_id, *const.MAC_ROMAN_ENGLISH)
+            name_table.set_name(name_id=name_id, name_string=value)
         if const.T_CFF in self.ttfont:
-            cff = self.ttfont[const.T_CFF].cff
-            cff.fontNames = [new_ps]
-            top_dict = cff.topDictIndex[0]
-            top_dict.FullName = new_ps
-            top_dict.FamilyName = new_family
-        self._modified = True
+            self.t_cff_.set_names(fontNames=new_ps, FullName=new_ps, FamilyName=new_family)
         return new_family, new_ps
-
-    def remove_non_windows_names(self) -> int:
-        """
-        Remove the name records whose platform ID is not 3 (Windows).
-
-        :return: The number of records removed.
-        :rtype: int
-        """
-        name_table = self.ttfont[const.T_NAME]
-        before = len(name_table.names)
-        name_table.names = [record for record in name_table.names if record.platformID == 3]
-        return self._mark_if(before - len(name_table.names))
 
     def get_features(self) -> tuple[str, ...]:
         """
@@ -781,10 +763,10 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         :rtype: tuple[str, ...]
         """
         tags: set[str] = set()
-        for table_tag in ("GSUB", "GPOS"):
-            if table_tag not in self.ttfont:
-                continue
-            feature_list = self.ttfont[table_tag].table.FeatureList
+        if const.T_GSUB in self.ttfont:
+            tags.update(self.t_gsub.get_feature_tags())
+        if "GPOS" in self.ttfont:
+            feature_list = self.ttfont["GPOS"].table.FeatureList
             if feature_list is not None:
                 tags.update(record.FeatureTag for record in feature_list.FeatureRecord)
         return tuple(sorted(tags))

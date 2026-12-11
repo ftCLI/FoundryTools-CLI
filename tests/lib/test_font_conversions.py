@@ -105,10 +105,18 @@ def test_obfuscate_names_updates_cff_names(otf_path: Path) -> None:
         assert "IBM" not in ps_name
 
 
-def test_remove_non_windows_names_and_features(ttf_path: Path) -> None:
+def test_obfuscate_names_marks_font_modified(otf_path: Path) -> None:
+    with Font(otf_path) as font:
+        font.obfuscate_names()
+        assert font.t_name.is_modified
+        assert font.t_cff_.is_modified
+        assert font.is_modified
+
+
+def test_keep_windows_names_and_features(ttf_path: Path) -> None:
     with Font(ttf_path) as font:
         font.ttfont["name"].setName("Mac", 1, 1, 0, 0)
-        assert font.remove_non_windows_names() >= 1
+        assert font.t_name.keep_platforms([3]) >= 1
         assert all(r.platformID == 3 for r in font.ttfont["name"].names)
         assert "kern" in font.get_features()
         del font.ttfont["GSUB"]

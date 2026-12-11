@@ -1,5 +1,5 @@
 from foundrytools_cli.lib import Font
-from foundrytools_cli.lib.constants import T_CMAP, T_GDEF, T_HMTX
+from foundrytools_cli.lib.constants import T_GDEF
 
 # Code points of the legacy (spacing) accents.
 LEGACY_ACCENTS = frozenset(
@@ -22,7 +22,7 @@ LEGACY_ACCENTS = frozenset(
 
 
 def _legacy_accent_glyphs(font: Font) -> list[str]:
-    reverse_cmap = font.ttfont[T_CMAP].buildReversed()
+    reverse_cmap = font.t_cmap.table.buildReversed()
     return [name for name, codes in reverse_cmap.items() if codes & LEGACY_ACCENTS]
 
 
@@ -35,8 +35,8 @@ def zero_width_legacy_accents(font: Font) -> list[str]:
     :return: The names of the zero-width legacy accent glyphs.
     :rtype: list[str]
     """
-    hmtx = font.ttfont[T_HMTX]
-    return [name for name in _legacy_accent_glyphs(font) if hmtx[name][0] == 0]
+    metrics = font.t_hmtx.table.metrics
+    return [name for name in _legacy_accent_glyphs(font) if metrics[name][0] == 0]
 
 
 def run(font: Font) -> set[str]:

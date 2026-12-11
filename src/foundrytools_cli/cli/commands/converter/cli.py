@@ -20,7 +20,7 @@ from foundrytools_cli.lib.app.var2static import (
 )
 from foundrytools_cli.lib.app.var2static import run as var2static
 from foundrytools_cli.lib.constants import T_DSIG, WOFF2_FLAVOR, WOFF_FLAVOR
-from foundrytools_cli.lib.utils.css_kit import WebFontEntry, write_css_kits
+from foundrytools_cli.lib.utils.css_builder import WebFontEntry, write_css_kits
 
 
 def _select_instance_coordinates(axes: list[Axis]) -> NamedInstance:
@@ -333,11 +333,10 @@ def sfnt_to_web(input_path: Path, **options: dict[str, Any]) -> None:  # noqa: C
             features = font.get_features()
 
         if remove_non_windows_names:
-            removed_names = font.remove_non_windows_names()
+            removed_names = font.t_name.keep_platforms([3])
             logger.info(f"Removed {removed_names} non-Windows name records")
 
-        if remove_dsig and T_DSIG in font.ttfont:
-            del font.ttfont[T_DSIG]
+        if remove_dsig and font.del_table(T_DSIG):
             logger.info("Removed the DSIG table")
 
         for flavor in out_formats:

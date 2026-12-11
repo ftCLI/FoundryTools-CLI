@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from foundrytools_cli.lib.utils.css_kit import WebFontEntry, build_css, write_css_kits
+from foundrytools_cli.lib.utils.css_builder import WebFontEntry, build_css, write_css_kits
 
 
 def entry(folder: Path, name: str, **kwargs: object) -> WebFontEntry:

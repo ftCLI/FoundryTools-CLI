@@ -62,7 +62,7 @@ def set_names(input_path: Path, **options: dict[str, Any]) -> None:
     """
     ensure_at_least_one_param(click.get_current_context())
 
-    def task(font: Font, **kwargs: dict[str, str]) -> bool:
+    def task(font: Font, **kwargs: str | None) -> bool:
         return font.t_cff_.set_names(**kwargs)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
@@ -85,7 +85,7 @@ def del_names(input_path: Path, **options: dict[str, Any]) -> None:
     """
     ensure_at_least_one_param(click.get_current_context())
 
-    def task(font: Font, **kwargs: dict[str, str]) -> bool:
+    def task(font: Font, **kwargs: bool | None) -> bool:
         return font.t_cff_.del_names(**kwargs)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)

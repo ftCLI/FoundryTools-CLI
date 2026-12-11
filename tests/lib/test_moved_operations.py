@@ -3,15 +3,7 @@
 from pathlib import Path
 
 from foundrytools_cli.lib import Font
-from foundrytools_cli.lib.app import fix_legacy_accents, recalc_caret_offset
-
-
-def test_recalc_caret_offset_keeps_web_flavor(otf_path: Path) -> None:
-    with Font(otf_path) as font:
-        font.to_woff2()
-        offset = recalc_caret_offset.run(font)
-        assert font.is_woff2
-        assert font.t_hhea.caret_offset == offset
+from foundrytools_cli.lib.app import fix_legacy_accents
 
 
 def test_legacy_accents_removed_from_gdef_marks(ttf_path: Path) -> None:

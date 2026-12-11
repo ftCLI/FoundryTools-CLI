@@ -437,6 +437,22 @@ class NameTable(DefaultTbl):
             except AttributeError:
                 continue
 
+    def keep_platforms(self, platform_ids: Iterable[int]) -> int:
+        """
+        Removes the NameRecords whose platform ID is not in ``platform_ids``.
+
+        For example, ``keep_platforms([3])`` keeps only the Windows NameRecords.
+
+        :param platform_ids: The platform IDs of the NameRecords to keep.
+        :type platform_ids: Iterable[int]
+        :return: The number of NameRecords removed.
+        :rtype: int
+        """
+        keep = set(platform_ids)
+        before = len(self.table.names)
+        self.table.names = [record for record in self.table.names if record.platformID in keep]
+        return before - len(self.table.names)
+
     def remove_mac_names(self) -> None:
         """Removes all Macintosh-specific NameRecords from the ``name`` table."""
         self.table.removeNames(platformID=1)
