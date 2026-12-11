@@ -143,3 +143,54 @@ def test_fix_operations(damaged_font: Path) -> None:
 
         with pytest.raises(OperationError):
             get_operation("fix.overlaps-bit")(font, mode="toggle")
+
+
+def test_checked_value_messages() -> None:
+    result = OperationResult()
+    result.info("italic_angle", old="-12.0", new="0.0")
+    result.info("is_italic", old="False")
+    assert [str(m) for m in result.messages] == [
+        "italic_angle: -12.0 -> 0.0",
+        "is_italic: False -> OK",
+    ]
+
+
+FIX_IDS = [
+    "fix.duplicate-components",
+    "fix.empty-notdef",
+    "fix.fs-selection",
+    "fix.integer-ppem-if-hinted",
+    "fix.italic-angle",
+    "fix.kern-table",
+    "fix.legacy-accents",
+    "fix.monospace",
+    "fix.nbsp-missing",
+    "fix.nbsp-width",
+    "fix.nested-components",
+    "fix.overlaps-bit",
+    "fix.transformed-components",
+    "fix.unreachable-glyphs",
+]
+
+
+def test_fix_catalog(fonts_dir: Path) -> None:
+    # vertical-metrics works on whole families: it is not a single-font operation.
+    assert [op.id for op in all_operations("fix")] == FIX_IDS
+    for file in ("IBMPlexSans-Regular.ttf", "IBMPlexSans-Regular.otf", "TestVF.ttf"):
+        for operation in all_operations("fix"):
+            with Font(fonts_dir / file) as font:
+                # TestVF has no "H" to measure the italic angle on: the operation raises.
+                skip = file == "TestVF.ttf" and operation.name == "italic-angle"
+                if operation.not_applicable_reason(font) is None and not skip:
+                    result = operation(font)
+                    assert isinstance(result, OperationResult)
+                    assert not result.failed, (file, operation.id, result.messages)
+
+
+def test_fix_warnings(fonts_dir: Path) -> None:
+    with Font(fonts_dir / "IBMPlexSans-Regular.otf") as font:
+        result = get_operation("fix.empty-notdef")(font)
+        assert not result.modified
+        assert [str(m) for m in result.messages] == ["The '.notdef' glyph is not empty"]
+        result = get_operation("fix.italic-angle")(font, mode=3, min_slant=2)
+        assert {m.text for m in result.messages} >= {"is_italic", "italic_angle"}

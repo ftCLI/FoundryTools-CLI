@@ -52,7 +52,7 @@ def _get_glyph_metrics_stats(font: Font) -> dict[str, bool | int]:
             if unicodedata.category(chr(value)).startswith(("L", "M", "N", "P", "S", "Zs")):
                 relevant_glyph_names.add(name)
         # Remove character glyphs that are mark glyphs.
-        gdef = font.t_gdef.table
+        gdef = font.ttfont.get("GDEF")
         if gdef and gdef.table.GlyphClassDef:
             marks = {name for name, c in gdef.table.GlyphClassDef.classDefs.items() if c == 3}
             relevant_glyph_names.difference_update(marks)

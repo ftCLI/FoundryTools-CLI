@@ -14,13 +14,22 @@ from foundrytools_cli.lib.operations import Operation, OperationError, Operation
 
 
 def log_result(result: OperationResult) -> None:
-    """Log the messages of an operation; the items are highlighted."""
+    """Log the messages of an operation, with the items and the values highlighted."""
     for message in result.messages:
-        if message.items:
-            # The texts are passed as arguments, so that "<" in them is not read as a color tag.
-            logger.opt(colors=True).log(
-                message.level.value, "{}: <lc>{}</lc>", message.text, ", ".join(message.items)
+        log = logger.opt(colors=True)
+        if message.old is not None and message.new is None:
+            log.log(message.level.value, "{}: {} -> <green>OK</>", message.text, message.old)
+        elif message.old is not None:
+            log.log(
+                message.level.value,
+                "{}: <red>{}</> -> <green>{}</>",
+                message.text,
+                message.old,
+                message.new,
             )
+        elif message.items:
+            # The texts are passed as arguments, so that "<" in them is not read as a color tag.
+            log.log(message.level.value, "{}: <lc>{}</lc>", message.text, ", ".join(message.items))
         else:
             logger.log(message.level.value, message.text)
 
