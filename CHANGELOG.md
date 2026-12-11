@@ -31,6 +31,11 @@
 - `Font.obfuscate_names()` writes through the `name` and `CFF` wrappers, so that their `is_modified`
   reports the change.
 - `CFFTable.set_names()` and `del_names()` have correct type hints (`str` and `bool` values).
+- New `lib.batch` module: the engine that runs a task on many fonts and saves them, without logging.
+  `run_batch()` returns a `FontResult` per font (status, output file, error, time), takes progress
+  callbacks and a `should_stop` callable; `process_font()`, `save_font()` and `output_path()` do
+  the single steps. `SaveOptions` moved there from `cli.utils.task_runner`, and the commands'
+  `TaskRunner` now runs on it, with the same output and exit codes.
 
 ## 3.0.1
 

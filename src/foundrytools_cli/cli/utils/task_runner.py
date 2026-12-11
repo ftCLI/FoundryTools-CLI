@@ -1,5 +1,4 @@
 from collections.abc import Callable, Generator
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, get_type_hints
 
@@ -8,6 +7,7 @@ import click
 from foundrytools_cli.cli.utils.logger import log_exception, logger
 from foundrytools_cli.cli.utils.timer import Timer
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.batch import FontResult, FontStatus, SaveOptions, SavePolicy, run_batch
 from foundrytools_cli.lib.utils.font_finder import (
     FinderError,
     FinderFilter,
@@ -16,25 +16,8 @@ from foundrytools_cli.lib.utils.font_finder import (
 )
 
 
-class FontSaveError(Exception):
-    """Raised when there is an error saving a font"""
-
-
 class NoFontsFoundError(Exception):
     """Raised when no fonts are found by the FontFinder"""
-
-
-@dataclass
-class SaveOptions:
-    """
-    A class that specifies how to save the font.
-    """
-
-    reorder_tables: bool | None = True
-    suffix: str = ""
-    output_dir: Path | None = None
-    overwrite: bool = False
-    dry_run: bool = False
 
 
 class TaskRunnerConfig:
@@ -135,21 +118,28 @@ class TaskRunner:
         Executes a task processing multiple fonts. When a font fails, or when no font is found,
         the command exits with status 1 after processing all the fonts.
         """
-        timer = Timer(
-            logger=logger.opt(colors=True).info if self.show_progress else None,
-            text="Processing time: <cyan>{:0.4f} seconds</>",
-        )
         total_timer = Timer(
             logger=logger.opt(colors=True).info if self.show_progress else None,
             text="Elapsed time <cyan>{:0.4f} seconds</>",
         )
         total_timer.start()
-        # Fonts are opened one at a time, so that large folders do not keep every file open.
+        # A font fails when the task raises or logs an error: the errors logged while a font is
+        # processed are collected here.
+        self._errors: list[str] = []
+        sink_id = logger.add(self._errors.append, level="ERROR", format="{message}")
         found = 0
         try:
-            for font in self.generate_fonts():
-                found += 1
-                self._process_font(font, timer=timer)
+            # Fonts are opened one at a time, so that large folders do not keep every file open.
+            batch = run_batch(
+                self.generate_fonts(),
+                self._run_task,
+                save_options=self.config.save_options,
+                policy=self._save_policy(),
+                on_start=self._on_start,
+                on_result=self._on_result,
+                reraise=(click.exceptions.Exit,),
+            )
+            found = len(batch.results)
             if not found and self.filtered_out:
                 # The fonts found are not the kind the command works on: nothing failed.
                 logger.warning(
@@ -161,6 +151,8 @@ class TaskRunner:
         except (FinderError, NoFontsFoundError) as e:
             logger.error(str(e))
             self.failed += 1
+        finally:
+            logger.remove(sink_id)
         total_timer.stop()
         if found > 1 and self.show_progress:
             if self.config.save_options.dry_run:
@@ -184,66 +176,45 @@ class TaskRunner:
         yield from finder.generate_fonts()
         self.filtered_out = finder.filtered_out
 
-    def _process_font(self, font: Font, timer: Timer) -> None:
-        # A font fails when the task raises or logs an error.
-        errors: list[str] = []
-        sink_id = logger.add(lambda m: errors.append(m), level="ERROR", format="{message}")
-        try:
-            with font:
-                timer.start()
-                if self.show_progress:
-                    logger.info(f"Processing file {font.file}")
-                task_result = bool(self._execute_task(font))
-                saved = self._save_or_skip(font, task_status=task_result)
-                timer.stop()
-                if self.show_progress:
-                    print()  # add a newline after each font
-        finally:
-            logger.remove(sink_id)
-        if errors:
-            self.failed += 1
-        elif saved:
-            self.saved += 1
-        else:
-            self.unchanged += 1
+    def _save_policy(self) -> SavePolicy:
+        if self.force_modified:
+            return SavePolicy.ALWAYS
+        if self.save_if_modified:
+            return SavePolicy.IF_CHANGED
+        return SavePolicy.NEVER
 
-    def _execute_task(self, font: Font) -> bool:
+    def _run_task(self, font: Font) -> bool:
+        # The error is logged here, so that the font counts as failed and is not saved (unless
+        # ``force_modified`` is set), as the commands have always done.
         try:
             return bool(self.task(font, **self.config.task_options))
         except click.exceptions.Exit:
             raise
-        except Exception as e:
+        except Exception as e:  # pylint: disable=broad-except
             log_exception(e)
             return False
 
-    def _save_or_skip(self, font: Font, task_status: bool) -> bool:
-        """Save the font if needed; return True if it was saved."""
-        if not self._font_should_be_saved(task_status=task_status):
-            if self.save_if_modified:
-                logger.skip("No changes made")  # type: ignore
-            return False
-        return self._save_font_to_file(font)
+    def _on_start(self, font: Font) -> None:
+        self._errors.clear()
+        if self.show_progress:
+            logger.info(f"Processing file {font.file}")
 
-    def _font_should_be_saved(self, task_status: bool) -> bool:
-        return (self.save_if_modified and task_status) or self.force_modified
-
-    def _save_font_to_file(self, font: Font) -> bool:
-        if self.config.save_options.dry_run:
-            logger.info("Dry run: the font is not saved")
-            return True
-        try:
-            out_file = self._get_out_file_name(font)
-            font.save(out_file, reorder_tables=self.config.save_options.reorder_tables)
-            logger.success(f"File saved to {out_file}")
-            return True
-        except Exception as e:
-            log_exception(e)
-            return False
-
-    def _get_out_file_name(self, font: Font) -> Path:
-        return font.get_file_path(
-            output_dir=self.config.save_options.output_dir,
-            extension=font.get_file_ext(),
-            overwrite=self.config.save_options.overwrite,
-            suffix=self.config.save_options.suffix,
-        )
+    def _on_result(self, _font: Font, result: FontResult) -> None:
+        if result.status is FontStatus.FAILED and result.error is not None:
+            log_exception(result.error)
+        elif result.status is FontStatus.SAVED:
+            if result.dry_run:
+                logger.info("Dry run: the font is not saved")
+            else:
+                logger.success(f"File saved to {result.out_file}")
+        elif self.save_if_modified:
+            logger.skip("No changes made")  # type: ignore
+        if self.show_progress:
+            logger.opt(colors=True).info(f"Processing time: <cyan>{result.elapsed:0.4f} seconds</>")
+            print()  # add a newline after each font
+        if self._errors:
+            self.failed += 1
+        elif result.status is FontStatus.SAVED:
+            self.saved += 1
+        else:
+            self.unchanged += 1
