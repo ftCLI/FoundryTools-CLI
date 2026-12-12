@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -13,9 +14,34 @@ from foundrytools_cli.cli.utils import (
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.core.errors import FontError
 from foundrytools_cli.lib.core.tables.os_2 import InvalidOS2VersionError
 
 cli = click.Group(help="Utilities for editing the ``OS/2`` table.")
+
+
+def _check_os2_version(font: Font, attr: str) -> bool:
+    if font.t_os_2.version < 2:
+        logger.error(
+            f"OS/2 version {font.t_os_2.version} has no {attr}: upgrade it with 'ftcli os2 upgrade'"
+        )
+        return False
+    return True
+
+
+def _set_height(font: Font, attr: str, calc: Callable[[], int]) -> bool:
+    """Set ``sxHeight`` or ``sCapHeight`` to a calculated height."""
+    if not _check_os2_version(font, attr):
+        return False
+    try:
+        value = calc()
+    except FontError as e:
+        logger.error(str(e))
+        return False
+    old_value = getattr(font.t_os_2, attr)
+    setattr(font.t_os_2, attr, value)
+    logger.info(f"{attr}: {old_value} -> {value}")
+    return font.t_os_2.is_modified
 
 
 def _recalc_height(font: Font, attr: str, glyph: str, by_name: bool) -> bool:
@@ -23,10 +49,7 @@ def _recalc_height(font: Font, attr: str, glyph: str, by_name: bool) -> bool:
     Set ``sxHeight`` or ``sCapHeight`` to the top of a glyph: the glyph named ``glyph`` if
     ``by_name``, otherwise the glyph mapped to the character ``glyph``.
     """
-    if font.t_os_2.version < 2:
-        logger.error(
-            f"OS/2 version {font.t_os_2.version} has no {attr}: upgrade it with 'ftcli os2 upgrade'"
-        )
+    if not _check_os2_version(font, attr):
         return False
     glyph_name = glyph if by_name else (font.ttfont.getBestCmap() or {}).get(ord(glyph))
     if glyph_name is None or glyph_name not in font.ttfont.getGlyphOrder():
@@ -59,16 +82,23 @@ def recalc_avg_char_width(input_path: Path, **options: dict[str, Any]) -> None:
     "--glyph-name",
     default=None,
     help="""
-    The glyph to measure. By default, the glyph mapped to 'x' in the cmap (U+0078).
+    Measure the top of the bounding box of this glyph instead of the flat x-height.
     """,
 )
 def recalc_x_height(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Recalculates the sxHeight value of the OS/2 table.
+
+    By default, sxHeight is set to the flat x-height: the height of the straight horizontal
+    segments at the top of the lowercase letters (x, z, v, w, y, u, n, m, r, p, q, a), without the
+    overshoots of round arches and terminals. If no letter has a flat top, the top of the bounding
+    box of 'x' (U+0078) is used.
     """
 
     def task(font: Font, glyph_name: str | None = None) -> bool:
-        return _recalc_height(font, "x_height", glyph_name or "x", by_name=glyph_name is not None)
+        if glyph_name is None:
+            return _set_height(font, "x_height", font.calc_x_height)
+        return _recalc_height(font, "x_height", glyph_name, by_name=True)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()
@@ -80,16 +110,22 @@ def recalc_x_height(input_path: Path, **options: dict[str, Any]) -> None:
     "--glyph-name",
     default=None,
     help="""
-    The glyph to measure. By default, the glyph mapped to 'H' in the cmap (U+0048).
+    Measure the top of the bounding box of this glyph instead of the flat cap height.
     """,
 )
 def recalc_cap_height(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Recalculates the sCapHeight value of the OS/2 table.
+
+    By default, sCapHeight is set to the flat cap height: the height of the straight horizontal
+    segments at the top of the capital letters, without overshoots. If no letter has a flat top,
+    the top of the bounding box of 'H' (U+0048) is used.
     """
 
     def task(font: Font, glyph_name: str | None = None) -> bool:
-        return _recalc_height(font, "cap_height", glyph_name or "H", by_name=glyph_name is not None)
+        if glyph_name is None:
+            return _set_height(font, "cap_height", font.calc_cap_height)
+        return _recalc_height(font, "cap_height", glyph_name, by_name=True)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()

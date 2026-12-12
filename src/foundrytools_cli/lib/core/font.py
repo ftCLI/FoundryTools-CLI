@@ -826,6 +826,20 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         """
         return glyphs.calc_italic_angle(self, min_slant=min_slant)
 
+    def calc_x_height(self) -> int:
+        """
+        Calculates the x-height from the flat top of the lowercase letters. See
+        :func:`foundrytools_cli.lib.core.glyphs.calc_x_height`.
+        """
+        return glyphs.calc_x_height(self)
+
+    def calc_cap_height(self) -> int:
+        """
+        Calculates the cap height from the flat top of the capital letters. See
+        :func:`foundrytools_cli.lib.core.glyphs.calc_cap_height`.
+        """
+        return glyphs.calc_cap_height(self)
+
     def get_glyph_bounds(self, glyph_name: str) -> GlyphBounds:
         """
         Get the bounding box of a glyph. See

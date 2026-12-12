@@ -37,6 +37,7 @@ from typing import Any, Literal
 from fontTools.pens.boundsPen import BoundsPen
 
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.core.glyphs import measure_flat_edge
 
 __all__ = [
     "DEFAULT_ZONE_SPECS",
@@ -244,7 +245,12 @@ def _measure_zone(font: Font, spec: ZoneSpec, max_height: int) -> Zone | None:
         logger.warning("Zone '%s': no sample glyph found in the font, skipping", spec.name)
         return None
 
-    if flat_edges:
+    # The straight segments first: they leave out the overshoots of glyphs whose bounding box is
+    # round (the ball terminals of an italic 'x', the arches of 'u').
+    segment_flat = measure_flat_edge(font, spec.flat_chars, spec.position, tolerance=max_height)
+    if segment_flat is not None:
+        flat = segment_flat
+    elif flat_edges:
         flat = _get_flat_edge(flat_edges, spec.position)
     else:
         # No flat glyphs: the round glyphs give both edges, flat = innermost common edge.

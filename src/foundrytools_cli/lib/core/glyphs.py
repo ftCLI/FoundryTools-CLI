@@ -3,12 +3,15 @@
 import logging
 import math
 import re
-from typing import TYPE_CHECKING, Literal, TypedDict
+from collections import Counter
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 import defcon
 from cffsubr import desubroutinize as _desubroutinize
 from cffsubr import subroutinize as _subroutinize
+from fontTools.misc.roundTools import otRound
 from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.statisticsPen import StatisticsPen
 from fontTools.subset import Options, Subsetter
 from ufo2ft.postProcessor import PostProcessor
@@ -28,7 +31,10 @@ __all__ = [
     "SUBSETTER_DEFAULTS",
     "GlyphBounds",
     "add_extremes",
+    "calc_cap_height",
     "calc_italic_angle",
+    "calc_x_height",
+    "measure_flat_edge",
     "correct_contours",
     "desubroutinize",
     "get_glyph_bounds",
@@ -113,6 +119,133 @@ def calc_italic_angle(font: "Font", min_slant: float = 2.0) -> float:
             return italic_angle
         return 0.0
     raise FontError("The font has no glyph for 'H' (U+0048): cannot calculate the italic angle.")
+
+
+#: Lowercase letters whose top is often flat at the x-height (no dots, no ascenders).
+X_HEIGHT_CHARS = "xzvwyunmrpqa"
+#: Capital letters whose top is often flat at the cap height.
+CAP_HEIGHT_CHARS = "HIEFTZKLNMUVWXY"
+
+
+def _horizontal_segments(glyph_set: Any, glyph_name: str, min_length: float) -> list[float]:
+    """The heights of the straight horizontal segments of a glyph, components included."""
+    pen = DecomposingRecordingPen(glyph_set)
+    glyph_set[glyph_name].draw(pen)
+    heights: list[float] = []
+    start = current = (0.0, 0.0)
+
+    def add_line(p0: tuple[float, float], p1: tuple[float, float]) -> None:
+        if p0[1] == p1[1] and abs(p1[0] - p0[0]) >= min_length:
+            heights.append(p0[1])
+
+    for operator, args in pen.value:
+        if operator == "moveTo":
+            start = current = args[0]
+        elif operator == "lineTo":
+            add_line(current, args[0])
+            current = args[0]
+        elif operator in ("curveTo", "qCurveTo") and args and args[-1] is not None:
+            current = args[-1]
+        elif operator in ("closePath", "endPath"):
+            if operator == "closePath":
+                add_line(current, start)
+            current = start
+    return heights
+
+
+def measure_flat_edge(
+    font: "Font",
+    chars: str,
+    position: Literal["top", "bottom"] = "top",
+    tolerance: int | None = None,
+) -> int | None:
+    """
+    Measures the flat edge of some characters: the height of the straight horizontal segments at
+    their top (or bottom), such as the top of the stem of 'u' or of the arms of 'x'.
+
+    Unlike the bounding box, the flat edge leaves out overshoots: round arches, bowls and ball
+    terminals end above the flat edge (below it, at the bottom) with a horizontal tangent but no
+    straight segment. For each glyph, the outermost segment within ``tolerance`` of the edge of its
+    bounding box is taken; the result is the most common one (ties go to the innermost).
+
+    :param chars: The characters to measure. Characters that are not in the cmap and glyphs with
+        no straight segment near their edge are ignored.
+    :type chars: str
+    :param position: ``"top"`` or ``"bottom"``.
+    :type position: Literal["top", "bottom"]
+    :param tolerance: How far from the edge of the bounding box a segment can be, in font units.
+        Defaults to 3% of the units per em, more than any overshoot.
+    :type tolerance: int | None
+    :return: The flat edge, or ``None`` if no glyph has a straight segment near its edge.
+    :rtype: int | None
+    """
+    upm = font.t_head.units_per_em
+    if tolerance is None:
+        tolerance = math.ceil(upm * 0.03)
+    min_length = max(1.0, upm * 0.005)
+    cmap = font.ttfont.getBestCmap() or {}
+    glyph_set = font.ttfont.getGlyphSet()
+    edges: list[int] = []
+    for char in chars:
+        glyph_name = cmap.get(ord(char))
+        if glyph_name is None or glyph_name not in glyph_set:
+            continue
+        bounds_pen = BoundsPen(glyph_set)
+        glyph_set[glyph_name].draw(bounds_pen)
+        if bounds_pen.bounds is None:
+            continue
+        segments = _horizontal_segments(glyph_set, glyph_name, min_length)
+        if position == "top":
+            top = bounds_pen.bounds[3]
+            near = [y for y in segments if top - tolerance <= y <= top]
+            if near:
+                edges.append(otRound(max(near)))
+        else:
+            bottom = bounds_pen.bounds[1]
+            near = [y for y in segments if bottom <= y <= bottom + tolerance]
+            if near:
+                edges.append(otRound(min(near)))
+    if not edges:
+        return None
+    counter = Counter(edges)
+    best = max(counter.values())
+    candidates = [edge for edge, count in counter.items() if count == best]
+    return min(candidates) if position == "top" else max(candidates)
+
+
+def _calc_height(font: "Font", chars: str, char: str) -> int:
+    height = measure_flat_edge(font, chars, "top")
+    if height is not None:
+        return height
+    glyph_name = (font.ttfont.getBestCmap() or {}).get(ord(char))
+    if glyph_name is None or glyph_name not in font.ttfont.getGlyphOrder():
+        raise FontError(f"The font has no glyph for '{char}' (U+{ord(char):04X})")
+    return otRound(get_glyph_bounds(font, glyph_name)["y_max"])
+
+
+def calc_x_height(font: "Font") -> int:
+    """
+    Calculates the x-height: the flat top of the lowercase letters without ascenders (see
+    :func:`measure_flat_edge`), or the top of the bounding box of 'x' (U+0078) if none of them has
+    a flat top.
+
+    :return: The x-height.
+    :rtype: int
+    :raises FontError: If no letter has a flat top and the font has no glyph for 'x'.
+    """
+    return _calc_height(font, X_HEIGHT_CHARS, "x")
+
+
+def calc_cap_height(font: "Font") -> int:
+    """
+    Calculates the cap height: the flat top of the capital letters (see :func:`measure_flat_edge`),
+    or the top of the bounding box of 'H' (U+0048) if none of them has a flat top.
+
+    :return: The cap height.
+    :rtype: int
+    :raises FontError: If no letter has a flat top and the font has no glyph for 'H'.
+    """
+    return _calc_height(font, CAP_HEIGHT_CHARS, "H")
 
 
 def get_glyph_bounds(font: "Font", glyph_name: str) -> GlyphBounds:
