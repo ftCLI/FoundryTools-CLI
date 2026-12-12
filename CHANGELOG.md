@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Breaking: `fix unreachable-glyphs` was removed. Use `font remove-glyphs -u`, which removes the
+  same glyphs but leaves the rest of the font as it is (`fix unreachable-glyphs` subset the whole
+  font, and also dropped the Macintosh `cmap` subtable). The `fix.unreachable-glyphs` operation is
+  no longer in the catalog, so `ftcli run` recipes cannot use it.
+- `converter ft2wf --remove-unused-glyphs` (and the library `Font.remove_unused_glyphs()`) removes
+  only the unreachable glyphs, like `font remove-glyphs -u`: it no longer drops the Macintosh `cmap`
+  subtable.
 - `otf recalc-zones` and `otf recalc-stems` have `--dry-run` again: they only change values of the
   CFF Private dict, so a dry run logs the old and new values without saving the font.
 

@@ -489,19 +489,17 @@ def remove_unused_glyphs(font: "Font") -> set[str]:
     """
     Remove glyphs that are not reachable by Unicode values or by substitution rules in the font.
 
+    Only the glyphs found by :func:`find_unreachable_glyphs` are removed (with
+    :func:`remove_glyphs`): the rest of the font, such as the Macintosh ``cmap`` subtable, is
+    kept as it is.
+
     :return: A set of glyph names that were removed.
     :rtype: set[str]
     """
-    options = Options(**SUBSETTER_DEFAULTS)
-    options.recalc_timestamp = font.ttfont.recalcTimestamp
-    old_glyph_order = font.ttfont.getGlyphOrder()
-    unicodes = font.t_cmap.get_all_codepoints()
-    subsetter = Subsetter(options=options)
-    subsetter.populate(unicodes=unicodes)
-    subsetter.subset(font.ttfont)
-    new_glyph_order = font.ttfont.getGlyphOrder()
-
-    return set(old_glyph_order) - set(new_glyph_order)
+    unreachable = find_unreachable_glyphs(font)
+    if not unreachable:
+        return set()
+    return remove_glyphs(font, glyph_names_to_remove=unreachable)
 
 
 def _apply_rename_map(font: "Font", rename_map: dict[str, str]) -> bool:
