@@ -165,6 +165,7 @@ def recalc_codepage_ranges(input_path: Path, **options: dict[str, Any]) -> None:
     "--percentage",
     type=click.FloatRange(0.0001, 100),
     default=33.0,
+    show_default=True,
     help="Minimum percentage of coverage required for a Unicode range to be enabled.",
 )
 def recalc_unicode_ranges(input_path: Path, **options: dict[str, Any]) -> None:

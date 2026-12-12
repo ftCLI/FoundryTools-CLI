@@ -50,8 +50,9 @@ class BaseCommand(click.Command):
                 ["-ow/-no-ow", "--overwrite/--no-overwrite"],
                 is_flag=True,
                 default=True,
+                show_default=True,
                 help="""
-                Overwrite existing files on save (default). With ``-no-ow``, an existing file is
+                Overwrite existing files on save. With ``-no-ow``, an existing file is
                 kept and the new one gets a number suffix (``#1``, ``#2``, etc.).
                 """,
             ),
@@ -59,8 +60,9 @@ class BaseCommand(click.Command):
                 ["-rbb/-no-rbb", "--recalc-bboxes/--no-recalc-bboxes"],
                 is_flag=True,
                 default=True,
+                show_default=True,
                 help="""
-                Recalculate the bounding boxes on save (default): the ``glyf``, ``CFF `` and
+                Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
                 ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values. With ``-no-rbb``
                 they are kept as they are.
                 """,

@@ -46,8 +46,9 @@ cli = click.Group("converter", help="Font conversion utilities.")
     "--tolerance",
     type=click.FloatRange(min=0.0, max=3.0),
     default=1.0,
+    show_default=True,
     help="""
-    Conversion tolerance (0.0-3.0, default 1.0). Low tolerance adds more points but keeps shapes.
+    Conversion tolerance. Low tolerance adds more points but keeps shapes.
     High tolerance adds few points but may change shape.
     """,
 )
@@ -116,8 +117,9 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
     "--tolerance",
     type=click.FloatRange(min=0.0, max=3.0),
     default=1.0,
+    show_default=True,
     help="""
-    Conversion tolerance (0.0-3.0, default 1.0). Low tolerance adds more points but keeps shapes.
+    Conversion tolerance. Low tolerance adds more points but keeps shapes.
     High tolerance adds few points but may change shape.
 
     This option is only used in the ``qu2cu`` mode.
