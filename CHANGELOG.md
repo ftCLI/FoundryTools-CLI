@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 3.3.0
+
+### Breaking changes
+
+- `fix unreachable-glyphs` was removed. Use `font remove-glyphs -u`, which removes the same glyphs
+  but leaves the rest of the font as it is (`fix unreachable-glyphs` subset the whole font, and also
+  dropped the Macintosh `cmap` subtable). The `fix.unreachable-glyphs` operation is no longer in the
+  catalog, so `ftcli run` recipes cannot use it.
+
+### Changes
 
 - Fixed `gsub rename-feature` corrupting the `GSUB` table: after renaming, the feature records were
   sorted by tag without updating the indices that the script/language systems (and the feature
@@ -50,11 +59,6 @@
   license...) and the names referenced by other tables (IDs 256 and above) are kept; the files and
   the CSS `font-family` still use the hashes. Library: `Font.obfuscate_names()` changed in the same
   way.
-
-- Breaking: `fix unreachable-glyphs` was removed. Use `font remove-glyphs -u`, which removes the
-  same glyphs but leaves the rest of the font as it is (`fix unreachable-glyphs` subset the whole
-  font, and also dropped the Macintosh `cmap` subtable). The `fix.unreachable-glyphs` operation is
-  no longer in the catalog, so `ftcli run` recipes cannot use it.
 
 - `converter ft2wf --remove-unused-glyphs` (and the library `Font.remove_unused_glyphs()`) removes
   only the unreachable glyphs, like `font remove-glyphs -u`: it no longer drops the Macintosh `cmap`
