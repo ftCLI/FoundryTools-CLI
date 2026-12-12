@@ -20,10 +20,10 @@ Library APIs added in 3.1.0 for a planned desktop app, which is no longer planne
 - `ftcli run` recipes can use the 11 `os2` commands (`os2.set-attrs`, `os2.fsselection`,
   `os2.recalc-x-height`...). The `os2` commands are now built from the operations catalog, like the
   `fix` commands; their options, help and output are unchanged.
-- Operations catalog: `Param` accepts integer `choices` and a `validate` callable, a `bool` parameter
-  with default `None` means "leave as it is" (`--flag/--no-flag`), and `Operation(requires_any=True)`
-  refuses a call that sets nothing. A required option built from the catalog is reported as missing
-  by the command line again.
+- Operations catalog: `Param` accepts integer `choices` and a `validate` callable, a `bool`
+  parameter with default `None` means "leave as it is" (`--flag/--no-flag`), and
+  `Operation(requires_any=True)` refuses a call that sets nothing. A required option built from the
+  catalog is reported as missing by the command line again.
 
 ## 3.3.0
 
