@@ -14,7 +14,7 @@ from click.testing import CliRunner
 from foundrytools_cli.__main__ import cli
 
 SNAPSHOTS = Path(__file__).parent / "snapshots" / "help"
-GROUPS = ("fix", "name", "os2")
+GROUPS = ("fix", "hhea", "name", "os2", "post")
 
 
 def _commands() -> list[tuple[str, ...]]:

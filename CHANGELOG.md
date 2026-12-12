@@ -30,6 +30,9 @@ Library APIs added in 3.1.0 for a planned desktop app, which is no longer planne
   `skip_name_ids` are lists, e.g. `{"op": "name.del-names", "params": {"name_ids": [13, 14]}}`.
 - Operations catalog: `Param(multiple=True)` takes a list of values (a repeatable option on the
   command line). New `Font.postscript_name_mismatch()`.
+- `ftcli run` recipes can use the `hhea` commands (`hhea.set-attrs`, `hhea.recalc-caret-offset`) and
+  `post.set-attrs`. These commands are now built from the operations catalog; their options, help
+  and output are unchanged.
 
 ## 3.3.0
 

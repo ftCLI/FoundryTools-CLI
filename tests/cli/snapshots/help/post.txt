@@ -1,0 +1,9 @@
+Usage: cli post [OPTIONS] COMMAND [ARGS]...
+
+  Utilities for editing the ``post`` table.
+
+Options:
+  -h, --help  Show this message and exit.
+
+Commands:
+  set-attrs  Sets miscellaneous attributes of the ``post`` table.
