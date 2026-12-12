@@ -2,8 +2,7 @@
 Run a task on many fonts and save the results.
 
 This is the engine behind the ``ftcli`` commands, usable without the command line: it does not
-print or log anything. Each font gives a :class:`FontResult`; callbacks report progress, and a
-``should_stop`` callable lets a caller (a GUI's Stop button) end the batch between two fonts.
+print or log anything. Each font gives a :class:`FontResult`, and callbacks report progress.
 
 .. code-block:: python
 
@@ -111,8 +110,6 @@ class BatchResult:
     """The outcome of :func:`run_batch`."""
 
     results: list[FontResult] = field(default_factory=list)
-    #: ``True`` if ``should_stop`` ended the batch before the last font.
-    cancelled: bool = False
 
     def _count(self, status: FontStatus) -> int:
         return sum(1 for result in self.results if result.status is status)
@@ -228,7 +225,6 @@ def run_batch(
     task_options: dict[str, Any] | None = None,
     on_start: Callable[[Font], None] | None = None,
     on_result: Callable[[Font, FontResult], None] | None = None,
-    should_stop: Callable[[], bool] | None = None,
     reraise: tuple[type[BaseException], ...] = (),
 ) -> BatchResult:
     """
@@ -245,17 +241,12 @@ def run_batch(
     :param task_options: Keyword arguments for the task.
     :param on_start: Called with each font before the task.
     :param on_result: Called with each font and its result, before the font is closed.
-    :param should_stop: Checked before each font; when it returns ``True`` the batch ends and the
-        result is marked ``cancelled``.
     :param reraise: Exception types that are raised instead of being stored in the results.
     :return: The results.
     """
     batch = BatchResult()
     for font in fonts:
         try:
-            if should_stop is not None and should_stop():
-                batch.cancelled = True
-                break
             if on_start is not None:
                 on_start(font)
             result = process_font(

@@ -159,7 +159,6 @@ def test_run_batch_counts_and_callbacks(ttf_path: Path, otf_path: Path, tmp_path
     assert started == [ttf_path, otf_path]
     assert finished == [FontStatus.SAVED, FontStatus.FAILED]
     assert (batch.saved, batch.unchanged, batch.failed) == (1, 0, 1)
-    assert not batch.cancelled
 
 
 def test_run_batch_closes_fonts(ttf_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -168,16 +167,3 @@ def test_run_batch_closes_fonts(ttf_path: Path, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(font, "close", lambda: closed.append(True))
     run_batch([font], lambda _: False)
     assert closed == [True]
-
-
-def test_run_batch_should_stop(ttf_path: Path, otf_path: Path) -> None:
-    done: list[Path | None] = []
-    batch = run_batch(
-        _fonts(ttf_path, otf_path),
-        lambda _: False,
-        on_result=lambda font, _result: done.append(font.file),
-        should_stop=lambda: len(done) == 1,
-    )
-    assert done == [ttf_path]
-    assert batch.cancelled
-    assert len(batch.results) == 1

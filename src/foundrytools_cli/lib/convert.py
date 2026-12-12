@@ -9,7 +9,7 @@ callable, which receives a level (``"INFO"``, ``"SUCCESS"`` or ``"WARNING"``) an
 """
 
 import tempfile
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from io import BytesIO
 from pathlib import Path
 
@@ -42,14 +42,10 @@ from foundrytools_cli.lib.utils.css_builder import (
 )
 
 __all__ = [
-    "ORGANIZATION_CRITERIA",
     "LogCallback",
     "converted_file_path",
     "export_instances",
     "extract_collection",
-    "instance_at",
-    "organization_level_name",
-    "organized_output_dir",
     "otf_to_ttf",
     "sfnt_to_web",
     "ttf_to_otf",
@@ -404,28 +400,6 @@ def sfnt_to_web(
     return entries
 
 
-def instance_at(var_font: Font, coordinates: Mapping[str, float]) -> NamedInstance:
-    """
-    Return an instance of a variable font at the given axis values; the axes not given take their
-    default value. Pass it to :func:`export_instances` to export a location that is not a named
-    instance.
-
-    :param var_font: The variable font.
-    :param coordinates: The axis values, by axis tag.
-    :return: The instance.
-    :raises ValueError: If an axis is not in the font.
-    """
-    axes = var_font.t_fvar.table.axes
-    unknown = set(coordinates) - {axis.axisTag for axis in axes}
-    if unknown:
-        raise ValueError(f"Axes not in the font: {', '.join(sorted(unknown))}")
-    instance = NamedInstance()
-    instance.coordinates = {
-        axis.axisTag: float(coordinates.get(axis.axisTag, axis.defaultValue)) for axis in axes
-    }
-    return instance
-
-
 def export_instances(
     var_font: Font,
     instances: Iterable[NamedInstance] | None = None,
@@ -551,71 +525,3 @@ def extract_collection(
                 raise
             on_error(e)
     return written
-
-
-#: The criteria of :func:`organized_output_dir`.
-ORGANIZATION_CRITERIA = ("family", "format", "outline", "upm", "tolerance", "simplify")
-
-
-def organization_level_name(criteria: Sequence[str], values: Mapping[str, str]) -> str:
-    """
-    Return the name of an output subfolder made of one or more criteria, joined with ``_``. The
-    ``upm``, ``tolerance`` and ``simplify`` values are prefixed with their name (``upm_1000``).
-
-    :param criteria: The criteria of the level, e.g. ``("family", "format")``.
-    :param values: The value of each criterion.
-    :return: A name that is safe as a folder name.
-    :raises ValueError: If ``criteria`` is empty or a criterion has no value.
-    """
-    parts = []
-    for criterion in criteria:
-        if criterion not in values:
-            raise ValueError(f"Organization criterion is not available: {criterion}")
-        value = values[criterion]
-        if criterion in ("upm", "tolerance", "simplify"):
-            value = f"{criterion}_{value}"
-        parts.append(value)
-    if not parts:
-        raise ValueError("Organization levels must contain at least one criterion.")
-    return sanitize_filename("_".join(parts)).strip() or "Unknown"
-
-
-def organized_output_dir(
-    font: Font,
-    base_dir: Path,
-    levels: Sequence[Sequence[str]],
-    tolerance: float | None = None,
-    simplify: int | None = None,
-) -> Path:
-    """
-    Return the output folder of a converted font, organized in subfolders of ``base_dir``: one
-    level per item of ``levels``, each made of one or more :data:`ORGANIZATION_CRITERIA`. For
-    example ``[("family",), ("format", "outline")]`` gives ``base_dir/IBM Plex Sans/woff2_ps``.
-
-    Call it after the conversion: the format, outlines and UPM are read from the font.
-
-    :param font: The converted font.
-    :param base_dir: The output folder.
-    :param levels: The subfolder levels.
-    :param tolerance: The conversion tolerance, for the ``tolerance`` criterion.
-    :param simplify: The simplification, for the ``simplify`` criterion.
-    :return: The folder (not created).
-    :raises ValueError: If a criterion is unknown or has no value.
-    """
-    values = {
-        "family": font.t_name.get_best_family_name() if "name" in font.ttfont else "",
-        "format": {WOFF_FLAVOR: "woff", WOFF2_FLAVOR: "woff2"}.get(
-            font.ttfont.flavor or "", "opentype"
-        ),
-        "outline": "tt" if font.is_tt else "ps",
-        "upm": str(font.t_head.units_per_em),
-    }
-    values["family"] = values["family"] or "Unknown family"
-    if tolerance is not None:
-        values["tolerance"] = f"{tolerance:g}"
-    if simplify is not None:
-        values["simplify"] = str(simplify)
-    output_dir = base_dir
-    for level in levels:
-        output_dir /= organization_level_name(level, values)
-    return output_dir

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+Library APIs added in 3.1.0 for a planned desktop app, which is no longer planned, were removed. The
+`ftcli` commands never used them, and nothing changes for the command line.
+
+- `foundrytools_cli.lib.utils.inspection` (`FontInfo`, `AxisInfo`, `NamedInstanceInfo`,
+  `inspect_font`, `incompatibility`, `clear_cache`, `CONVERSIONS`).
+- `convert.instance_at`, `convert.organized_output_dir`, `convert.organization_level_name` and
+  `convert.ORGANIZATION_CRITERIA`.
+- `afdko_tools.set_afdko_bin_dir`, `afdko_tools.hide_console_windows` and
+  `afdko_tools.CREATE_NO_WINDOW`; the AFDKO tools are no longer looked for in a PyInstaller bundle.
+- The `should_stop` parameter of `batch.run_batch` and `BatchResult.cancelled`.
+
 ## 3.3.0
 
 ### Breaking changes
