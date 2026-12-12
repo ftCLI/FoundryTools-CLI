@@ -96,6 +96,24 @@ class NameTable(DefaultTbl):
         """``True`` if the table has Macintosh (platform 1) NameRecords."""
         return any(name.platformID == 1 for name in self.table.names)
 
+    def add_ui_name(self, string: str) -> int:
+        """
+        Add a name for a user interface element (such as a stylistic set name) and return its ID.
+
+        The name gets the first free name ID from 256, in English for Windows, and also for
+        Macintosh if the table already has Macintosh names. An existing name ID with exactly the
+        same strings is reused.
+
+        :param string: The name.
+        :return: The name ID.
+        """
+        platforms: tuple[tuple[int, int, int], ...] = ((3, 1, 0x409),)
+        if self.has_mac_names:
+            platforms = ((1, 0, 0), *platforms)
+        name_id = self.table.addName(string, platforms=platforms, minNameID=255)
+        self.mark_modified()
+        return int(name_id)
+
     def set_name(
         self,
         name_id: int,

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Fixed `gsub rename-feature` corrupting the `GSUB` table: after renaming, the feature records were
+  sorted by tag without updating the indices that the script/language systems (and the feature
+  variations) use to refer to them, so most languages ended up pointing at the wrong features (on
+  Source Sans 3, `smcp` -> `ss20` lost `ss02`-`ss05` in the default language).
+
+- `gsub rename-feature` can merge features (`-old smcp -old c2sc -new ss20`: Word applies one
+  stylistic set at a time), keep the old features with `--copy`, and name a new stylistic set with
+  `--ui-name`. The `FeatureParams` are kept only when they are valid for the new tag (for example,
+  not the character variant data of `cvXX` on `ssXX`), and a missing old tag is reported. Library:
+  new `GsubTable.merge_features()` and `NameTable.add_ui_name()`.
+
 - New `fix invalid-values`: corrects the values out of the range allowed by the OpenType
   specification, which the OpenType Sanitizer (used by browsers) silently changes when it loads the
   font: `usWeightClass` limited to 1-1000, `usWidthClass` to 1-9, negative `sTypoLineGap`,
