@@ -11,29 +11,29 @@
 ### Fixes from the bug reconnaissance
 
 - CFF2 (variable PostScript) fonts: `cff set-names`, `cff del-names`, `cff find-replace` and
-  `otf dehint` skip them ("this command does not apply") instead of failing with
-  `KeyError: 'CFF '`; `fix italic-angle`, `fix monospace` and `print font-names` work on them;
-  `fix empty-notdef` says that it cannot draw their `.notdef`.
+  `otf dehint` skip them ("this command does not apply") instead of failing with `KeyError: 'CFF '`;
+  `fix italic-angle`, `fix monospace` and `print font-names` work on them; `fix empty-notdef` says
+  that it cannot draw their `.notdef`.
 - `os2 fsselection -it/-bd/-rg` keep `fsSelection` and `head.macStyle` consistent: `-it` and `-bd`
   clear the REGULAR bit and set the `macStyle` bits, `-rg` clears the bold and italic bits. Before,
   only the `OS/2` bit was set. `-ol` (outlined) had no effect and now works.
 - `name build-full-name`, `build-postscript-name`, `build-unique-id`, `build-version-string` and
   `set-name` without `-p` write the Windows record, and the Macintosh one only if the font already
   has Macintosh names. Before, they added Macintosh records to fonts without them.
-- `name build-postscript-name` sets the CFF `FontName` to the new PostScript name. `name
-  find-replace`, `cff find-replace` and `cff set-names` warn when the PostScript name and the CFF
-  `FontName` end up different.
+- `name build-postscript-name` sets the CFF `FontName` to the new PostScript name.
+  `name find-replace`, `cff find-replace` and `cff set-names` warn when the PostScript name and the
+  CFF `FontName` end up different.
 - `font remove-glyphs` removes glyphs that GSUB rules reach from other glyphs (such as `a`, reached
   from `a.sc`): before, they were silently kept. Glyphs used as components are kept and listed, and
   unknown names and glyph IDs are reported.
 - `fix monospace` removes the monospaced metadata of proportional fonts (`post.isFixedPitch`, CFF
   `isFixedPitch`, PANOSE proportion), as its help says.
-- `ttf autohint` and `converter otf2ttf --autohint` set `head.flags` bit 3 (round ppem to
-  integers), which hinted fonts need.
+- `ttf autohint` and `converter otf2ttf --autohint` set `head.flags` bit 3 (round ppem to integers),
+  which hinted fonts need.
 - `ttf dehint` sets `maxp.maxZones` to 1 instead of 0, and does not save fonts without hinting.
-- The messages of the library (such as "Deslanting the glyphs by ... degrees" in
-  `otf recalc-stems`) are shown in the `ftcli` format and follow `--debug` and `-q`. Before, the
-  informative ones were lost and the warnings were printed as plain text.
+- The messages of the library (such as "Deslanting the glyphs by ... degrees" in `otf recalc-stems`)
+  are shown in the `ftcli` format and follow `--debug` and `-q`. Before, the informative ones were
+  lost and the warnings were printed as plain text.
 - `fix italic-angle` measures the glyph mapped to U+0048, whatever its name.
 - `fix empty-notdef` and `fix kern-table` no longer log a warning when there is nothing to fix.
 - `cmap rebuild --from-glyph-names` keeps the mappings that no glyph name claims, such as U+00A0 on
