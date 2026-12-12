@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `converter ft2wf --obfuscate-names` removes the names that identify the font (name IDs 1-6 and
+  16-25) instead of replacing them with hashes, so that a web font converted back to TTF/OTF with
+  `wf2ft` (or any other tool) has no family, style, full or PostScript name and cannot be installed
+  as a desktop font. Browsers do not need these records. The legal records (copyright, trademark,
+  license...) and the names referenced by other tables (IDs 256 and above) are kept; the files and
+  the CSS `font-family` still use the hashes. Library: `Font.obfuscate_names()` changed in the same
+  way.
 - Breaking: `fix unreachable-glyphs` was removed. Use `font remove-glyphs -u`, which removes the
   same glyphs but leaves the rest of the font as it is (`fix unreachable-glyphs` subset the whole
   font, and also dropped the Macintosh `cmap` subtable). The `fix.unreachable-glyphs` operation is

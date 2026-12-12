@@ -101,8 +101,16 @@ def test_obfuscate_names_updates_cff_names(otf_path: Path) -> None:
         cff = font.ttfont["CFF "].cff
         assert cff.fontNames == [ps_name]
         assert cff.topDictIndex[0].FamilyName == family
-        assert font.ttfont["name"].getDebugName(1) == family
         assert "IBM" not in ps_name
+
+
+def test_obfuscate_names_removes_identifying_names(otf_path: Path) -> None:
+    with Font(otf_path) as font:
+        legal = {r.nameID for r in font.ttfont["name"].names} - {*range(1, 7), *range(16, 26)}
+        font.obfuscate_names()
+        ids = {r.nameID for r in font.ttfont["name"].names}
+        assert not ids & {*range(1, 7), *range(16, 26)}
+        assert ids == legal  # copyright, license... are kept
 
 
 def test_obfuscate_names_marks_font_modified(otf_path: Path) -> None:
