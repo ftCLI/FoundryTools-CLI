@@ -190,8 +190,8 @@ class NameTable(DefaultTbl):
         self,
         old_string: str,
         new_string: str,
-        name_ids_to_process: tuple[int] | None = None,
-        name_ids_to_skip: tuple[int] | None = None,
+        name_ids_to_process: tuple[int, ...] | None = None,
+        name_ids_to_skip: tuple[int, ...] | None = None,
         platform_id: int | None = None,
     ) -> None:
         """

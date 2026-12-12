@@ -1,0 +1,47 @@
+Usage: cli name find-replace [OPTIONS] INPUT_PATH
+
+  Find and replace text in the specified NameRecords.
+
+Options:
+  -os, --old-string TEXT          The string to be replaced in the NameRecords.  [required]
+  -ns, --new-string TEXT          The string to replace the old string with in the NameRecords.
+                                  [required]
+  -n, --name-ids INTEGER RANGE    Specify the name IDs to be modified.
+
+                                  Example: ``-n 1 -n 2`` will modify name IDs 1 and 2.  [x>=0]
+  -x, --skip-name-ids INTEGER RANGE
+                                  Specify the name IDs to skip.
+
+                                  Example: ``-x 1 -x 2`` will skip name IDs 1 and 2.  [x>=0]
+  -p, --platform-id INTEGER RANGE
+                                  Specify the platform ID of the NameRecords to modify.
+
+                                  Example: ``-p 1`` will modify only NameRecords with platform ID 1.
+                                  [0<=x<=4]
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save. With ``-no-ow``, an existing
+                                  file is kept and the new one gets a number suffix (``#1``, ``#2``,
+                                  etc.).  [default: ow]
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
+                                  ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values.
+                                  With ``-no-rbb`` they are kept as they are.  [default: rbb]
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.
