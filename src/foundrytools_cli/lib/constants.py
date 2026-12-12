@@ -47,6 +47,45 @@ T_POST = "post"
 T_STAT = "STAT"
 T_VORG = "VORG"
 
+#: Tables that should not be in a released font, with the reason (the Fontspector
+#: ``unwanted_tables``, ``unwanted_aat_tables`` and ``dsig`` lists).
+UNWANTED_TABLES: dict[str, str] = {
+    "DSIG": "digital signature, deprecated and invalid after any edit",
+    "FFTM": "FontForge timestamps",
+    "TTFA": "ttfautohint options",
+    "Debg": "fontTools debugging data",
+    **dict.fromkeys(("TSI0", "TSI1", "TSI2", "TSI3", "TSI5", "TSIC"), "VTT source data"),
+    **dict.fromkeys(("TSIV", "TSIP", "TSIS", "TSID", "TSIJ", "TSIB"), "VOLT source data"),
+    **dict.fromkeys(
+        (
+            "acnt",
+            "ankr",
+            "bdat",
+            "bhed",
+            "bloc",
+            "bmap",
+            "bsln",
+            "EBSC",
+            "fdsc",
+            "feat",
+            "fond",
+            "gcid",
+            "just",
+            "kerx",
+            "lcar",
+            "ltag",
+            "mort",
+            "morx",
+            "opbd",
+            "prop",
+            "trak",
+            "xref",
+            "Zaph",
+        ),
+        "Apple AAT table",
+    ),
+}
+
 
 class NameIds(IntEnum):
     """Enumeration of common name IDs in the name table."""

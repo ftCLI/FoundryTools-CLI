@@ -1,5 +1,7 @@
 """The operations of the ``ftcli fix`` commands."""
 
+from foundrytools_cli.lib.app.fix_unhinted_gasp import run as fix_unhinted_gasp
+from foundrytools_cli.lib.constants import UNWANTED_TABLES
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationResult, Param, register
 
@@ -574,3 +576,159 @@ def _unreachable_glyphs(font: Font) -> OperationResult:
 
 
 register(Operation(id="fix.unreachable-glyphs", run=_unreachable_glyphs))
+
+
+def _unwanted_tables(font: Font) -> OperationResult:
+    """
+    Remove the tables that should not be in a released font.
+
+    fontbakery/fontspector check id: unwanted_tables, unwanted_aat_tables, dsig
+
+    Rationale:
+
+    Some font editors store source data in their own SFNT tables (FontForge timestamps, VTT and
+    VOLT sources, ttfautohint options), and these can sneak into release files. The DSIG table
+    is deprecated and its signature is invalid after any edit. Apple AAT tables are not used by
+    modern layout engines: new fonts should use OpenType Layout instead.
+
+    Fixing procedure:
+
+    * Remove DSIG, FFTM, TTFA, Debg, the VTT and VOLT source tables (TSI0-TSI3, TSI5, TSIC,
+      TSIV, TSIP, TSIS, TSID, TSIJ, TSIB) and the AAT tables (acnt, ankr, bdat, bhed, bloc,
+      bmap, bsln, EBSC, fdsc, feat, fond, gcid, just, kerx, lcar, ltag, mort, morx, opbd, prop,
+      trak, xref, Zaph).
+    """
+    result = OperationResult()
+    removed = [tag for tag in UNWANTED_TABLES if font.del_table(tag)]
+    if removed:
+        result.info(
+            f"Removed {len(removed)} table{'s' if len(removed) > 1 else ''}",
+            [f"{tag} ({UNWANTED_TABLES[tag]})" for tag in removed],
+        )
+        result.modified = True
+    return result
+
+
+register(Operation(id="fix.unwanted-tables", run=_unwanted_tables))
+
+#: U+0001-U+001F, without U+000D (carriage return), which some systems need mapped.
+CONTROL_CHARACTERS = frozenset(range(0x01, 0x20)) - {0x0D}
+
+
+def _control_chars(font: Font) -> OperationResult:
+    """
+    Remove the control characters U+0001-U+001F (except U+000D) from the character map.
+
+    fontbakery/fontspector check id: control_chars
+
+    Rationale:
+
+    Use of some unacceptable control characters in the U+0000 - U+001F range can lead to
+    rendering issues on some platforms. Acceptable control characters are defined as .null
+    (U+0000) and CR (U+000D).
+
+    Fixing procedure:
+
+    * Remove the mappings of U+0001-U+000C and U+000E-U+001F from every cmap subtable. The
+      glyphs stay in the font: ``ftcli font remove-glyphs -u`` removes them if nothing else
+      uses them.
+    """
+    result = OperationResult()
+    removed = font.t_cmap.remove_codepoints(set(CONTROL_CHARACTERS))
+    if removed:
+        plural = "s" if len(removed) > 1 else ""
+        result.info(
+            f"Removed {len(removed)} control character{plural} from the cmap",
+            [f"U+{codepoint:04X} ({glyph})" for codepoint, glyph in sorted(removed.items())],
+        )
+        result.modified = True
+    return result
+
+
+register(Operation(id="fix.control-chars", run=_control_chars))
+
+
+def _weight_class(font: Font) -> OperationResult:
+    """
+    Set the usWeightClass of a variable font to the default value of its weight axis.
+
+    fontbakery/fontspector check id: opentype/weight_class_fvar
+
+    Rationale:
+
+    The usWeightClass of a variable font must match the default instance, that is the default
+    value of the ``wght`` axis.
+
+    Fixing procedure:
+
+    * Read the default value of the ``wght`` axis in ``fvar``, round it and limit it to 1-1000.
+    * Set ``OS/2.usWeightClass`` to that value. Fonts without a ``wght`` axis are left as they
+      are.
+    """
+    result = OperationResult()
+    axes = [axis for axis in font.t_fvar.table.axes if axis.axisTag == "wght"]
+    if not axes:
+        return result
+    weight = min(max(round(axes[0].defaultValue), 1), 1000)
+    old = font.t_os_2.weight_class
+    if old != weight:
+        font.t_os_2.weight_class = weight
+        result.info("usWeightClass", old=str(old), new=str(weight))
+        result.modified = True
+    return result
+
+
+register(Operation(id="fix.weight-class", run=_weight_class, variable_only=True))
+
+
+def _unhinted_gasp(font: Font, dropout_control: bool) -> OperationResult:
+    """
+    Set the gasp table of unhinted TrueType fonts for smooth rendering at all sizes.
+
+    fontbakery/fontspector check id: googlefonts/gasp
+
+    Rationale:
+
+    Traditionally version 0 'gasp' tables were set so that font sizes below 8 ppem had no grid
+    fitting but did have antialiasing. From 9-16 ppem, just grid fitting. And fonts above 17ppem
+    had both antialiasing and grid fitting toggled on. The use of accelerated graphics cards and
+    higher resolution screens make this approach obsolete. In this scenario it makes sense to
+    simply toggle all 4 flags ON for all font sizes.
+
+    Fixing procedure:
+
+    * Skip fonts with hinting (``fpgm`` or ``cvt`` table, or glyph instructions).
+    * Write a ``gasp`` table with one range for all sizes (0xFFFF) set to 0x0F: grid-fitting,
+      grayscale, symmetric grid-fitting and symmetric smoothing.
+    * With ``--dropout-control``, add a ``prep`` table that turns on smart dropout control
+      (``PUSHW[] 511 SCANCTRL[] PUSHB[] 4 SCANTYPE[]``), unless the font already has a ``prep``
+      program.
+    """
+    result = OperationResult()
+    gasp_changed, prep_changed = fix_unhinted_gasp(font, dropout_control=dropout_control)
+    if gasp_changed:
+        result.info("gasp set to one 0xFFFF range with value 0x0F")
+    if prep_changed:
+        result.info("prep table with smart dropout control added")
+    result.modified = gasp_changed or prep_changed
+    return result
+
+
+register(
+    Operation(
+        id="fix.unhinted-gasp",
+        run=_unhinted_gasp,
+        params=(
+            Param(
+                "dropout_control",
+                bool,
+                default=False,
+                help="""
+                Also add a ``prep`` table that turns on smart dropout control, as gftools and
+                Fontspector do, unless the font already has a ``prep`` program.
+                """,
+            ),
+        ),
+        truetype_only=True,
+    )
+)

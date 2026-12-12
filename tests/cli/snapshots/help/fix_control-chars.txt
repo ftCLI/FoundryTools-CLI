@@ -1,0 +1,45 @@
+Usage: cli fix control-chars [OPTIONS] INPUT_PATH
+
+  Remove the control characters U+0001-U+001F (except U+000D) from the character map.
+
+  fontbakery/fontspector check id: control_chars
+
+  Rationale:
+
+  Use of some unacceptable control characters in the U+0000 - U+001F range can lead to rendering
+  issues on some platforms. Acceptable control characters are defined as .null (U+0000) and CR
+  (U+000D).
+
+  Fixing procedure:
+
+  * Remove the mappings of U+0001-U+000C and U+000E-U+001F from every cmap subtable. The glyphs stay
+  in the font: ``ftcli font remove-glyphs -u`` removes them if nothing else uses them.
+
+Options:
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save (default). With ``-no-ow``, an
+                                  existing file is kept and the new one gets a number suffix
+                                  (``#1``, ``#2``, etc.).
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save (default): the ``glyf``,
+                                  ``CFF `` and ``head`` bounding boxes and the ``hhea``/``vhea``
+                                  min/max values. With ``-no-rbb`` they are kept as they are.
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.

@@ -156,6 +156,7 @@ def test_checked_value_messages() -> None:
 
 
 FIX_IDS = [
+    "fix.control-chars",
     "fix.duplicate-components",
     "fix.empty-notdef",
     "fix.fs-selection",
@@ -169,7 +170,10 @@ FIX_IDS = [
     "fix.nested-components",
     "fix.overlaps-bit",
     "fix.transformed-components",
+    "fix.unhinted-gasp",
     "fix.unreachable-glyphs",
+    "fix.unwanted-tables",
+    "fix.weight-class",
 ]
 
 
