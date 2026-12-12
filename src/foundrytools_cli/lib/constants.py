@@ -3,7 +3,7 @@ from pathlib import Path
 
 DATA_DIR = Path(__file__).parent / "data"
 NAMES_TO_UNICODES_FILE = Path.joinpath(DATA_DIR, "names_to_unicodes.json")
-UNICODES_TO_NAMES_FILE = Path.joinpath(DATA_DIR, "unicodes_to_names.json")
+PRODUCTION_NAMES_FILE = Path.joinpath(DATA_DIR, "production_names.json")
 
 PS_SFNT_VERSION = "OTTO"
 TT_SFNT_VERSION = "\0\1\0\0"
