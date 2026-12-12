@@ -38,7 +38,7 @@ class HmtxTable(DefaultTbl):  # pylint: disable=too-few-public-methods
 
         :raises ValueError: If the space or non-breaking space glyphs do not exist.
         """
-        best_cmap = self.ttfont.getBestCmap()
+        best_cmap = self.ttfont.getBestCmap() or {}
         space_glyph = best_cmap.get(0x0020)
         nbsp_glyph = best_cmap.get(0x00A0)
         if nbsp_glyph is None or space_glyph is None:

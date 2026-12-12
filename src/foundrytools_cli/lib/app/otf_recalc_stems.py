@@ -143,7 +143,7 @@ def _get_stem_lists(
 
 def _resolve_glyph_names(file_path: Path, codepoints: Collection[int]) -> set[str]:
     with TTFont(file_path, lazy=True) as ttfont:
-        cmap = ttfont.getBestCmap()
+        cmap = ttfont.getBestCmap() or {}
     return {cmap[cp] for cp in codepoints if cp in cmap}
 
 

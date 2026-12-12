@@ -8,6 +8,20 @@ class FixMonospaceError(Exception):
     """Raised when an error occurs in the fix_monospace method."""
 
 
+def _character_map(font: Font) -> dict[int, str]:
+    """
+    The Unicode mapping of the font. A symbol font (with only a (3, 0) subtable) has its
+    characters at U+F020-U+F0FF: they are moved back to U+0020-U+00FF, as Windows does.
+    """
+    best_cmap = font.ttfont.getBestCmap()
+    if best_cmap:
+        return best_cmap
+    symbol = font.ttfont["cmap"].getcmap(3, 0) if "cmap" in font.ttfont else None
+    if symbol is None:
+        return {}
+    return {cp - 0xF000 if 0xF000 <= cp <= 0xF0FF else cp: name for cp, name in symbol.cmap.items()}
+
+
 # Copied from fontbakery/profiles/shared_conditions.py
 def _get_glyph_metrics_stats(font: Font) -> dict[str, bool | int]:
     """
@@ -27,9 +41,8 @@ def _get_glyph_metrics_stats(font: Font) -> dict[str, bool | int]:
     # NOTE: `range(a, b)` includes `a` and does not include `b`.
     #       Here we don't include 0-31 as well as 127
     #       because these are control characters.
-    ascii_glyph_names = [
-        font.ttfont.getBestCmap()[c] for c in range(32, 127) if c in font.ttfont.getBestCmap()
-    ]
+    cmap = _character_map(font)
+    ascii_glyph_names = [cmap[c] for c in range(32, 127) if c in cmap]
 
     if len(ascii_glyph_names) > 0.8 * (127 - 32):
         ascii_widths = [
@@ -48,7 +61,7 @@ def _get_glyph_metrics_stats(font: Font) -> dict[str, bool | int]:
         # Add character glyphs that are in one of these categories:
         # Letter, Mark, Number, Punctuation, Symbol, Space_Separator.
         # This excludes Line_Separator, Paragraph_Separator and Control.
-        for value, name in font.ttfont.getBestCmap().items():
+        for value, name in cmap.items():
             if unicodedata.category(chr(value)).startswith(("L", "M", "N", "P", "S", "Zs")):
                 relevant_glyph_names.add(name)
         # Remove character glyphs that are mark glyphs.
@@ -64,7 +77,8 @@ def _get_glyph_metrics_stats(font: Font) -> dict[str, bool | int]:
                 if name in relevant_glyph_names and adv != 0
             }
         )
-        seems_monospaced = len(widths) <= 2
+        # A font without characters (no Unicode cmap) does not seem monospaced.
+        seems_monospaced = bool(widths) and len(widths) <= 2
 
     width_max = max(adv for k, (adv, lsb) in glyph_metrics.items())
     width_counts = Counter(adv for adv, _ in glyph_metrics.values() if adv != 0)
