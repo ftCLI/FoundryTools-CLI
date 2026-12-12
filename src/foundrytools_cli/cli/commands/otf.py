@@ -256,7 +256,7 @@ def _log_stems_result(result: otf_recalc_stems.StemsResult, report: bool) -> Non
             logger.info(f"  {group.width}: {group.count}, {' '.join(sorted(group.glyphs))}")
 
 
-@cli.command("recalc-stems", cls=BaseCommand, dry_run=False)
+@cli.command("recalc-stems", cls=BaseCommand)
 @click.option(
     "-all",
     "--report-all-stems",
@@ -461,7 +461,7 @@ def _parse_zone(ctx: click.Context, param: click.Parameter, value: tuple[str, ..
     return zones
 
 
-@cli.command("recalc-zones", cls=BaseCommand, dry_run=False)
+@cli.command("recalc-zones", cls=BaseCommand)
 @click.option(
     "--replace",
     is_flag=True,

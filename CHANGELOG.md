@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `otf recalc-zones` and `otf recalc-stems` have `--dry-run` again: they only change values of the
+  CFF Private dict, so a dry run logs the old and new values without saving the font.
+
 ## 3.2.0
 
 ### Breaking changes
