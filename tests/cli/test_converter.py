@@ -86,6 +86,9 @@ def test_ft2wf_css_kit_of_a_variable_font_has_the_axis_ranges(
     assert "font-weight: 200 900;" in css
     assert ".ft-smcp { --ft-smcp: on; font-variant-caps: small-caps; }" in css
     assert ".ft-kern" not in css
+    assert ":root {\n  --sourcesans3vf-wght: 200;\n}" in css
+    assert ".sourcesans3vf-bold { --sourcesans3vf-wght: 700; }" in css
+    assert "  font-weight: var(--sourcesans3vf-wght);" in css
 
 
 def test_ttc2sfnt(fonts_dir: Path, tmp_path: Path) -> None:

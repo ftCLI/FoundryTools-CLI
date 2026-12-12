@@ -2,7 +2,7 @@
 
 import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote as url_quote
@@ -63,6 +63,24 @@ WIDTH_CLASS_STRETCH = {1: 50, 2: 62.5, 3: 75, 4: 87.5, 5: 100, 6: 112.5, 7: 125,
 
 
 @dataclass(frozen=True)
+class VariableAxis:
+    """A variation axis of a variable font (``fvar`` values)."""
+
+    tag: str
+    minimum: float
+    default: float
+    maximum: float
+
+
+@dataclass(frozen=True)
+class VariableInstance:
+    """A named instance of a variable font, with its axis coordinates."""
+
+    name: str
+    coordinates: tuple[tuple[str, float], ...]
+
+
+@dataclass(frozen=True)
 class WebFontEntry:
     """
     The data of one web font file that its ``@font-face`` rule needs.
@@ -78,10 +96,12 @@ class WebFontEntry:
     italic: bool = False
     features: tuple[str, ...] = ()
     stretch: float | tuple[float, float] | None = None
+    axes: tuple[VariableAxis, ...] = ()
+    instances: tuple[VariableInstance, ...] = ()
 
 
-def _slug(value: str) -> str:
-    return re.sub(r"[^a-z0-9_-]+", "-", value.lower()).strip("-") or "font"
+def _slug(value: str, fallback: str = "font") -> str:
+    return re.sub(r"[^a-z0-9_-]+", "-", value.lower()).strip("-") or fallback
 
 
 def _quote(value: str) -> str:
@@ -143,6 +163,81 @@ def _feature_blocks(features: list[str]) -> list[str]:
     return blocks
 
 
+def _axis_value(tag: str, prop: str) -> str:
+    if tag == "wght":
+        return f"font-weight: var({prop});"
+    if tag == "wdth":
+        return f"font-stretch: calc(var({prop}) * 1%);"
+    return ""
+
+
+def _instance_class(prefix: str, name: str, index: int, taken: Mapping[str, str]) -> str | None:
+    """
+    Return the class name of an instance, or ``None`` if the family already has it.
+
+    The same instance name in another format or file of the family is the same instance. An
+    instance without a usable name is numbered.
+    """
+    slug = _slug(name, "")
+    if slug:
+        base = f"{prefix}-{slug}"
+        return None if base in taken else base
+    base = f"{prefix}-instance-{index}"
+    candidate, counter = base, 2
+    while candidate in taken:
+        candidate = f"{base}-{counter}"
+        counter += 1
+    return candidate
+
+
+def _variable_blocks(family: str, entries: list[WebFontEntry]) -> list[str]:
+    """
+    Return the custom properties and the instance classes of a variable family.
+
+    ``:root`` holds one property per axis with its default value; each instance class sets all
+    of them, and one rule maps them to ``font-weight`` (``wght``), ``font-stretch`` (``wdth``) and
+    ``font-variation-settings`` (the other axes). Instances of italic fonts also set
+    ``font-style: italic``.
+    """
+    axes: dict[str, VariableAxis] = {}
+    for entry in entries:
+        for axis in entry.axes:
+            axes.setdefault(axis.tag, axis)
+    if not axes:
+        return []
+    prefix = _slug(family)
+    props = {tag: f"--{prefix}-{_slug(tag)}" for tag in axes}
+    root = "\n".join(f"  {props[tag]}: {_number(axis.default)};" for tag, axis in axes.items())
+    blocks = [f":root {{\n{root}\n}}"]
+
+    classes: dict[str, str] = {}
+    for entry in entries:
+        for index, instance in enumerate(entry.instances, start=1):
+            name = _instance_class(prefix, instance.name, index, classes)
+            if name is None:
+                continue
+            coordinates = dict(instance.coordinates)
+            declarations = [
+                f"{props[tag]}: {_number(coordinates.get(tag, axis.default))};"
+                for tag, axis in axes.items()
+            ]
+            if entry.italic:
+                declarations.append("font-style: italic;")
+            classes[name] = f".{name} {{ {' '.join(declarations)} }}"
+    if not classes:
+        return blocks
+    blocks.extend(classes.values())
+
+    declarations = [d for d in (_axis_value(tag, props[tag]) for tag in axes) if d]
+    others = [f'"{tag}" var({props[tag]})' for tag in axes if not _axis_value(tag, props[tag])]
+    if others:
+        declarations.append(f"font-variation-settings: {', '.join(others)};")
+    selectors = ",\n".join(f".{name}" for name in classes)
+    body = "\n".join(f"  {d}" for d in declarations)
+    blocks.append(f"{selectors} {{\n{body}\n}}")
+    return blocks
+
+
 def build_css(entries: Iterable[WebFontEntry]) -> str:
     """Return the CSS with one ``@font-face`` per font and one class per family and feature."""
     entries = sorted(
@@ -182,6 +277,8 @@ def build_css(entries: Iterable[WebFontEntry]) -> str:
     for family in sorted({entry.family for entry in entries}):
         # Generic fallback so text stays readable if the web font fails to load.
         blocks.append(f".family-{_slug(family)} {{ font-family: {_quote(family)}, sans-serif; }}")
+    for family in sorted({entry.family for entry in entries}):
+        blocks.extend(_variable_blocks(family, [e for e in entries if e.family == family]))
     blocks.extend(_feature_blocks(toggle_features(t for e in entries for t in e.features)))
     return "\n\n".join(blocks) + "\n"
 

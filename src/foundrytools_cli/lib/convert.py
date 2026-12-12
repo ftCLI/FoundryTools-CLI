@@ -34,7 +34,12 @@ from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.outlines.otf_builder import build_otf
 from foundrytools_cli.lib.outlines.qu2cu import quadratics_to_cubics_2
 from foundrytools_cli.lib.utils.afdko_tools import run_afdko_tool
-from foundrytools_cli.lib.utils.css_builder import WIDTH_CLASS_STRETCH, WebFontEntry
+from foundrytools_cli.lib.utils.css_builder import (
+    WIDTH_CLASS_STRETCH,
+    VariableAxis,
+    VariableInstance,
+    WebFontEntry,
+)
 
 __all__ = [
     "ORGANIZATION_CRITERIA",
@@ -291,6 +296,26 @@ def _css_weight_and_stretch(
     return weight, stretch
 
 
+def _css_axes_and_instances(
+    font: Font,
+) -> tuple[tuple[VariableAxis, ...], tuple[VariableInstance, ...]]:
+    """Return the variation axes and the named instances of a variable font, for the CSS."""
+    if "fvar" not in font.ttfont:
+        return (), ()
+    fvar = font.ttfont["fvar"]
+    name_table = font.ttfont.get("name")
+    axes = tuple(
+        VariableAxis(axis.axisTag, axis.minValue, axis.defaultValue, axis.maxValue)
+        for axis in fvar.axes
+    )
+    instances = []
+    for instance in fvar.instances:
+        name = name_table.getDebugName(instance.subfamilyNameID) if name_table else None
+        coordinates = tuple(sorted(instance.coordinates.items()))
+        instances.append(VariableInstance(name or "", coordinates))
+    return axes, tuple(instances)
+
+
 def sfnt_to_web(
     font: Font,
     formats: Sequence[str] = (WOFF_FLAVOR, WOFF2_FLAVOR),
@@ -339,6 +364,7 @@ def sfnt_to_web(
     # Read before the non-Windows names are removed.
     family = family or font.t_name.get_best_family_name()
     weight, stretch = _css_weight_and_stretch(font)
+    axes, instances = _css_axes_and_instances(font)
     italic = font.flags.is_italic
     features = font.get_features()
 
@@ -371,6 +397,8 @@ def sfnt_to_web(
                 italic=italic,
                 features=features,
                 stretch=stretch,
+                axes=axes,
+                instances=instances,
             )
         )
     return entries
