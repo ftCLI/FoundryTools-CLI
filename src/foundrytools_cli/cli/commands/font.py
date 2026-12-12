@@ -7,7 +7,7 @@ from foundrytools_cli.cli.utils import BaseCommand, tag_callback, tuple_to_set_c
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib.core.font import Font
-from foundrytools_cli.lib.core.glyphs import has_stored_glyph_names
+from foundrytools_cli.lib.core.glyphs import has_stored_glyph_names, match_glyph_names
 
 cli = click.Group(help="Font level utilities.")
 
@@ -182,6 +182,35 @@ def rebuild(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
+def _select_glyphs(
+    font: Font, patterns: tuple[str, ...], glyph_ids: set[int], unreachable_only: bool
+) -> set[str]:
+    """The glyphs that remove-glyphs selects, with warnings for what matches nothing."""
+    glyph_order = font.ttfont.getGlyphOrder()
+    selected, unmatched = match_glyph_names(glyph_order, patterns)
+    bad_ids = sorted(i for i in glyph_ids if not 0 <= i < len(glyph_order))
+    selected.update(glyph_order[i] for i in glyph_ids if i not in bad_ids)
+    if unmatched:
+        logger.opt(colors=True).warning(
+            "Glyphs not found in the font: <lc>{}</lc>", ", ".join(sorted(unmatched))
+        )
+    if bad_ids:
+        logger.opt(colors=True).warning(
+            "Glyph IDs out of range: <lc>{}</lc>", ", ".join(map(str, bad_ids))
+        )
+    if not unreachable_only:
+        return selected
+    unreachable = font.find_unreachable_glyphs()
+    if not patterns and not glyph_ids:
+        return unreachable
+    reachable = sorted(selected.difference(unreachable))
+    if reachable:
+        logger.opt(colors=True).info(
+            "Glyphs kept because they are reachable: <lc>{}</lc>", ", ".join(reachable)
+        )
+    return selected & unreachable
+
+
 @cli.command("remove-glyphs", cls=BaseCommand)
 @click.option(
     "-gn",
@@ -189,8 +218,11 @@ def rebuild(input_path: Path, **options: dict[str, Any]) -> None:
     "glyph_names_to_remove",
     type=str,
     multiple=True,
-    help="The names of the glyphs to remove.",
-    callback=tuple_to_set_callback,
+    help="""
+    The names of the glyphs to remove, or glob patterns: ``*`` matches any characters, ``?`` one
+    character, ``[...]`` one of the characters. For example, ``-gn "*.varAlt*"`` removes every
+    glyph with a ``.varAlt`` suffix. Quote the patterns, so that the shell does not expand them.
+    """,
 )
 @click.option(
     "-gid",
@@ -201,36 +233,47 @@ def rebuild(input_path: Path, **options: dict[str, Any]) -> None:
     help="The glyph IDs to remove.",
     callback=tuple_to_set_callback,
 )
+@click.option(
+    "-u",
+    "--unreachable",
+    "unreachable_only",
+    is_flag=True,
+    help="""
+    Remove only the glyphs that are not reachable from the cmap or from the OpenType features.
+    With ``-gn``/``-gid``, the selected glyphs that are reachable are kept; alone, every unreachable
+    glyph is removed.
+    """,
+)
 def remove_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Remove glyphs from a font file.
+
+    Glyphs used as components of the remaining glyphs are kept, and the OpenType features that use
+    the removed glyphs are updated.
     """
-    if not options.get("glyph_names_to_remove") and not options.get("glyph_ids_to_remove"):
-        raise click.UsageError("You must provide at least one glyph name or ID to remove.")
+    if (
+        not options.get("glyph_names_to_remove")
+        and not options.get("glyph_ids_to_remove")
+        and not options.get("unreachable_only")
+    ):
+        raise click.UsageError(
+            "You must provide at least one glyph name, pattern or ID to remove, or --unreachable."
+        )
 
     def task(
         font: Font,
-        glyph_names_to_remove: set[str] | None,
-        glyph_ids_to_remove: set[int] | None,
+        glyph_names_to_remove: tuple[str, ...] = (),
+        glyph_ids_to_remove: set[int] | None = None,
+        unreachable_only: bool = False,
     ) -> bool:
-        glyph_order = font.ttfont.getGlyphOrder()
-        requested = set(glyph_names_to_remove or ())
-        bad_ids = sorted(i for i in glyph_ids_to_remove or () if not 0 <= i < len(glyph_order))
-        requested.update(glyph_order[i] for i in glyph_ids_to_remove or () if i not in bad_ids)
-        missing = sorted(requested.difference(glyph_order))
-        if missing:
-            logger.opt(colors=True).warning(
-                "Glyphs not found in the font: <lc>{}</lc>", ", ".join(missing)
-            )
-        if bad_ids:
-            logger.opt(colors=True).warning(
-                "Glyph IDs out of range: <lc>{}</lc>", ", ".join(map(str, bad_ids))
-            )
-        removed_glyphs = font.remove_glyphs(
-            glyph_names_to_remove=set(glyph_names_to_remove or ()),
-            glyph_ids_to_remove=glyph_ids_to_remove,
+        requested = _select_glyphs(
+            font, glyph_names_to_remove, glyph_ids_to_remove or set(), unreachable_only
         )
-        kept = sorted(requested.intersection(glyph_order).difference(removed_glyphs))
+        requested.discard(".notdef")
+        if not requested:
+            return False
+        removed_glyphs = font.remove_glyphs(glyph_names_to_remove=set(requested))
+        kept = sorted(requested.difference(removed_glyphs))
         if kept:
             logger.opt(colors=True).warning(
                 "Glyphs kept because other glyphs use them as components: <lc>{}</lc>",
@@ -238,7 +281,9 @@ def remove_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
             )
         if removed_glyphs:
             logger.opt(colors=True).info(
-                "Removed glyphs: <lc>{}</lc>", ", ".join(sorted(removed_glyphs))
+                "Removed {} glyphs: <lc>{}</lc>",
+                len(removed_glyphs),
+                ", ".join(sorted(removed_glyphs)),
             )
             return True
 

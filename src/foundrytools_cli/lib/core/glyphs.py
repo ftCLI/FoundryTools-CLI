@@ -1,9 +1,12 @@
 """Glyph operations on a :class:`~foundrytools_cli.lib.core.font.Font`."""
 
+import fnmatch
 import logging
 import math
 import re
 from collections import Counter
+from collections.abc import Iterable
+from io import BytesIO
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 import defcon
@@ -14,6 +17,7 @@ from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.statisticsPen import StatisticsPen
 from fontTools.subset import Options, Subsetter
+from fontTools.ttLib import TTFont
 from ufo2ft.postProcessor import PostProcessor
 
 from foundrytools_cli.lib.constants import T_CMAP
@@ -34,6 +38,8 @@ __all__ = [
     "calc_cap_height",
     "calc_italic_angle",
     "calc_x_height",
+    "find_unreachable_glyphs",
+    "match_glyph_names",
     "measure_flat_edge",
     "correct_contours",
     "desubroutinize",
@@ -416,6 +422,67 @@ def remove_glyphs(
 
     new_glyph_order = font.ttfont.getGlyphOrder()
     return set(old_glyph_order).difference(new_glyph_order)
+
+
+#: Characters that make a glyph name a glob pattern.
+_GLOB_CHARS = frozenset("*?[")
+
+
+def match_glyph_names(
+    glyph_order: list[str], patterns: Iterable[str]
+) -> tuple[set[str], list[str]]:
+    """
+    Finds the glyphs whose names match some names or glob patterns.
+
+    A pattern with ``*`` (any characters), ``?`` (one character) or ``[...]`` (one of the
+    characters) matches every glyph name it fits, case-sensitively: ``*.varAlt*`` matches
+    ``a.varAlt01`` and ``dollar.varAlt02``. Any other pattern is a glyph name, matched as is.
+
+    :Example:
+        >>> match_glyph_names(["a", "a.varAlt01", "b.varAlt01", "c"], ["*.varAlt01", "d"])
+        ({'a.varAlt01', 'b.varAlt01'}, ['d'])
+
+    :param glyph_order: The glyph names of the font.
+    :type glyph_order: list[str]
+    :param patterns: The glyph names and glob patterns.
+    :type patterns: Iterable[str]
+    :return: The matching glyph names, and the patterns that match no glyph.
+    :rtype: tuple[set[str], list[str]]
+    """
+    names = set(glyph_order)
+    matched: set[str] = set()
+    unmatched: list[str] = []
+    for pattern in patterns:
+        if pattern in names:
+            found = {pattern}
+        elif _GLOB_CHARS.intersection(pattern):
+            found = {name for name in glyph_order if fnmatch.fnmatchcase(name, pattern)}
+        else:
+            found = set()
+        if not found:
+            unmatched.append(pattern)
+        matched |= found
+    return matched, unmatched
+
+
+def find_unreachable_glyphs(font: "Font") -> set[str]:
+    """
+    Finds the glyphs that are not reachable from the cmap or from the OpenType features, without
+    changing the font (the glyphs that :func:`remove_unused_glyphs` would remove).
+
+    :return: The unreachable glyph names.
+    :rtype: set[str]
+    """
+    options = Options(**SUBSETTER_DEFAULTS)
+    subsetter = Subsetter(options=options)
+    subsetter.populate(unicodes=font.t_cmap.get_all_codepoints())
+    buffer = BytesIO()
+    font.ttfont.save(buffer, reorderTables=False)
+    buffer.seek(0)
+    copy = TTFont(buffer)
+    old_glyph_order = copy.getGlyphOrder()
+    subsetter.subset(copy)
+    return set(old_glyph_order).difference(copy.getGlyphOrder())
 
 
 def remove_unused_glyphs(font: "Font") -> set[str]:
