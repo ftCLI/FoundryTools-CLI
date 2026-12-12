@@ -544,40 +544,6 @@ register(
 )
 
 
-def _unreachable_glyphs(font: Font) -> OperationResult:
-    """
-    Remove unreachable glyphs from the font.
-
-    fontbakery check id: com.google.fonts/check/unreachable_glyphs
-
-    Rationale:
-
-    Glyphs are either accessible directly through Unicode codepoints or through substitution rules.
-
-    In Color Fonts, glyphs are also referenced by the COLR table. And mathematical fonts also
-    reference glyphs via the MATH table.
-
-    Any glyphs not accessible by these means are redundant and serve only to increase the font's
-    file size.
-
-    More info: https://github.com/fonttools/fontbakery/issues/3160
-
-    Fixing procedure:
-
-    * Remove glyphs that are not reachable by subsetting the font.
-
-    """
-    result = OperationResult()
-    removed_glyphs = font.remove_unused_glyphs()
-    if removed_glyphs:
-        result.info("Removed glyphs", sorted(removed_glyphs))
-        result.modified = True
-    return result
-
-
-register(Operation(id="fix.unreachable-glyphs", run=_unreachable_glyphs))
-
-
 def _unwanted_tables(font: Font) -> OperationResult:
     """
     Remove the tables that should not be in a released font.

@@ -79,3 +79,22 @@ def test_unreachable_filters_the_selection(font_path: Path, log: list[str]) -> N
 def test_no_selection_is_a_usage_error(font_path: Path) -> None:
     result = CliRunner().invoke(cli, ["font", "remove-glyphs", str(font_path)])
     assert result.exit_code == 2
+
+
+def test_unreachable_keeps_the_mac_cmap(fonts_dir: Path, tmp_path: Path) -> None:
+    # Before fix unreachable-glyphs was removed, it subset the whole font and dropped the (1, 0)
+    # cmap subtable. remove-glyphs -u removes only the glyphs.
+    path = tmp_path / "test.ttf"
+    font = TTFont(fonts_dir / "IBMPlexSans-Regular.ttf")
+    for subtable in font["cmap"].tables:
+        subtable.cmap.pop(0x24, None)  # dollar is no longer reachable
+    font.save(path)
+    _run(path, "-u")
+    saved = TTFont(path)
+    assert "dollar" not in saved.getGlyphOrder()
+    assert {(t.platformID, t.platEncID) for t in saved["cmap"].tables} == {(0, 3), (1, 0), (3, 1)}
+
+
+def test_fix_unreachable_glyphs_is_gone() -> None:
+    result = CliRunner().invoke(cli, ["fix", "unreachable-glyphs", "--help"])
+    assert result.exit_code == 2

@@ -171,7 +171,6 @@ FIX_IDS = [
     "fix.overlaps-bit",
     "fix.transformed-components",
     "fix.unhinted-gasp",
-    "fix.unreachable-glyphs",
     "fix.unwanted-tables",
     "fix.weight-class",
 ]
