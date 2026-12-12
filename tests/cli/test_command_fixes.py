@@ -1,5 +1,6 @@
 """Fixes found by the audit of the CLI commands (December 2026)."""
 
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -50,6 +51,33 @@ def test_os2_upgrade(ttf_path: Path, tmp_path: Path) -> None:
 @pytest.mark.parametrize("tag", ["toolong", "lìga", ""])
 def test_gsub_rename_feature_rejects_bad_tags(ttf_path: Path, tag: str) -> None:
     result = _invoke("gsub", "rename-feature", ttf_path, "-old", "liga", "-new", tag)
+    assert result.exit_code == 2
+
+
+def test_gsub_rename_feature_merge_copy_and_warnings(
+    fonts_dir: Path, tmp_path: Path, log: list[str]
+) -> None:
+    font = tmp_path / "SourceSans3-Regular.otf"
+    shutil.copy(fonts_dir / font.name, font)
+    out = tmp_path / "out"
+    result = _invoke(
+        "gsub", "rename-feature", font, "-old", "smcp", "-old", "c2sc", "-old", "xxxx",
+        "-new", "ss20", "--copy", "--ui-name", "Small Caps", "-out", out,
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    tags = {r.FeatureTag for r in TTFont(out / font.name)["GSUB"].table.FeatureList.FeatureRecord}
+    assert {"smcp", "c2sc", "ss20"} <= tags
+    assert any("Feature not found, skipped: xxxx" in line for line in log)
+
+    result = _invoke("gsub", "rename-feature", font, "-old", "xxxx", "-new", "ss20", "-out", out)
+    assert result.exit_code == 0, result.output
+    assert any("Feature not found: xxxx" in line for line in log)
+
+
+def test_gsub_rename_feature_ui_name_only_for_stylistic_sets(ttf_path: Path) -> None:
+    result = _invoke(
+        "gsub", "rename-feature", ttf_path, "-old", "liga", "-new", "salt", "--ui-name", "X"
+    )
     assert result.exit_code == 2
 
 
