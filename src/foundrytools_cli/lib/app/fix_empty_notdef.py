@@ -133,14 +133,17 @@ def run(font: Font) -> bool:
         rec_pen = RecordingPen()
         glyph_set[NOTDEF].draw(rec_pen)
         if rec_pen.value:
-            logger.warning("The '.notdef' glyph is not empty")
+            logger.info("The '.notdef' glyph is not empty")
             return False
+
+        if not font.is_cff and not font.is_tt:
+            raise NotImplementedError("Drawing the '.notdef' glyph of CFF2 fonts is not supported")
 
         width = otRound(font.t_head.units_per_em / 1000 * WIDTH_CONSTANT)
         height = width * HEIGHT_CONSTANT
         thickness = otRound(width / THICKNESS_CONSTANT)
 
-        if font.is_ps:
+        if font.is_cff:
             cs_width = (
                 None
                 if width == font.t_cff_.private_dict.defaultWidthX

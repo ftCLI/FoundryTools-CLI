@@ -79,7 +79,7 @@ def _add_name_row_to_table(
 def _process_cff_table(
     font: Font, table: Table, terminal_width: int, max_lines: int | None, minimal: bool
 ) -> None:
-    if not font.is_ps:
+    if not font.is_cff:
         return
     cff_table = CFFTable(font.ttfont)
     cff_names = [

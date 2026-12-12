@@ -285,6 +285,9 @@ class CmapTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         """
         current = self.get_unicode_map()
         new = cmap_from_glyph_names(glyphs_list=self.ttfont.getGlyphOrder())
+        # Mappings that no glyph name claims are kept: second codepoints such as U+00A0 on
+        # 'space' and U+00AD on 'hyphen', and glyphs whose names stand for no codepoint.
+        new.update({cp: g for cp, g in current.items() if cp not in new})
         return CmapDiff(
             added=sorted((cp, g) for cp, g in new.items() if cp not in current),
             removed=sorted((cp, g) for cp, g in current.items() if cp not in new),
@@ -296,9 +299,10 @@ class CmapTable(DefaultTbl):  # pylint: disable=too-few-public-methods
 
     def rebuild_from_glyph_names(self) -> "CmapDiff":
         """
-        Replaces the Unicode mappings with the ones the glyph names stand for: every mapping of a
-        glyph whose name does not stand for a codepoint is lost. Format 14 subtables (Unicode
-        Variation Sequences) are kept; Macintosh and symbol subtables are dropped.
+        Rebuilds the Unicode mappings from the glyph names: each codepoint a glyph name stands for
+        is mapped to that glyph, replacing the glyph it was mapped to. The other mappings are
+        kept. Format 14 subtables (Unicode Variation Sequences) are kept; Macintosh and symbol
+        subtables are dropped.
 
         :return: The differences between the old and the new mappings.
         :rtype: CmapDiff

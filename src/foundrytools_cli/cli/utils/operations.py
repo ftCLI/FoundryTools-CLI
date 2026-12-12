@@ -12,6 +12,34 @@ from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.operations import Operation, OperationError, OperationResult, Param
 
+_BULLETS = ("* ", "- ")
+
+
+def help_text(description: str) -> str:
+    """
+    Prepare a description for the help of a Click command.
+
+    Click rewraps each paragraph, keeping the indentation of continuation lines inside the text,
+    and runs the items of a bulleted list together. Here continuation lines lose their indentation
+    and each bullet becomes its own paragraph, which Click then wraps. Paragraphs that start with
+    ``\\b`` (not rewrapped by Click) are kept as they are.
+    """
+    out: list[str] = []
+    for paragraph in inspect.cleandoc(description).split("\n\n"):
+        lines = paragraph.splitlines()
+        if not lines or lines[0].strip() == "\b":
+            out.append(paragraph)
+            continue
+        items: list[list[str]] = []
+        for line in lines:
+            stripped = line.strip()
+            if not items or stripped.startswith(_BULLETS):
+                items.append([stripped])
+            else:
+                items[-1].append(stripped)
+        out.extend(" ".join(item) for item in items)
+    return "\n\n".join(out)
+
 
 def log_result(result: OperationResult) -> None:
     """Log the messages of an operation, with the items and the values highlighted."""
@@ -85,5 +113,5 @@ def command_from(operation: Operation) -> click.Command:
         name=operation.name,
         callback=callback,
         params=[option_from(param) for param in operation.params],
-        help=inspect.cleandoc(operation.description),
+        help=help_text(operation.description),
     )

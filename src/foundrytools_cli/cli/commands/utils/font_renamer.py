@@ -102,9 +102,9 @@ def _get_file_stem(font: Font, source: int = 1) -> str:
         file_name = str(font.t_name.table.getDebugName(6))
     elif source == 3:
         file_name = str(font.t_name.table.getBestFullName())
-    elif source == 4 and font.is_ps:
+    elif source == 4 and font.is_cff:
         file_name = font.t_cff_.table.cff.fontNames[0]
-    elif source == 5 and font.is_ps:
+    elif source == 5 and font.is_cff:
         file_name = font.t_cff_.top_dict.FullName
     elif source == 6:
         # Build name from family and subfamily for LWFN 5:3:3 rule

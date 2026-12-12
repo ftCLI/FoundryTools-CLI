@@ -299,6 +299,12 @@ def set_attrs(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
+# Options of ``os2 fsselection`` set through ``Font.flags`` (option name -> attribute name).
+_STYLE_FLAGS = {"italic": "is_italic", "bold": "is_bold", "oblique": "is_oblique"}
+# Options whose ``FsSelection`` attribute has another name.
+_FS_SELECTION_BITS = {"outline": "outlined"}
+
+
 @cli.command("fsselection", cls=BaseCommand)
 @click.option(
     "-it/-no-it",
@@ -446,13 +452,18 @@ def set_fs_selection(input_path: Path, **options: dict[str, Any]) -> None:
     """
     ensure_at_least_one_param(click.get_current_context())
 
-    def task(font: Font, **kwargs: dict[str, bool | None]) -> bool:
-        for attr, value in kwargs.items():
-            if value is not None:
-                if hasattr(font.flags, attr):
-                    setattr(font.flags, attr, value)
-                elif hasattr(font.t_os_2.fs_selection, attr):
-                    setattr(font.t_os_2.fs_selection, attr, value)
+    def task(font: Font, **kwargs: bool | None) -> bool:
+        for option, value in kwargs.items():
+            if value is None:
+                continue
+            if option == "regular":
+                # Clears the bold and italic bits too, in OS/2 and head.
+                font.flags.set_regular()
+            elif option in _STYLE_FLAGS:
+                # Keeps fsSelection, the REGULAR bit and head.macStyle consistent.
+                setattr(font.flags, _STYLE_FLAGS[option], value)
+            else:
+                setattr(font.t_os_2.fs_selection, _FS_SELECTION_BITS.get(option, option), value)
         # The style flags live in both OS/2 and head.
         return font.is_modified
 

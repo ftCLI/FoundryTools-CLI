@@ -4,6 +4,7 @@ from typing import Any
 import click
 
 from foundrytools_cli.cli.utils import BaseCommand, choice_to_int_callback
+from foundrytools_cli.cli.utils.postscript import warn_postscript_name_mismatch
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
 
@@ -183,6 +184,8 @@ def find_replace(input_path: Path, **options: dict[str, Any]) -> None:
             name_ids_to_skip=name_ids_to_skip,
             platform_id=platform_id,
         )
+        if font.t_name.is_modified:
+            warn_postscript_name_mismatch(font)
         return font.t_name.is_modified
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
@@ -212,7 +215,9 @@ def find_replace(input_path: Path, **options: dict[str, Any]) -> None:
     callback=choice_to_int_callback,
     default=None,
     help="""
-    Specify the platform ID of the NameRecords to add.
+    Specify the platform ID of the NameRecords to add. By default, the
+    Windows NameRecord is written, and the Macintosh one only if the font already has Macintosh
+    NameRecords.
 
     \b
     1: Macintosh
@@ -286,7 +291,9 @@ def strip_names(input_path: Path, **options: dict[str, Any]) -> None:
     callback=choice_to_int_callback,
     default=None,
     help="""
-    Specify the platform ID to build the unique ID for.
+    Specify the platform ID to build the unique ID for. By default, the
+    Windows NameRecord is written, and the Macintosh one only if the font already has Macintosh
+    NameRecords.
     """,
 )
 def build_unique_id(input_path: Path, **options: dict[str, Any]) -> None:
@@ -318,7 +325,9 @@ def build_unique_id(input_path: Path, **options: dict[str, Any]) -> None:
     callback=choice_to_int_callback,
     default=None,
     help="""
-    Specify the platform ID to build the Full Name for.
+    Specify the platform ID to build the Full Name for. By default, the
+    Windows NameRecord is written, and the Macintosh one only if the font already has Macintosh
+    NameRecords.
     """,
 )
 def build_full_name(input_path: Path, **options: dict[str, Any]) -> None:
@@ -342,7 +351,9 @@ def build_full_name(input_path: Path, **options: dict[str, Any]) -> None:
     callback=choice_to_int_callback,
     default=None,
     help="""
-    Specify the platform ID to build the Version String for.
+    Specify the platform ID to build the Version String for. By default, the
+    Windows NameRecord is written, and the Macintosh one only if the font already has Macintosh
+    NameRecords.
     """,
 )
 def build_version_string(input_path: Path, **options: dict[str, Any]) -> None:
@@ -366,16 +377,22 @@ def build_version_string(input_path: Path, **options: dict[str, Any]) -> None:
     callback=choice_to_int_callback,
     default=None,
     help="""
-    Specify the platform ID to build the PostScript Name for.
+    Specify the platform ID to build the PostScript Name for. By default, the
+    Windows NameRecord is written, and the Macintosh one only if the font already has Macintosh
+    NameRecords.
     """,
 )
 def build_postscript_name(input_path: Path, **options: dict[str, Any]) -> None:
     """
-    Builds the NameID 6 (PostScript Name).
+    Builds the NameID 6 (PostScript Name). In CFF fonts, the CFF ``FontName`` gets the same value.
     """
 
     def task(font: Font, platform_id: int | None = None) -> bool:
         font.t_name.build_postscript_name(platform_id=platform_id)
+        # fontbakery requires the CFF FontName to match the PostScript name.
+        if font.is_cff:
+            font.t_cff_.set_names(fontNames=font.t_name.get_debug_name(6))
+            return font.t_name.is_modified or font.t_cff_.is_modified
         return font.t_name.is_modified
 
     runner = TaskRunner(input_path=input_path, task=task, **options)

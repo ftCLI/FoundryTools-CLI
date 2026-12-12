@@ -213,13 +213,32 @@ def remove_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
         glyph_names_to_remove: set[str] | None,
         glyph_ids_to_remove: set[int] | None,
     ) -> bool:
+        glyph_order = font.ttfont.getGlyphOrder()
+        requested = set(glyph_names_to_remove or ())
+        bad_ids = sorted(i for i in glyph_ids_to_remove or () if not 0 <= i < len(glyph_order))
+        requested.update(glyph_order[i] for i in glyph_ids_to_remove or () if i not in bad_ids)
+        missing = sorted(requested.difference(glyph_order))
+        if missing:
+            logger.opt(colors=True).warning(
+                "Glyphs not found in the font: <lc>{}</lc>", ", ".join(missing)
+            )
+        if bad_ids:
+            logger.opt(colors=True).warning(
+                "Glyph IDs out of range: <lc>{}</lc>", ", ".join(map(str, bad_ids))
+            )
         removed_glyphs = font.remove_glyphs(
-            glyph_names_to_remove=glyph_names_to_remove,
+            glyph_names_to_remove=set(glyph_names_to_remove or ()),
             glyph_ids_to_remove=glyph_ids_to_remove,
         )
+        kept = sorted(requested.intersection(glyph_order).difference(removed_glyphs))
+        if kept:
+            logger.opt(colors=True).warning(
+                "Glyphs kept because other glyphs use them as components: <lc>{}</lc>",
+                ", ".join(kept),
+            )
         if removed_glyphs:
             logger.opt(colors=True).info(
-                f"Removed glyphs: <lc>{', '.join(list(removed_glyphs))}</lc>"
+                "Removed glyphs: <lc>{}</lc>", ", ".join(sorted(removed_glyphs))
             )
             return True
 

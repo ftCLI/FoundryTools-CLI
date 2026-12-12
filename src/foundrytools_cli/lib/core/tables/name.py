@@ -91,6 +91,11 @@ class NameTable(DefaultTbl):
         self._table = value
         self.mark_modified()
 
+    @property
+    def has_mac_names(self) -> bool:
+        """``True`` if the table has Macintosh (platform 1) NameRecords."""
+        return any(name.platformID == 1 for name in self.table.names)
+
     def set_name(
         self,
         name_id: int,
@@ -106,24 +111,26 @@ class NameTable(DefaultTbl):
         :param name_string: The string to add to the NameRecord.
         :type name_string: str
         :param platform_id: The platform ID of the NameRecord. Defaults to None. If None, the
-            NameRecord is added to both platforms. If 1, the NameRecord is added to the Macintosh
-            platform. If 3, the NameRecord is added to the Windows platform.
+            NameRecord is added to the Windows platform, and to the Macintosh platform only if
+            the font already has Macintosh NameRecords. If 1, the NameRecord is added to the
+            Macintosh platform. If 3, the NameRecord is added to the Windows platform.
         :type platform_id: Optional[int]
         :param language_string: The language of the NameRecord. Defaults to "en".
         :type language_string: str
         """
-
-        # Remove the NameRecord before writing it to avoid duplicates
-        self.remove_names(
-            name_ids=(name_id,), platform_id=platform_id, language_string=language_string
-        )
 
         if platform_id == 1:
             mac, windows = True, False
         elif platform_id == 3:
             mac, windows = False, True
         else:
-            mac, windows = True, True
+            # Macintosh NameRecords are obsolete: they are added only to fonts that have them.
+            mac, windows = self.has_mac_names, True
+
+        # Remove the NameRecord before writing it to avoid duplicates
+        self.remove_names(
+            name_ids=(name_id,), platform_id=platform_id, language_string=language_string
+        )
 
         names = {language_string: name_string}
         self.table.addMultilingualName(
@@ -375,8 +382,9 @@ class NameTable(DefaultTbl):
         and PostScript name.
 
         :param platform_id: The platform ID of the name record. Defaults to None. If None, the
-            NameRecord is added to both platforms. If 1, the NameRecord is added to the Macintosh
-            platform. If 3, the NameRecord is added to the Windows platform.
+            NameRecord is added to the Windows platform, and to the Macintosh platform only if
+            the font already has Macintosh NameRecords. If 1, the NameRecord is added to the
+            Macintosh platform. If 3, the NameRecord is added to the Windows platform.
         :type platform_id: Optional[int]
         :param alternate: Whether to build an alternate unique identifier. Defaults to False. If
             False, the unique identifier is built based on the font revision, vendor ID, and
@@ -406,8 +414,9 @@ class NameTable(DefaultTbl):
         Build the NameID 4 (Full Font Name) record based on the family name and subfamily name.
 
         :param platform_id: The platform ID of the name record. Defaults to None. If None, the
-            NameRecord is added to both platforms. If 1, the NameRecord is added to the Macintosh
-            platform. If 3, the NameRecord is added to the Windows platform.
+            NameRecord is added to the Windows platform, and to the Macintosh platform only if
+            the font already has Macintosh NameRecords. If 1, the NameRecord is added to the
+            Macintosh platform. If 3, the NameRecord is added to the Windows platform.
         :type platform_id: Optional[int]
         """
 
@@ -424,8 +433,9 @@ class NameTable(DefaultTbl):
         Build the NameID 5 (Version String) record based on the font revision.
 
         :param platform_id: The platform ID of the name record. Defaults to None. If None, the
-            NameRecord is added to both platforms. If 1, the NameRecord is added to the Macintosh
-            platform. If 3, the NameRecord is added to the Windows platform.
+            NameRecord is added to the Windows platform, and to the Macintosh platform only if
+            the font already has Macintosh NameRecords. If 1, the NameRecord is added to the
+            Macintosh platform. If 3, the NameRecord is added to the Windows platform.
         :type platform_id: Optional[int]
         """
 
@@ -441,8 +451,9 @@ class NameTable(DefaultTbl):
         Build the NameID 6 (PostScript Name) record based on the PostScript name.
 
         :param platform_id: The platform ID of the name record. Defaults to None. If None, the
-            NameRecord is added to both platforms. If 1, the NameRecord is added to the Macintosh
-            platform. If 3, the NameRecord is added to the Windows platform.
+            NameRecord is added to the Windows platform, and to the Macintosh platform only if
+            the font already has Macintosh NameRecords. If 1, the NameRecord is added to the
+            Macintosh platform. If 3, the NameRecord is added to the Windows platform.
         :type platform_id: Optional[int]
         """
 

@@ -1,3 +1,4 @@
+import logging
 import sys
 from functools import partialmethod
 
@@ -14,6 +15,27 @@ logger.remove()
 # Add a custom level to the logger
 logger.level("SKIP", no=27, color="<light-black><bold>", icon="⏭️")
 logger.__class__.skip = partialmethod(logger.__class__.log, "SKIP")  # type: ignore
+
+
+class _LibraryHandler(logging.Handler):
+    """
+    Pass the records of the standard ``logging`` loggers of the library to loguru, so that they
+    get the ``ftcli`` format and follow ``--debug`` and ``-q``. The library does not use loguru.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            level: str | int = logger.level(record.levelname).name
+        except ValueError:
+            level = record.levelno
+        # The message is passed as an argument, so that "<" in it is not read as a color tag.
+        logger.opt(exception=record.exc_info).log(level, "{}", record.getMessage())
+
+
+_library_logger = logging.getLogger("foundrytools_cli")
+_library_logger.handlers = [_LibraryHandler()]
+_library_logger.setLevel(logging.DEBUG)
+_library_logger.propagate = False
 
 
 def set_verbosity(debug: bool = False, quiet: bool = False) -> None:

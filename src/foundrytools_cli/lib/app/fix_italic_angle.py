@@ -91,7 +91,7 @@ def run(
             "pass": run_rise_check,
         }
 
-        if font.is_ps:
+        if font.is_cff:
             cff_italic_angle = font.t_cff_.top_dict.ItalicAngle
             cff_italic_angle_check = otRound(cff_italic_angle) == otRound(calculated_slant)
             if not cff_italic_angle_check:

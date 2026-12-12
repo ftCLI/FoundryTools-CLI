@@ -151,6 +151,8 @@ def dehint(input_path: Path, **options: dict[str, Any]) -> None:
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_tt = True
+    # CFF2 (variable) fonts are not supported.
+    runner.filter.filter_out_variable = True
     runner.run()
 
 
@@ -245,8 +247,7 @@ def round_coordinates(input_path: Path, **options: dict[str, Any]) -> None:
 
 
 def _log_stems_result(result: otf_recalc_stems.StemsResult, report: bool) -> None:
-    if result.italic_angle:
-        logger.info(f"Glyphs deslanted by {result.italic_angle} degrees")
+    # The library logs the deslanting angle of italic fonts.
     if not report:
         return
     for direction, groups in (("Horizontal", result.h_groups), ("Vertical", result.v_groups)):

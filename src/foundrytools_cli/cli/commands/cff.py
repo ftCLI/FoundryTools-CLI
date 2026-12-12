@@ -10,6 +10,7 @@ from foundrytools_cli.cli.utils import (
     make_options,
     postscript_name_callback,
 )
+from foundrytools_cli.cli.utils.postscript import warn_postscript_name_mismatch
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.constants import TOP_DICT_NAMES
@@ -63,10 +64,15 @@ def set_names(input_path: Path, **options: dict[str, Any]) -> None:
     ensure_at_least_one_param(click.get_current_context())
 
     def task(font: Font, **kwargs: str | None) -> bool:
-        return font.t_cff_.set_names(**kwargs)
+        modified = font.t_cff_.set_names(**kwargs)
+        if modified:
+            warn_postscript_name_mismatch(font)
+        return modified
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_tt = True
+    # Variable PostScript fonts have a CFF2 table, which has no names.
+    runner.filter.filter_out_variable = True
     runner.run()
 
 
@@ -90,6 +96,8 @@ def del_names(input_path: Path, **options: dict[str, Any]) -> None:
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_tt = True
+    # Variable PostScript fonts have a CFF2 table, which has no names.
+    runner.filter.filter_out_variable = True
     runner.run()
 
 
@@ -121,8 +129,13 @@ def find_replace(input_path: Path, **options: dict[str, Any]) -> None:
     """
 
     def task(font: Font, old_string: str, new_string: str) -> bool:
-        return font.t_cff_.find_replace(old_string, new_string)
+        modified = font.t_cff_.find_replace(old_string, new_string)
+        if modified:
+            warn_postscript_name_mismatch(font)
+        return modified
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.filter.filter_out_tt = True
+    # Variable PostScript fonts have a CFF2 table, which has no names.
+    runner.filter.filter_out_variable = True
     runner.run()
