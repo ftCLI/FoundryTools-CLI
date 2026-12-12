@@ -183,3 +183,54 @@ def test_organized_output_dir(ttf_path: Path, tmp_path: Path) -> None:
         )
     assert out == tmp_path / "IBM Plex Sans" / "woff2_ps" / "tolerance_1"
     assert not out.exists()
+
+
+def test_export_instances_post_processing(vf_path: Path, tmp_path: Path) -> None:
+    log = Log()
+    with Font(vf_path) as font:
+        written = convert.export_instances(
+            font,
+            [convert.instance_at(font, {})],
+            output_dir=tmp_path / "o",
+            target_upm=2048,
+            autohint=True,
+            subroutinize=True,  # ignored: TrueType outlines
+            on_log=log,
+        )
+    with TTFont(written[0]) as static:
+        assert static["head"].unitsPerEm == 2048
+        assert "fpgm" in static
+    assert "Scaling UPM to 2048..." in log.messages()
+    assert "Autohinting..." in log.messages()
+    assert "Subroutinizing..." not in log.messages()
+
+
+def test_export_instances_subroutinize_cff(fonts_dir: Path, tmp_path: Path) -> None:
+    log = Log()
+    with Font(fonts_dir / "SourceSans3VF-Upright.otf") as font:
+        written = convert.export_instances(
+            font,
+            [convert.instance_at(font, {"wght": 600})],
+            output_dir=tmp_path / "o",
+            autohint=True,  # ignored: PostScript outlines
+            subroutinize=True,
+            on_log=log,
+        )
+    with TTFont(written[0]) as static:
+        assert len(static["CFF "].cff.GlobalSubrs) > 0
+    assert "Subroutinizing..." in log.messages()
+    assert "Autohinting..." not in log.messages()
+
+
+def test_export_instances_post_processing_error(vf_path: Path, tmp_path: Path) -> None:
+    errors: list[BaseException] = []
+    with Font(vf_path) as font:
+        written = convert.export_instances(
+            font,
+            [convert.instance_at(font, {})],
+            output_dir=tmp_path / "o",
+            target_upm=99999,
+            on_error=errors.append,
+        )
+    assert written == []
+    assert len(errors) == 1 and "units_per_em" in str(errors[0])

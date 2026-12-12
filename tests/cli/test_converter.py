@@ -112,6 +112,15 @@ def test_var2static(vf_path: Path, tmp_path: Path, output_in_input_dir: bool) ->
     assert len(statics) == 1
 
 
+def test_var2static_post_processing(vf_path: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    _run("var2static", str(vf_path), "-out", str(out), "-upm", "2048", "--autohint")
+    (static,) = out.iterdir()
+    with TTFont(static) as font:
+        assert font["head"].unitsPerEm == 2048
+        assert "fpgm" in font
+
+
 def test_otf2ttf_autohint(otf_path: Path, tmp_path: Path) -> None:
     out = tmp_path / "out"
     _run("otf2ttf", str(otf_path), "-out", str(out))

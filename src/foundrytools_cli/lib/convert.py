@@ -426,6 +426,24 @@ def instance_at(var_font: Font, coordinates: Mapping[str, float]) -> NamedInstan
     return instance
 
 
+def _finish_static(
+    static_font: Font,
+    target_upm: int | None,
+    autohint: bool,
+    subroutinize: bool,
+    on_log: LogCallback | None,
+) -> None:
+    if target_upm and target_upm != static_font.t_head.units_per_em:
+        _log(on_log, "INFO", f"Scaling UPM to {target_upm}...")
+        static_font.scale_upm(target_upm=target_upm)
+    if autohint and static_font.is_tt:
+        _log(on_log, "INFO", "Autohinting...")
+        ttf_autohint(static_font)
+    if subroutinize and static_font.is_ps:
+        _log(on_log, "INFO", "Subroutinizing...")
+        static_font.subroutinize()
+
+
 def export_instances(
     var_font: Font,
     instances: Iterable[NamedInstance] | None = None,
@@ -435,6 +453,9 @@ def export_instances(
     overlap: int = 1,
     recalc_bboxes: bool = True,
     recalc_timestamp: bool = False,
+    target_upm: int | None = None,
+    autohint: bool = False,
+    subroutinize: bool = False,
     on_log: LogCallback | None = None,
     on_error: ErrorCallback | None = None,
 ) -> list[Path]:
@@ -450,6 +471,9 @@ def export_instances(
     :param overlap: The overlap mode of ``fontTools.varLib.instancer`` (0-3).
     :param recalc_bboxes: Recalculate the bounding boxes of the static fonts.
     :param recalc_timestamp: Set the modified time of the static fonts to now.
+    :param target_upm: Scale the static fonts to this UPM.
+    :param autohint: Autohint the static fonts with TrueType outlines with ``ttfautohint``.
+    :param subroutinize: Subroutinize the static fonts with PostScript outlines with ``cffsubr``.
     :param on_log: Receives the steps of the conversion.
     :param on_error: Receives the error of an instance that cannot be exported, and the next
         instances are exported; without it, the error is raised.
@@ -478,6 +502,15 @@ def export_instances(
         try:
             static_font, file_name = var2static(var_font, instance, update_font_names, overlap)
         except (BadInstanceError, Var2StaticError) as e:
+            if on_error is None:
+                raise
+            on_error(e)
+            continue
+
+        try:
+            _finish_static(static_font, target_upm, autohint, subroutinize, on_log)
+        except Exception as e:  # pylint: disable=broad-except
+            static_font.close()
             if on_error is None:
                 raise
             on_error(e)

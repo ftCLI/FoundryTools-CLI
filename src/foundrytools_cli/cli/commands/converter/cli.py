@@ -396,6 +396,25 @@ def sfnt_to_web(input_path: Path, **options: dict[str, Any]) -> None:  # noqa: C
     is_flag=True,
     help="Select a single instance with custom axis values.",
 )
+@click.option(
+    "-upm",
+    "--target-upm",
+    type=click.IntRange(min=16, max=16384),
+    default=None,
+    help="Scale the static fonts to this UPM value.",
+)
+@click.option(
+    "--autohint",
+    is_flag=True,
+    default=False,
+    help="Autohint the static fonts with TrueType outlines with ``ttfautohint``.",
+)
+@click.option(
+    "--subroutinize",
+    is_flag=True,
+    default=False,
+    help="Subroutinize the static fonts with PostScript outlines with ``cffsubr``.",
+)
 def variable_to_static(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Convert variable fonts to static fonts.
@@ -410,6 +429,9 @@ def variable_to_static(input_path: Path, **options: dict[str, Any]) -> None:
         reorder_tables: bool = False,
         recalc_bboxes: bool = True,
         recalc_timestamp: bool = False,
+        target_upm: int | None = None,
+        autohint: bool = False,
+        subroutinize: bool = False,
     ) -> None:
         instances = None
         if select_instance:
@@ -423,6 +445,9 @@ def variable_to_static(input_path: Path, **options: dict[str, Any]) -> None:
             overlap=overlap,
             recalc_bboxes=recalc_bboxes,
             recalc_timestamp=recalc_timestamp,
+            target_upm=target_upm,
+            autohint=autohint,
+            subroutinize=subroutinize,
             on_log=_log,
             on_error=log_exception,
         )
