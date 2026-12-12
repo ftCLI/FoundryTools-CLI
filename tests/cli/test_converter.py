@@ -75,6 +75,19 @@ def test_ft2wf_with_web_options(ttf_path: Path, tmp_path: Path) -> None:
     assert "IBM" not in css
 
 
+def test_ft2wf_css_kit_of_a_variable_font_has_the_axis_ranges(
+    fonts_dir: Path, tmp_path: Path
+) -> None:
+    font = tmp_path / "SourceSans3VF-Upright.ttf"
+    shutil.copy(fonts_dir / "SourceSans3VF-Upright.ttf", font)
+    out = tmp_path / "out"
+    _run("ft2wf", str(font), "-f", "woff2", "-out", str(out), "--css-kit")
+    css = (out / "fonts.css").read_text(encoding="utf-8")
+    assert "font-weight: 200 900;" in css
+    assert ".ft-smcp { --ft-smcp: on; font-variant-caps: small-caps; }" in css
+    assert ".ft-kern" not in css
+
+
 def test_ttc2sfnt(fonts_dir: Path, tmp_path: Path) -> None:
     ttc = tmp_path / "fonts.ttc"
     shutil.copy(fonts_dir / "IBMPlexSans.ttc", ttc)

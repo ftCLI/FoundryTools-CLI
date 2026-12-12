@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- `converter ft2wf --css-kit` writes better CSS:
+  - Variable fonts get the `font-weight` range of their `wght` axis (for example `200 900`) instead
+    of the `usWeightClass` value, and the `font-stretch` range of their `wdth` axis. Static fonts get
+    `font-stretch` from `usWidthClass`.
+  - The feature classes can be combined: `class="ft-smcp ft-onum"` turns on both features. Each
+    class sets a custom property (`--ft-smcp: on`) and one rule builds `font-feature-settings` from
+    all of them; before, the classes overrode each other and only one feature was applied.
+  - Features with a `font-variant-*` equivalent (`smcp`, `onum`, `frac`, `sups`...) also set it.
+  - No classes for features that browsers already apply (`kern`, `liga`, `calt`...), for the
+    features that shaping engines apply where needed (`ccmp`, `locl`, `mark`, `init`...) or for
+    `size`.
+
 - `converter ft2wf --obfuscate-names` removes the names that identify the font (name IDs 1-6 and
   16-25) instead of replacing them with hashes, so that a web font converted back to TTF/OTF with
   `wf2ft` (or any other tool) has no family, style, full or PostScript name and cannot be installed
