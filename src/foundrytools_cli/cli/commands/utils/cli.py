@@ -48,11 +48,11 @@ cli = click.Group(help="Miscellaneous utilities.")
     "--source",
     type=click.Choice(choices=["1", "2", "3", "4", "5", "6"]),
     default="1",
+    show_default=True,
     callback=choice_to_int_callback,
     help="""
-        The source string(s) from which to extract the new file name. Default is 1
-        (FamilyName-StyleName), used also as fallback name when 4 or 5 are passed but the font
-        is TrueType
+        The source string(s) from which to extract the new file name. 1 (FamilyName-StyleName) is
+        also used as fallback name when 4 or 5 are passed but the font is TrueType.
 
         \b
         1: FamilyName-StyleName

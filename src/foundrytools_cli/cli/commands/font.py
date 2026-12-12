@@ -58,9 +58,10 @@ def add_extremes(input_path: Path, **options: dict[str, Any]) -> None:
     "--min-area",
     type=click.IntRange(min=0),
     default=25,
+    show_default=True,
     help="""
-        All subpaths with a bounding box less than this value will be removed. Default is 25
-        square units (same as afdko.checkoutlinesufo). Set to 0 to disable this feature.
+        All subpaths with a bounding box less than this value, in square units, will be removed
+        (the default is the same as afdko.checkoutlinesufo). Set to 0 to disable this feature.
         """,
 )
 @click.option(
