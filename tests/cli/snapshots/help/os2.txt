@@ -1,0 +1,19 @@
+Usage: cli os2 [OPTIONS] COMMAND [ARGS]...
+
+  Utilities for editing the ``OS/2`` table.
+
+Options:
+  -h, --help  Show this message and exit.
+
+Commands:
+  fsselection             Sets flags in the fsSelection field of the OS/2 table.
+  fstype                  Set font embedding licensing rights for the font, defined in the...
+  panose                  Sets the PANOSE classification in the OS/2 table.
+  recalc-avg-width        Recalculates the xAvgCharWidth value of the OS/2 table.
+  recalc-cap-height       Recalculates the sCapHeight value of the OS/2 table.
+  recalc-codepage-ranges  Recalculates the ulCodePageRange values of the OS/2 table.
+  recalc-max-context      Recalculates the usMaxContext value of the OS/2 table.
+  recalc-unicode-ranges   Recalculates the ulUnicodeRange values of the OS/2 table based on a...
+  recalc-x-height         Recalculates the sxHeight value of the OS/2 table.
+  set-attrs               Sets miscellaneous attributes of the 'OS/2' table.
+  upgrade                 Upgrades the OS/2 table version.

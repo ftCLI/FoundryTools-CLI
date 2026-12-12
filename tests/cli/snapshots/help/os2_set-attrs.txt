@@ -1,0 +1,108 @@
+Usage: cli os2 set-attrs [OPTIONS] INPUT_PATH
+
+  Sets miscellaneous attributes of the 'OS/2' table.
+
+Options:
+  -wght, --weight-class INTEGER RANGE
+                                  The new ``usWeightClass`` value.
+
+                                  Indicates the visual weight (degree of blackness or thickness of
+                                  strokes) of the characters in the font. Values from 1 to 1000 are
+                                  valid.  [1<=x<=1000]
+  -wdth, --width-class INTEGER RANGE
+                                  The new ``usWidthClass`` value.
+
+                                  Indicates a relative change from the normal aspect ratio (width to
+                                  height ratio) as specified by a font designer for the glyphs in a
+                                  font.  [1<=x<=9]
+  -vid, --vendor-id TEXT          The new ``achVendID`` value.
+
+                                  The four-character identifier for the vendor of the given type
+                                  face.
+  -tasc, --typo-ascender INTEGER  The new ``sTypoAscender`` value.
+
+                                  The typographic ascender of the font. This field should be
+                                  combined with the ``sTypoDescender`` and ``sTypoLineGap`` values
+                                  to determine default line spacing.
+  -tdsc, --typo-descender INTEGER
+                                  The new ``sTypoDescender`` value.
+
+                                  The typographic descender of the font. This field should be
+                                  combined with the ``sTypoAscender`` and ``sTypoLineGap`` values to
+                                  determine default line spacing.
+  -tlg, --typo-line-gap INTEGER   The new ``sTypoLineGap`` value.
+
+                                  The typographic line gap of the font. This field should be
+                                  combined with the ``sTypoAscender`` and ``sTypoDescender`` values
+                                  to determine default line spacing.
+  -wasc, --win-ascent INTEGER     The new ``usWinAscent`` value.
+
+                                  This field represents the “Windows ascender” metric. This should
+                                  be used to specify the height above the baseline for a clipping
+                                  region.
+  -wdsc, --win-descent INTEGER    The new ``usWinDescent`` value.
+
+                                  This field represents the “Windows descender” metric. This should
+                                  be used to specify the depth below the baseline for a clipping
+                                  region.
+  -xhgt, --x-height INTEGER       The new ``sxHeight`` value.
+
+                                  This metric specifies the distance between the baseline and the
+                                  approximate height of non-ascending lowercase letters measured in
+                                  FUnits. This value would normally be specified by a type designer
+                                  but in situations where that is not possible, for example when a
+                                  legacy font is being converted, the value may be set equal to the
+                                  top of the unscaled and unhinted glyph bounding box of the glyph
+                                  encoded at U+0078 (LATIN SMALL LETTER X). If no glyph is encoded
+                                  in this position the field should be set to 0.
+
+                                  This metric, if specified, can be used in font substitution: the
+                                  xHeight value of one font can be scaled to approximate the
+                                  apparent size of another.
+
+                                  This field was defined in version 2 of the ``OS/2`` table.
+  -chgt, --cap-height INTEGER     The new ``sCapHeight`` value.
+
+                                  This metric specifies the distance between the baseline and the
+                                  approximate height of uppercase letters measured in FUnits. This
+                                  value would normally be specified by a type designer but in
+                                  situations where that is not possible, for example when a legacy
+                                  font is being converted, the value may be set equal to the top of
+                                  the unscaled and unhinted glyph bounding box of the glyph encoded
+                                  at U+0048 (LATIN CAPITAL LETTER H). If no glyph is encoded in this
+                                  position the field should be set to 0.
+
+                                  This metric, if specified, can be used in systems that specify
+                                  type size by capital height measured in millimeters. It can also
+                                  be used as an alignment metric; the top of a drop capital, for
+                                  instance, can be aligned to the sCapHeight metric of the first
+                                  line of text.
+
+                                  This field was defined in version 2 of the ``OS/2`` table.
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save. With ``-no-ow``, an existing
+                                  file is kept and the new one gets a number suffix (``#1``, ``#2``,
+                                  etc.).  [default: ow]
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
+                                  ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values.
+                                  With ``-no-rbb`` they are kept as they are.  [default: rbb]
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.

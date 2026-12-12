@@ -1,0 +1,74 @@
+Usage: cli os2 fstype [OPTIONS] INPUT_PATH
+
+  Set font embedding licensing rights for the font, defined in the fsType field of the OS/2 table.
+
+Options:
+  -el, --embed-level [0|2|4|8]    Usage permissions. Valid fonts must set at most one of bits 1, 2
+                                  or 3; bit 0 is permanently reserved and must be zero. Valid values
+                                  for this sub-field are 0, 2, 4 or 8. The meaning of these values
+                                  is as follows:
+
+                                  0: Installable embedding: the font may be embedded, and may be
+                                  permanently installed for use on a remote systems, or for use by
+                                  other users. The user of the remote system acquires the identical
+                                  rights, obligations and licenses for that font as the original
+                                  purchaser of the font, and is subject to the same end-user license
+                                  agreement, copyright, design patent, and/or trademark as was the
+                                  original purchaser.
+
+                                  2: Restricted License embedding: the font must not be modified,
+                                  embedded or exchanged in any manner without first obtaining
+                                  explicit permission of the legal owner.
+
+                                  4: Preview & Print embedding: the font may be embedded, and may be
+                                  temporarily loaded on other systems for purposes of viewing or
+                                  printing the document. Documents containing Preview & Print fonts
+                                  must be opened “read-only”; no edits can be applied to the
+                                  document.
+
+                                  8: Editable embedding: the font may be embedded, and may be
+                                  temporarily loaded on other systems. As with Preview & Print
+                                  embedding, documents containing Editable fonts may be opened for
+                                  reading. In addition, editing is permitted, including ability to
+                                  format new text using the embedded font, and changes may be saved.
+  -ns, --no-subsetting / -no-ns, --subsetting
+                                  Sets or clears the ``OS/2.fsType`` bit 8 (NO_SUBSETTING).
+
+                                  When this bit is set, the font may not be subsetted prior to
+                                  embedding. Other embedding restrictions specified in bits 0 to 3
+                                  and bit 9 also apply.
+  -beo, --bitmap-embed-only / -no-beo, --no-bitmap-embed-only
+                                  Sets or clears the ``OS/2.fsType`` bit 9 (BITMAP_EMBED_ONLY).
+
+                                  When this bit is set, only bitmaps contained in the font may be
+                                  embedded. No outline data may be embedded. If there are no bitmaps
+                                  available in the font, then the font is considered unembeddable
+                                  and the embedding services will fail. Other embedding restrictions
+                                  specified in bits 0-3 and 8 also apply.
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save. With ``-no-ow``, an existing
+                                  file is kept and the new one gets a number suffix (``#1``, ``#2``,
+                                  etc.).  [default: ow]
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
+                                  ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values.
+                                  With ``-no-rbb`` they are kept as they are.  [default: rbb]
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.
