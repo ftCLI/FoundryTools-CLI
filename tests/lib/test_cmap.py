@@ -127,3 +127,13 @@ def test_cmap_check_symbol() -> None:
     assert not report.has_issues
     with pytest.raises(ValueError, match="symbol"):
         font.t_cmap.add_mappings({0x42: "A"})
+
+
+def test_rebuild_maps_fontlab_character_suffixes() -> None:
+    # FontLab names superscripts, subscripts and enclosed characters with a suffix.
+    font = build_font(["a", "a.subs", "one.circled", "a.sc"], {0x61: "a"})
+    remapped, duplicates = font.t_cmap.rebuild_character_map()
+    assert remapped == [(0x2090, "a.subs"), (0x2460, "one.circled")]
+    assert duplicates == []
+    font.set_production_names()
+    assert {"uni2090", "uni2460", "a.sc"} <= set(font.ttfont.getGlyphOrder())
