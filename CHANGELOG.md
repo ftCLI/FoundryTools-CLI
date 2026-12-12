@@ -38,8 +38,8 @@ Library APIs added in 3.1.0 for a planned desktop app, which is no longer planne
   `desubr`, `check-outlines`, `round-coordinates`), and `font remove-glyphs`, `font rename-glyph`
   and `font rename-glyphs`. These commands are now built from the operations catalog; their options
   and help are unchanged. `ttf decompose` lists the decomposed glyphs in alphabetical order, and an
-  unreadable `font rename-glyphs --source-file` is reported as `Invalid value for '-s' /
-  '--source-file'`.
+  unreadable `font rename-glyphs --source-file` is reported as
+  `Invalid value for '-s' / '--source-file'`.
 - Operations catalog: a `Path` parameter (an existing file; a string in a recipe), and
   `Operation(requires_any_message=...)`. `requires_any` also counts an empty list as not given.
 
