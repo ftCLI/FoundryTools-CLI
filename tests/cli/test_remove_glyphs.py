@@ -98,3 +98,22 @@ def test_unreachable_keeps_the_mac_cmap(fonts_dir: Path, tmp_path: Path) -> None
 def test_fix_unreachable_glyphs_is_gone() -> None:
     result = CliRunner().invoke(cli, ["fix", "unreachable-glyphs", "--help"])
     assert result.exit_code == 2
+
+
+def test_remove_unused_glyphs_keeps_the_mac_cmap(fonts_dir: Path, tmp_path: Path) -> None:
+    from foundrytools_cli.lib import Font
+
+    path = tmp_path / "test.ttf"
+    ttfont = TTFont(fonts_dir / "IBMPlexSans-Regular.ttf")
+    for subtable in ttfont["cmap"].tables:
+        subtable.cmap.pop(0x24, None)
+    ttfont.save(path)
+    font = Font(path)
+    expected = font.find_unreachable_glyphs()
+    assert "dollar" in expected
+    assert font.remove_unused_glyphs() == expected
+    assert {(t.platformID, t.platEncID) for t in font.ttfont["cmap"].tables} == {
+        (0, 3),
+        (1, 0),
+        (3, 1),
+    }
