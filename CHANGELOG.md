@@ -21,14 +21,14 @@ Library APIs added in 3.1.0 for a planned desktop app, which is no longer planne
   - Fixed: the `hmtx` left side bearings now follow the new `xMin` of the modified glyphs, and of
     the composite glyphs that use them. Before, the glyphs could be shifted horizontally when
     rendered.
-  - The curves that are not split keep their implied on-curve points. Before, every implied point
-    of a modified glyph became explicit: on a slanted IBM Plex Sans, 867 extrema added 4,314 points
+  - The curves that are not split keep their implied on-curve points. Before, every implied point of
+    a modified glyph became explicit: on a slanted IBM Plex Sans, 867 extrema added 4,314 points
     instead of about 2,600.
-  - An implied on-curve point that is an extremum now becomes explicit, so that hinting can move
-    it. Well-made fonts can now be modified (2 glyphs in IBM Plex Sans).
+  - An implied on-curve point that is an extremum now becomes explicit, so that hinting can move it.
+    Well-made fonts can now be modified (2 glyphs in IBM Plex Sans).
   - The off-curve points next to a new extremum stay level with it after rounding.
-- `font add-extremes`: the modified glyphs always lose their hinting (TrueType instructions refer
-  to the old point numbers). `--keep-hinting` now keeps the hinting of the other glyphs only, and a
+- `font add-extremes`: the modified glyphs always lose their hinting (TrueType instructions refer to
+  the old point numbers). `--keep-hinting` now keeps the hinting of the other glyphs only, and a
   warning asks to hint the font again. The command is built from the operations catalog, so
   `ftcli run` recipes can use `font.add-extremes`.
 - `ftcli run` recipes can use the 11 `os2` commands (`os2.set-attrs`, `os2.fsselection`,
