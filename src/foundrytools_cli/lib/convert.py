@@ -34,7 +34,7 @@ from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.outlines.otf_builder import build_otf
 from foundrytools_cli.lib.outlines.qu2cu import quadratics_to_cubics_2
 from foundrytools_cli.lib.utils.afdko_tools import run_afdko_tool
-from foundrytools_cli.lib.utils.css_builder import WebFontEntry
+from foundrytools_cli.lib.utils.css_builder import WIDTH_CLASS_STRETCH, WebFontEntry
 
 __all__ = [
     "ORGANIZATION_CRITERIA",
@@ -268,6 +268,29 @@ def otf_to_ttf(
         ttf_autohint(font)
 
 
+def _css_weight_and_stretch(
+    font: Font,
+) -> tuple[int | tuple[int, int], float | tuple[float, float] | None]:
+    """
+    Return the CSS ``font-weight`` and ``font-stretch`` of a font.
+
+    Variable fonts get the ranges of their ``wght`` and ``wdth`` axes; static fonts and variable
+    fonts without those axes get the ``OS/2`` ``usWeightClass`` and ``usWidthClass`` values.
+    """
+    os2 = font.ttfont.get("OS/2")
+    weight: int | tuple[int, int] = int(os2.usWeightClass) if os2 is not None else 400
+    stretch: float | tuple[float, float] | None = (
+        WIDTH_CLASS_STRETCH.get(os2.usWidthClass) if os2 is not None else None
+    )
+    if "fvar" in font.ttfont:
+        for axis in font.ttfont["fvar"].axes:
+            if axis.axisTag == "wght":
+                weight = (round(axis.minValue), round(axis.maxValue))
+            elif axis.axisTag == "wdth":
+                stretch = (axis.minValue, axis.maxValue)
+    return weight, stretch
+
+
 def sfnt_to_web(
     font: Font,
     formats: Sequence[str] = (WOFF_FLAVOR, WOFF2_FLAVOR),
@@ -315,7 +338,7 @@ def sfnt_to_web(
 
     # Read before the non-Windows names are removed.
     family = family or font.t_name.get_best_family_name()
-    weight = int(font.t_os_2.table.usWeightClass) if "OS/2" in font.ttfont else 400
+    weight, stretch = _css_weight_and_stretch(font)
     italic = font.flags.is_italic
     features = font.get_features()
 
@@ -347,6 +370,7 @@ def sfnt_to_web(
                 weight=weight,
                 italic=italic,
                 features=features,
+                stretch=stretch,
             )
         )
     return entries
