@@ -18,8 +18,9 @@
 - `converter ft2wf --css-kit` also writes, for variable fonts, one custom property per axis
   (`--sourcesans3vf-wght`, with the default value in `:root`) and one class per named instance
   (`.sourcesans3vf-bold`), so that `class="sourcesans3vf-bold"` selects the instance. `wght` is
-  applied as `font-weight`, `wdth` as `font-stretch`, the other axes with
-  `font-variation-settings`; instances of italic fonts also set `font-style: italic`.
+  applied as `font-weight`, `wdth` as `font-stretch`, the other axes with `font-variation-settings`;
+  instances of italic fonts also set `font-style: italic`.
+
 - `converter ft2wf --obfuscate-names` removes the names that identify the font (name IDs 1-6 and
   16-25) instead of replacing them with hashes, so that a web font converted back to TTF/OTF with
   `wf2ft` (or any other tool) has no family, style, full or PostScript name and cannot be installed
