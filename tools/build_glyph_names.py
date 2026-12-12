@@ -18,7 +18,9 @@ Run it from the root of the repository with::
 Rules for the names:
 
 * Names with a period are left out: in the AGL specification the part after the period is a
-  suffix of a variant (``a.sc``, ``c.u``), not part of the name.
+  suffix of a variant (``a.sc``, ``c.u``), not part of the name. The exception are the suffixes
+  that FontLab uses in the names of characters (``CHARACTER_SUFFIXES``): ``a.subs`` is U+2090,
+  ``one.circled`` U+2460.
 * ``uniXXXX`` and ``uXXXX``-``uXXXXXX`` names are left out: ``ftcli`` reads them by their form.
 * Each name has one codepoint. When the sources disagree, the first one wins: the exceptions
   below, then AGLFN, Glyphs (name, production name, alternative names), the legacy AGL, FontLab
@@ -61,6 +63,31 @@ EXCEPTIONS = {
 }
 # Names that stand for different characters in different sources: they map to nothing.
 AMBIGUOUS = frozenset({"dash", "division"})
+
+#: Suffixes that FontLab uses in the names of characters, not of variants: superscripts and
+#: subscripts (``a.subs`` U+2090, ``two.sups`` U+00B2), enclosed characters (``one.circled``
+#: U+2460, ``one.paren`` U+2474), fullwidth and halfwidth forms (``exclam.full`` U+FF01), Roman
+#: numerals (``one.roman`` U+2160) and the Bamum phases. Names with other suffixes (``a.sc``,
+#: ``a.alt``, ``c.cyrl``, ``beh.init``, ``comma.vert``) are variants and stay out of the data.
+CHARACTER_SUFFIXES = frozenset(
+    {
+        *("sups", "subs", "superior", "inferior"),
+        *("circled", "blackCircled", "doubleCircled", "sansSerifCircled", "sansSerifBlackCircled"),
+        *("circle", "circledonBlacksquare", "paren", "box", "roundBlackBox"),
+        *("full", "half"),
+        *("roman", "romansmall"),
+        *(f"phase{phase}" for phase in "ABCDEF"),
+    }
+)
+
+
+def _is_variant(name: str) -> bool:
+    """``True`` if ``name`` has a suffix that makes it a variant of a character."""
+    if "." not in name:
+        return False
+    base, _, suffix = name.partition(".")
+    return not base or suffix not in CHARACTER_SUFFIXES
+
 
 ALGORITHMIC_RE = re.compile(r"^(uni([0-9A-Fa-f]{4})+|u[0-9A-F]{4,6})$")
 
@@ -144,7 +171,7 @@ def build_names(
     winner: dict[str, str] = {}
     conflicts: list[str] = []
     for source, name, codepoint in name_sources(glyphs, fontlab):
-        if "." in name or ALGORITHMIC_RE.match(name) or name in AMBIGUOUS:
+        if _is_variant(name) or ALGORITHMIC_RE.match(name) or name in AMBIGUOUS:
             continue
         if name not in names:
             names[name] = codepoint
@@ -153,7 +180,23 @@ def build_names(
             conflicts.append(
                 f"{name}: U+{names[name]:04X} ({winner[name]}), not U+{codepoint:04X} ({source})"
             )
+    _add_suffix_synonyms(names)
     return names, sorted(set(conflicts))
+
+
+#: Suffixes that FontLab uses as synonyms, but not for every character: ``b.superior`` is in
+#: ``standard.nam`` and ``b.sups`` is not, ``i.inferior`` is and ``i.subs`` is not.
+SUFFIX_SYNONYMS = (("sups", "superior"), ("subs", "inferior"))
+
+
+def _add_suffix_synonyms(names: dict[str, int]) -> None:
+    """Give each superscript or subscript name its synonym (``b.superior`` -> ``b.sups``)."""
+    for name, codepoint in list(names.items()):
+        base, _, suffix = name.partition(".")
+        for first, second in SUFFIX_SYNONYMS:
+            if suffix in (first, second):
+                other = second if suffix == first else first
+                names.setdefault(f"{base}.{other}", codepoint)
 
 
 def build_production_names(

@@ -25,7 +25,11 @@ def test_data_files_are_versioned(path):
 
 
 def test_no_suffixed_or_algorithmic_names():
-    assert not [n for n in NAMES_TO_UNICODES if "." in n]
+    # Only the suffixes that FontLab uses in names of characters (superscripts, enclosed and
+    # fullwidth forms...): variant suffixes are not in the data.
+    suffixes = {n.partition(".")[2] for n in NAMES_TO_UNICODES if "." in n}
+    assert {"sups", "subs", "superior", "inferior", "circled", "full", "roman"} <= suffixes
+    assert not suffixes & {"sc", "alt", "cyrl", "grek", "init", "medi", "fina", "vert", "medium"}
     assert not [n for n in NAMES_TO_UNICODES if _ALGORITHMIC.match(n)]
     assert not [n for n in PRODUCTION_NAMES.values() if _ALGORITHMIC.match(n)]
 
@@ -45,6 +49,20 @@ def test_no_suffixed_or_algorithmic_names():
         ("Asmall", 0x1D00),  # kept as before (small-cap phonetic letter, not PUA)
         ("rsuperior", 0x02B3),
         ("c.u", None),  # suffixed names are not in the data
+        ("a.sc", None),
+        ("a.subs", 0x2090),  # ... except superscripts and subscripts (FontLab synonyms)
+        ("two.sups", 0xB2),
+        ("zero.inferior", 0x2080),
+        ("a.sups.ss01", None),
+        ("i.subs", 0x1D62),  # synonym of i.inferior, not in standard.nam
+        ("b.sups", 0x1D47),  # synonym of b.superior
+        ("b.subs", None),  # Unicode has no subscript b
+        ("one.circled", 0x2460),
+        ("exclam.full", 0xFF01),
+        ("one.roman", 0x2160),
+        ("c.cyrl", None),
+        ("beh.init", None),
+        ("comma.vert", None),
         ("dash", None),  # ambiguous
         ("division", None),
     ],
