@@ -1,0 +1,52 @@
+Usage: cli otf recalc-zones [OPTIONS] INPUT_PATH
+
+  Recalculate the hinting zones (BlueValues and OtherBlues) of OpenType-PS fonts.
+
+  Each zone has a flat edge, the most common edge of glyphs such as H, x and n, and an overshoot,
+  the median edge of round glyphs such as O and o. Zones are limited to the height allowed by
+  BlueScale. Fonts without BlueScale and BlueShift (such as fonts converted from TrueType) get the
+  defaults scaled to their units per em.
+
+Options:
+  --replace                       Replace all the zones. By default, the existing zones that are not
+                                  recalculated (for example small caps or superior figures) are
+                                  kept.
+  -z, --zone TEXT                 Set a zone instead of measuring it, as NAME=FLAT,OVERSHOOT (for
+                                  example x-height=486,498); may be repeated. Known names:
+                                  descender, baseline, x-height, figures, cap-height, ascender.
+                                  Other names add a zone.
+  --family                        Also set FamilyBlues and FamilyOtherBlues: the zones of the
+                                  standard face of each family (the upright font with the weight
+                                  closest to 400) are written to the other fonts of the family,
+                                  where they differ from their own zones. By default, FamilyBlues
+                                  and FamilyOtherBlues are left unchanged.
+  --single-family                 With --family, treat all the fonts found as one family. By
+                                  default, fonts are grouped by their typographic family name (name
+                                  ID 16, or name ID 1).
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save. With ``-no-ow``, an existing
+                                  file is kept and the new one gets a number suffix (``#1``, ``#2``,
+                                  etc.).  [default: ow]
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
+                                  ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values.
+                                  With ``-no-rbb`` they are kept as they are.  [default: rbb]
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.

@@ -1,0 +1,45 @@
+Usage: cli font remove-glyphs [OPTIONS] INPUT_PATH
+
+  Remove glyphs from a font file.
+
+  Glyphs used as components of the remaining glyphs are kept, and the OpenType features that use the
+  removed glyphs are updated.
+
+Options:
+  -gn, --glyph-name TEXT          The names of the glyphs to remove, or glob patterns: ``*`` matches
+                                  any characters, ``?`` one character, ``[...]`` one of the
+                                  characters. For example, ``-gn "*.varAlt*"`` removes every glyph
+                                  with a ``.varAlt`` suffix. Quote the patterns, so that the shell
+                                  does not expand them.
+  -gid, --glyph-id INTEGER        The glyph IDs to remove.
+  -u, --unreachable               Remove only the glyphs that are not reachable from the cmap or
+                                  from the OpenType features. With ``-gn``/``-gid``, the selected
+                                  glyphs that are reachable are kept; alone, every unreachable glyph
+                                  is removed.
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save. With ``-no-ow``, an existing
+                                  file is kept and the new one gets a number suffix (``#1``, ``#2``,
+                                  etc.).  [default: ow]
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
+                                  ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values.
+                                  With ``-no-rbb`` they are kept as they are.  [default: rbb]
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.

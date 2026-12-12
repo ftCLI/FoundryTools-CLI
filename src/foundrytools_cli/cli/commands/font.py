@@ -1,13 +1,15 @@
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 import click
 
-from foundrytools_cli.cli.utils import BaseCommand, tag_callback, tuple_to_set_callback
+from foundrytools_cli.cli.utils import BaseCommand, tag_callback
 from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.operations import command_from
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib.core.font import Font
-from foundrytools_cli.lib.core.glyphs import has_stored_glyph_names, match_glyph_names
+from foundrytools_cli.lib.core.glyphs import has_stored_glyph_names
+from foundrytools_cli.lib.operations import all_operations
 
 cli = click.Group(help="Font level utilities.")
 
@@ -183,184 +185,6 @@ def rebuild(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
-def _select_glyphs(
-    font: Font, patterns: tuple[str, ...], glyph_ids: set[int], unreachable_only: bool
-) -> set[str]:
-    """The glyphs that remove-glyphs selects, with warnings for what matches nothing."""
-    glyph_order = font.ttfont.getGlyphOrder()
-    selected, unmatched = match_glyph_names(glyph_order, patterns)
-    bad_ids = sorted(i for i in glyph_ids if not 0 <= i < len(glyph_order))
-    selected.update(glyph_order[i] for i in glyph_ids if i not in bad_ids)
-    if unmatched:
-        logger.opt(colors=True).warning(
-            "Glyphs not found in the font: <lc>{}</lc>", ", ".join(sorted(unmatched))
-        )
-    if bad_ids:
-        logger.opt(colors=True).warning(
-            "Glyph IDs out of range: <lc>{}</lc>", ", ".join(map(str, bad_ids))
-        )
-    if not unreachable_only:
-        return selected
-    unreachable = font.find_unreachable_glyphs()
-    if not patterns and not glyph_ids:
-        return unreachable
-    reachable = sorted(selected.difference(unreachable))
-    if reachable:
-        logger.opt(colors=True).info(
-            "Glyphs kept because they are reachable: <lc>{}</lc>", ", ".join(reachable)
-        )
-    return selected & unreachable
-
-
-@cli.command("remove-glyphs", cls=BaseCommand)
-@click.option(
-    "-gn",
-    "--glyph-name",
-    "glyph_names_to_remove",
-    type=str,
-    multiple=True,
-    help="""
-    The names of the glyphs to remove, or glob patterns: ``*`` matches any characters, ``?`` one
-    character, ``[...]`` one of the characters. For example, ``-gn "*.varAlt*"`` removes every
-    glyph with a ``.varAlt`` suffix. Quote the patterns, so that the shell does not expand them.
-    """,
-)
-@click.option(
-    "-gid",
-    "--glyph-id",
-    "glyph_ids_to_remove",
-    type=int,
-    multiple=True,
-    help="The glyph IDs to remove.",
-    callback=tuple_to_set_callback,
-)
-@click.option(
-    "-u",
-    "--unreachable",
-    "unreachable_only",
-    is_flag=True,
-    help="""
-    Remove only the glyphs that are not reachable from the cmap or from the OpenType features.
-    With ``-gn``/``-gid``, the selected glyphs that are reachable are kept; alone, every unreachable
-    glyph is removed.
-    """,
-)
-def remove_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Remove glyphs from a font file.
-
-    Glyphs used as components of the remaining glyphs are kept, and the OpenType features that use
-    the removed glyphs are updated.
-    """
-    if (
-        not options.get("glyph_names_to_remove")
-        and not options.get("glyph_ids_to_remove")
-        and not options.get("unreachable_only")
-    ):
-        raise click.UsageError(
-            "You must provide at least one glyph name, pattern or ID to remove, or --unreachable."
-        )
-
-    def task(
-        font: Font,
-        glyph_names_to_remove: tuple[str, ...] = (),
-        glyph_ids_to_remove: set[int] | None = None,
-        unreachable_only: bool = False,
-    ) -> bool:
-        requested = _select_glyphs(
-            font, glyph_names_to_remove, glyph_ids_to_remove or set(), unreachable_only
-        )
-        requested.discard(".notdef")
-        if not requested:
-            return False
-        removed_glyphs = font.remove_glyphs(glyph_names_to_remove=set(requested))
-        kept = sorted(requested.difference(removed_glyphs))
-        if kept:
-            logger.opt(colors=True).warning(
-                "Glyphs kept because other glyphs use them as components: <lc>{}</lc>",
-                ", ".join(kept),
-            )
-        if removed_glyphs:
-            logger.opt(colors=True).info(
-                "Removed {} glyphs: <lc>{}</lc>",
-                len(removed_glyphs),
-                ", ".join(sorted(removed_glyphs)),
-            )
-            return True
-
-        return False
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.run()
-
-
-@cli.command("rename-glyph", cls=BaseCommand)
-@click.option("-old", "--old-name", required=True, help="The old name of the glyph.")
-@click.option("-new", "--new-name", required=True, help="The new name of the glyph.")
-def rename_glyph(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Rename a glyph in a font file.
-    """
-
-    def task(font: Font, old_name: str, new_name: str) -> bool:
-        try:
-            result = font.rename_glyph(old_name=old_name, new_name=new_name)
-        except ValueError as e:
-            logger.error(str(e))
-            return False
-        if result:
-            logger.opt(colors=True).info(
-                f"Renamed glyph: <lc>{old_name}</lc> to <lc>{new_name}</lc>"
-            )
-            return True
-
-        return False
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.run()
-
-
-@cli.command("rename-glyphs", cls=BaseCommand)
-@click.option(
-    "-s",
-    "--source-file",
-    type=click.Path(exists=True, dir_okay=False, path_type=Path),
-    required=True,
-    help="The source font file to get the glyph order from.",
-)
-def rename_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Rename glyphs in a font file based on the glyph order of another font file.
-    """
-
-    source_file = cast(Path, options.pop("source_file"))
-    try:
-        with Font(source_file) as source_font:
-            new_glyph_order = source_font.ttfont.getGlyphOrder()
-    except Exception as e:
-        raise click.BadParameter(
-            f"cannot read {source_file}: {e}", param_hint="--source-file"
-        ) from e
-
-    def task(font: Font) -> bool:
-        old_glyph_order = font.ttfont.getGlyphOrder()
-        if len(old_glyph_order) != len(new_glyph_order):
-            logger.error(
-                f"The font has {len(old_glyph_order)} glyphs, the source font "
-                f"{len(new_glyph_order)}: the glyph orders must have the same length"
-            )
-            return False
-
-        if old_glyph_order == new_glyph_order:
-            logger.warning("The glyph order of the source font is the same as the current font.")
-            return False
-
-        return font.rename_glyphs(new_glyph_order=new_glyph_order)
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.run()
-
-
 @cli.command("set-production-names", cls=BaseCommand)
 @click.option(
     "--store-names",
@@ -429,3 +253,7 @@ def sort_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()
+
+
+for _operation in all_operations("font"):
+    cli.add_command(command_from(_operation))

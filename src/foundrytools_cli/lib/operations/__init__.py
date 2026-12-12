@@ -28,6 +28,7 @@ import importlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
+from pathlib import Path
 from typing import Any, cast
 
 from foundrytools_cli.lib.core.font import Font
@@ -46,7 +47,7 @@ __all__ = [
 ]
 
 # The modules that define operations, imported the first time the catalog is read.
-_MODULES = ("fix", "hhea", "name", "os_2", "post")
+_MODULES = ("fix", "font", "hhea", "name", "os_2", "otf", "post", "ttf")
 _REGISTRY: dict[str, "Operation"] = {}
 
 
@@ -136,7 +137,8 @@ class Param:  # pylint: disable=too-many-instance-attributes
     A parameter of an operation.
 
     :param name: The keyword argument name (``min_slant``).
-    :param type: ``bool``, ``int``, ``float`` or ``str``.
+    :param type: ``bool``, ``int``, ``float``, ``str`` or ``Path`` (an existing file; a string in a
+        recipe).
     :param default: The default value. ``None`` with ``required=False`` means "not set"; for a
         ``bool``, it means "leave as it is" (``--flag/--no-flag`` on the command line).
     :param help: The help text.
@@ -186,29 +188,46 @@ class Param:  # pylint: disable=too-many-instance-attributes
             return tuple(self._check_one(item) for item in value)
         return self._check_one(value)
 
+    def _convert(self, value: Any) -> Any:
+        """An ``int`` as a ``float``, a ``str`` as a ``Path``, where the parameter needs it."""
+        if self.type is float and isinstance(value, int) and not isinstance(value, bool):
+            return float(value)
+        if self.type is Path and isinstance(value, str):
+            return Path(value)
+        return value
+
+    def _check_range(self, value: Any) -> None:
+        number = cast(float, value)
+        if self.min is not None and number < self.min:
+            raise OperationError(f"{self.name}: {value!r} is less than {self.min}")
+        if self.max is not None and number > self.max:
+            raise OperationError(f"{self.name}: {value!r} is greater than {self.max}")
+
     def _check_one(self, value: Any) -> Any:
         if value is None:
             if self.required:
                 raise OperationError(f"{self.name}: a value is required")
             return None
-        if self.type is float and isinstance(value, int) and not isinstance(value, bool):
-            value = float(value)
+        value = self._convert(value)
         # bool is a subclass of int: refuse true/false where a number is expected.
         if not isinstance(value, self.type) or (self.type is not bool and isinstance(value, bool)):
             raise OperationError(f"{self.name}: expected {self.type.__name__}, got {value!r}")
         if self.choices is not None and value not in self.choices:
             choices = ", ".join(str(choice) for choice in self.choices)
             raise OperationError(f"{self.name}: {value!r} is not one of {choices}")
-        number = cast(float, value)
-        if self.min is not None and number < self.min:
-            raise OperationError(f"{self.name}: {value!r} is less than {self.min}")
-        if self.max is not None and number > self.max:
-            raise OperationError(f"{self.name}: {value!r} is greater than {self.max}")
+        self._check_range(value)
+        if isinstance(value, Path) and not value.is_file():
+            raise OperationError(f"{self.name}: file {str(value)!r} does not exist")
         if self.validate is not None:
             reason = self.validate(value)
             if reason is not None:
                 raise OperationError(f"{self.name}: {reason}")
         return value
+
+
+def is_given(value: Any) -> bool:
+    """True for a parameter value that was given: not None and not an empty tuple."""
+    return value is not None and value != ()
 
 
 @dataclass(frozen=True)
@@ -225,8 +244,10 @@ class Operation:  # pylint: disable=too-many-instance-attributes
     :param cff_only: Only PostScript-flavored fonts (``CFF``/``CFF2`` outlines).
     :param static_only: Only static fonts.
     :param variable_only: Only variable fonts.
-    :param requires_any: At least one parameter must be given (not None): the operation sets the
-        values given and leaves the others as they are.
+    :param requires_any: At least one parameter must be given (not None, not an empty list): the
+        operation sets the values given and leaves the others as they are.
+    :param requires_any_message: The error when no parameter is given (by default, "No attributes
+        provided to set.").
     """
 
     id: str
@@ -238,6 +259,7 @@ class Operation:  # pylint: disable=too-many-instance-attributes
     static_only: bool = False
     variable_only: bool = False
     requires_any: bool = False
+    requires_any_message: str = "No attributes provided to set."
 
     def __post_init__(self) -> None:
         if not self.description:
@@ -290,8 +312,9 @@ class Operation:  # pylint: disable=too-many-instance-attributes
             }
         except OperationError as e:
             raise OperationError(f"{self.id}: {e}") from e
-        if self.requires_any and all(value is None for value in bound.values()):
-            raise OperationError(f"{self.id}: no attributes provided to set")
+        if self.requires_any and not any(map(is_given, bound.values())):
+            message = self.requires_any_message
+            raise OperationError(f"{self.id}: {message[0].lower()}{message[1:].rstrip('.')}")
         return bound
 
     def __call__(self, font: Font, **values: Any) -> OperationResult:

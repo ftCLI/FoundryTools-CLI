@@ -104,7 +104,10 @@ class Recipe:
         """The JSON object of the recipe, with every parameter."""
         return {
             "version": RECIPE_FORMAT_VERSION,
-            "steps": [{"op": s.operation.id, "params": dict(s.params)} for s in self.steps],
+            "steps": [
+                {"op": s.operation.id, "params": {k: _json_value(v) for k, v in s.params.items()}}
+                for s in self.steps
+            ],
         }
 
     def run(self, font: Font) -> list[StepResult]:
@@ -120,6 +123,15 @@ class Recipe:
                 continue
             results.append(StepResult(step, result=step.operation.run(font, **step.params)))
         return results
+
+
+def _json_value(value: Any) -> Any:
+    """A parameter value as JSON: a path as a string, a tuple as a list."""
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, tuple):
+        return [_json_value(item) for item in value]
+    return value
 
 
 def _step(number: int, raw: Any) -> Step:

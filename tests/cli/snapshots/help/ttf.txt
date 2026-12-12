@@ -1,0 +1,12 @@
+Usage: cli ttf [OPTIONS] COMMAND [ARGS]...
+
+  Utilities for editing OpenType-TT fonts.
+
+Options:
+  -h, --help  Show this message and exit.
+
+Commands:
+  autohint   Auto-hints the given TrueType fonts using ttfautohint-py.
+  decompose  Decomposes the composite glyphs of the given TrueType fonts.
+  dehint     Removes hinting from the given TrueType fonts.
+  scale-upm  Scales the given TrueType fonts to the specified UPM.
