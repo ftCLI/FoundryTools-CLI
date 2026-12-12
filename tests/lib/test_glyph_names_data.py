@@ -54,6 +54,9 @@ def test_no_suffixed_or_algorithmic_names():
         ("two.sups", 0xB2),
         ("zero.inferior", 0x2080),
         ("a.sups.ss01", None),
+        ("i.subs", 0x1D62),  # synonym of i.inferior, not in standard.nam
+        ("b.sups", 0x1D47),  # synonym of b.superior
+        ("b.subs", None),  # Unicode has no subscript b
         ("one.circled", 0x2460),
         ("exclam.full", 0xFF01),
         ("one.roman", 0x2160),

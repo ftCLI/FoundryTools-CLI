@@ -180,7 +180,23 @@ def build_names(
             conflicts.append(
                 f"{name}: U+{names[name]:04X} ({winner[name]}), not U+{codepoint:04X} ({source})"
             )
+    _add_suffix_synonyms(names)
     return names, sorted(set(conflicts))
+
+
+#: Suffixes that FontLab uses as synonyms, but not for every character: ``b.superior`` is in
+#: ``standard.nam`` and ``b.sups`` is not, ``i.inferior`` is and ``i.subs`` is not.
+SUFFIX_SYNONYMS = (("sups", "superior"), ("subs", "inferior"))
+
+
+def _add_suffix_synonyms(names: dict[str, int]) -> None:
+    """Give each superscript or subscript name its synonym (``b.superior`` -> ``b.sups``)."""
+    for name, codepoint in list(names.items()):
+        base, _, suffix = name.partition(".")
+        for first, second in SUFFIX_SYNONYMS:
+            if suffix in (first, second):
+                other = second if suffix == first else first
+                names.setdefault(f"{base}.{other}", codepoint)
 
 
 def build_production_names(
