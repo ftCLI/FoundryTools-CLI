@@ -65,16 +65,33 @@ def log_result(result: OperationResult) -> None:
 def option_from(param: Param) -> click.Option:
     """The command line option of a parameter."""
     kwargs: dict[str, Any] = {
-        "default": param.default,
         "required": param.required,
         "help": param.help,
         "show_default": param.show_default and param.default is not None,
     }
+    if param.default is not None:
+        # An explicit None would count as a default: a required option would never be missing.
+        kwargs["default"] = param.default
+    if param.validate is not None:
+        validate = param.validate
+
+        def callback(_ctx: click.Context, _param: click.Parameter, value: Any) -> Any:
+            reason = None if value is None else validate(value)
+            if reason is not None:
+                raise click.BadParameter(reason)
+            return value
+
+        kwargs["callback"] = callback
     if param.type is bool:
         kwargs["is_flag"] = True
-        kwargs["default"] = bool(param.default)
+        # None: the option is not given (--flag/--no-flag spellings set True or False).
+        kwargs["default"] = None if param.default is None else bool(param.default)
     elif param.choices is not None:
-        kwargs["type"] = click.Choice(list(param.choices))
+        kwargs["type"] = click.Choice([str(choice) for choice in param.choices])
+        if param.type is not str:
+            kwargs["callback"] = lambda _ctx, _param, value: (
+                None if value is None else param.type(value)
+            )
     elif param.type is int and (param.min is not None or param.max is not None):
         kwargs["type"] = click.IntRange(
             None if param.min is None else int(param.min),
@@ -95,6 +112,8 @@ def command_from(operation: Operation) -> click.Command:
 
     def callback(input_path: Path, **options: Any) -> None:
         values = {param.name: options.pop(param.name) for param in operation.params}
+        if operation.requires_any and all(value is None for value in values.values()):
+            raise click.UsageError("No attributes provided to set.")
         try:
             params = operation.bind(**values)
         except OperationError as e:

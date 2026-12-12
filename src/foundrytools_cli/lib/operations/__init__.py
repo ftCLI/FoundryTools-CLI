@@ -5,8 +5,8 @@ a recipe can all be built from the same description.
 
 .. warning::
 
-    This API is provisional: it may change in any release, without deprecation, until a
-    graphical application uses it. The command line commands built from it are stable.
+    This API is provisional: it may change in any release, without deprecation. The command line
+    commands and the recipes built from it are stable.
 
 .. code-block:: python
 
@@ -46,7 +46,7 @@ __all__ = [
 ]
 
 # The modules that define operations, imported the first time the catalog is read.
-_MODULES = ("fix",)
+_MODULES = ("fix", "os_2")
 _REGISTRY: dict[str, "Operation"] = {}
 
 
@@ -137,27 +137,31 @@ class Param:  # pylint: disable=too-many-instance-attributes
 
     :param name: The keyword argument name (``min_slant``).
     :param type: ``bool``, ``int``, ``float`` or ``str``.
-    :param default: The default value. ``None`` with ``required=False`` means "not set".
+    :param default: The default value. ``None`` with ``required=False`` means "not set"; for a
+        ``bool``, it means "leave as it is" (``--flag/--no-flag`` on the command line).
     :param help: The help text.
-    :param choices: The accepted values, for a ``str`` parameter.
+    :param choices: The accepted values, for a ``str`` or ``int`` parameter.
     :param min: The minimum value, for a number.
     :param max: The maximum value, for a number.
     :param required: The value must be given.
     :param flags: The command line spellings (``("-m", "--mode")``). By default, ``--`` and the
         name with dashes.
     :param show_default: Show the default value in the command line help.
+    :param validate: Called with a value that passed the other checks; returns why it is invalid,
+        or None.
     """
 
     name: str
     type: type
     default: Any = None
     help: str = ""
-    choices: tuple[str, ...] | None = None
+    choices: tuple[Any, ...] | None = None
     min: float | None = None
     max: float | None = None
     required: bool = False
     flags: tuple[str, ...] = ()
     show_default: bool = True
+    validate: Callable[[Any], str | None] | None = None
 
     @property
     def cli_flags(self) -> tuple[str, ...]:
@@ -180,12 +184,17 @@ class Param:  # pylint: disable=too-many-instance-attributes
         if not isinstance(value, self.type) or (self.type is not bool and isinstance(value, bool)):
             raise OperationError(f"{self.name}: expected {self.type.__name__}, got {value!r}")
         if self.choices is not None and value not in self.choices:
-            raise OperationError(f"{self.name}: {value!r} is not one of {', '.join(self.choices)}")
+            choices = ", ".join(str(choice) for choice in self.choices)
+            raise OperationError(f"{self.name}: {value!r} is not one of {choices}")
         number = cast(float, value)
         if self.min is not None and number < self.min:
             raise OperationError(f"{self.name}: {value!r} is less than {self.min}")
         if self.max is not None and number > self.max:
             raise OperationError(f"{self.name}: {value!r} is greater than {self.max}")
+        if self.validate is not None:
+            reason = self.validate(value)
+            if reason is not None:
+                raise OperationError(f"{self.name}: {reason}")
         return value
 
 
@@ -203,6 +212,8 @@ class Operation:  # pylint: disable=too-many-instance-attributes
     :param cff_only: Only PostScript-flavored fonts (``CFF``/``CFF2`` outlines).
     :param static_only: Only static fonts.
     :param variable_only: Only variable fonts.
+    :param requires_any: At least one parameter must be given (not None): the operation sets the
+        values given and leaves the others as they are.
     """
 
     id: str
@@ -213,6 +224,7 @@ class Operation:  # pylint: disable=too-many-instance-attributes
     cff_only: bool = False
     static_only: bool = False
     variable_only: bool = False
+    requires_any: bool = False
 
     def __post_init__(self) -> None:
         if not self.description:
@@ -260,11 +272,14 @@ class Operation:  # pylint: disable=too-many-instance-attributes
         if unknown:
             raise OperationError(f"{self.id}: unknown parameter(s) {', '.join(sorted(unknown))}")
         try:
-            return {
+            bound = {
                 name: param.check(values.get(name, param.default)) for name, param in known.items()
             }
         except OperationError as e:
             raise OperationError(f"{self.id}: {e}") from e
+        if self.requires_any and all(value is None for value in bound.values()):
+            raise OperationError(f"{self.id}: no attributes provided to set")
+        return bound
 
     def __call__(self, font: Font, **values: Any) -> OperationResult:
         """Check the values and run the operation on a font."""

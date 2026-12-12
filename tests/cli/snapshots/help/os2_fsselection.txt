@@ -1,0 +1,99 @@
+Usage: cli os2 fsselection [OPTIONS] INPUT_PATH
+
+  Sets flags in the fsSelection field of the OS/2 table.
+
+Options:
+  -it, --italic / -no-it, --no-italic
+                                  Sets or clears the ``OS/2.fsSelection`` bit 0 (ITALIC).
+
+                                  The bit 1 of the ``macStyle`` field in the ``head`` table will be
+                                  set to the same value as bit 0 in the fsSelection field of the
+                                  ``OS/2`` table.
+  -us, --underscore / -no-us, --no-underscore
+                                  Sets or clears the ``OS/2.fsSelection`` bit 1 (UNDERSCORE).
+
+                                  Set to indicate that the font glyphs are underscored.
+  -ng, --negative / -no-ng, --no-negative
+                                  Sets or clears the ``OS/2.fsSelection`` bit 2 (NEGATIVE).
+
+                                  Set this bit when the font glyphs have their foreground and
+                                  background reversed.
+  -ol, --outline / -no-ol, --no-outline
+                                  Sets or clears the ``OS/2.fsSelection`` bit 3 (OUTLINE).
+
+                                  Set this bit when the font has outline glyphs.
+  -so, --strikeout / -no-so, --no-strikeout
+                                  Sets or clears the ``OS/2.fsSelection`` bit 4 (STRIKEOUT).
+
+                                  Set this bit when the font has glyphs that are overstruck.
+  -bd, --bold / -no-bd, --no-bold
+                                  Sets or clears the ``OS/2.fsSelection`` bit 5 (BOLD).
+
+                                  The bit 0 of the ``macStyle`` field in the ``head`` table will be
+                                  set to the same value as ``fsSelection`` bit 5.
+  -rg, --regular                  Sets the ``OS/2.fsSelection`` bit 6 (REGULAR).
+
+                                  If bit 6 is set, then ``OS/2.fsSelection`` bits 0 and 5 will be
+                                  cleared, as well as the ``macStyle`` bits 0 and 1 in the ``head``
+                                  table.
+  -utm, --use-typo-metrics / -no-utm, --no-use-typo-metrics
+                                  Sets or clears the ``OS/2.fsSelection`` bit 7 (USE_TYPO_METRICS).
+
+                                  If set, it is strongly recommended that applications use
+                                  ``OS/2.sTypoAscender - OS/2.sTypoDescender + OS/2.sTypoLineGap``
+                                  as the default line spacing for this font.
+
+                                  Bit 7 was defined in version 4 of the ``OS/2`` table.
+  -wws, --wws-consistent / -no-wws, --no-wws-consistent
+                                  Sets or clears the ``OS/2.fsSelection`` bit 8 (WWS_CONSISTENT).
+
+                                  If bit 8 is set, then ``name`` table strings for family and
+                                  subfamily are provided that are consistent with a
+                                  weight/width/slope family model without requiring the use of name
+                                  IDs 21 or 22.
+
+                                  Bit 8 was defined in version 4 of the ``OS/2`` table.
+  -obl, --oblique / -no-obl, --no-oblique
+                                  Sets or clears the ``OS/2.fsSelection`` bit 9 (OBLIQUE).
+
+                                  If bit 9 is set, then this font is to be considered an “oblique”
+                                  style by processes which make a distinction between oblique and
+                                  italic styles, such as Cascading Style Sheets font matching. For
+                                  example, a font created by algorithmically slanting an upright
+                                  face will set this bit.
+
+                                  This bit, unlike the ITALIC bit (bit 0), is not related to style-
+                                  linking in applications that assume a four-member font-family
+                                  model comprised of regular, italic, bold and bold italic. It may
+                                  be set or unset independently of the ITALIC bit. In most cases, if
+                                  OBLIQUE is set, then ITALIC will also be set, though this is not
+                                  required.
+
+                                  Bit 9 was defined in version 4 of the ``OS/2`` table.
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save. With ``-no-ow``, an existing
+                                  file is kept and the new one gets a number suffix (``#1``, ``#2``,
+                                  etc.).  [default: ow]
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
+                                  ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values.
+                                  With ``-no-rbb`` they are kept as they are.  [default: rbb]
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.
