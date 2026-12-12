@@ -4,9 +4,9 @@
 
 ### Changes
 
-- `converter var2static` has three new options for the static fonts: `-upm/--target-upm` scales them,
-  `--autohint` autohints the TrueType ones with `ttfautohint`, `--subroutinize` subroutinizes the
-  PostScript ones with `cffsubr`. In the library, `convert.export_instances()` has the same
+- `converter var2static` has three new options for the static fonts: `-upm/--target-upm` scales
+  them, `--autohint` autohints the TrueType ones with `ttfautohint`, `--subroutinize` subroutinizes
+  the PostScript ones with `cffsubr`. In the library, `convert.export_instances()` has the same
   `target_upm`, `autohint` and `subroutinize` parameters; an instance whose post-processing fails is
   reported to `on_error` like an instance that cannot be exported.
 
