@@ -298,9 +298,10 @@ def web_to_sfnt(
     is_flag=True,
     default=False,
     help="""
-    Replace the family, full, unique and PostScript names with hashes, so that the web font does
-    not expose the original names. The style name and the other records are kept. Output files are
-    named after the obfuscated PostScript name.
+    Remove the names that identify the font (name IDs 1-6 and 16-25), so that the web font does not
+    expose the original names and cannot be installed as a desktop font once converted back to TTF
+    or OTF. Browsers do not need these names. The copyright, license and other legal records are
+    kept. Output files are named after a hash of the PostScript name.
     """,
 )
 @click.option(

@@ -291,8 +291,8 @@ def sfnt_to_web(
     :param reorder_tables: How to order the tables (see :meth:`Font.save`).
     :param remove_unused_glyphs: Remove the glyphs not reachable from the cmap or the OpenType
         features.
-    :param obfuscate_names: Replace the family, full, unique and PostScript names with hashes; the
-        files are named after the obfuscated PostScript name.
+    :param obfuscate_names: Remove the names that identify the font (see
+        :meth:`Font.obfuscate_names`); the files are named after a hash of the PostScript name.
     :param remove_non_windows_names: Remove the name records whose platform is not Windows.
     :param remove_dsig: Remove the ``DSIG`` table.
     :param on_log: Receives the steps of the conversion.

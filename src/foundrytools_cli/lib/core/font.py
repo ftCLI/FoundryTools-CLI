@@ -770,30 +770,31 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
 
     def obfuscate_names(self) -> tuple[str, str]:
         """
-        Replace the family, full, unique and PostScript names with hashes, so that a web font does
-        not reveal the original font name.
+        Remove the names that identify the font (name IDs 1-6 and 16-25: family, style, unique,
+        full and PostScript names, version, typographic and WWS names), so that a web font does
+        not reveal the original font name and cannot be installed as a desktop font once
+        converted back to TTF or OTF. Browsers do not need these records: the font is named by the
+        ``@font-face`` rule (the browser sanitizer, OTS, fills in placeholders).
 
-        The style name (name ID 2) is kept and the other records (copyright, license...) are not
-        touched.
+        The legal records (copyright, trademark, manufacturer, designer, license...) and the names
+        referenced by other tables (name IDs 256 and above) are kept. The CFF names, which cannot
+        be empty, are replaced with hashes.
 
-        :return: The obfuscated family name and PostScript name.
+        :return: An obfuscated family name and PostScript name (hashes of the original names), to
+            name the output files and the CSS ``font-family``.
         :rtype: tuple[str, str]
         """
         name_table = self.t_name
         # The raw getters return None for a missing record (the wrapper ones return "None").
         family = str(name_table.table.getBestFamilyName() or "")
         original_ps = str(name_table.table.getDebugName(6) or family)
-        subfamily = str(name_table.table.getDebugName(2) or "Regular")
 
         def digest(value: str, length: int) -> str:
             return hashlib.sha256(value.encode("utf-8")).hexdigest()[:length]
 
         new_family = f"f{digest(family, 10)}"
         new_ps = f"{new_family}-{digest(original_ps, 8)}"
-        name_table.remove_names(name_ids=(1, 2, 3, 4, 6, 16, 17, 21, 22, 25))
-        entries = {1: new_family, 2: subfamily, 3: new_ps, 4: new_ps, 6: new_ps}
-        for name_id, value in entries.items():
-            name_table.set_name(name_id=name_id, name_string=value)
+        name_table.remove_names(name_ids=(1, 2, 3, 4, 5, 6, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25))
         if const.T_CFF in self.ttfont:
             self.t_cff_.set_names(fontNames=new_ps, FullName=new_ps, FamilyName=new_family)
         return new_family, new_ps
