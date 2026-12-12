@@ -919,6 +919,13 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
             )
         )
 
+    def find_unreachable_glyphs(self) -> set[str]:
+        """
+        Finds the glyphs not reachable from the cmap or from the OpenType features, without
+        changing the font. See :func:`foundrytools_cli.lib.core.glyphs.find_unreachable_glyphs`.
+        """
+        return glyphs.find_unreachable_glyphs(self)
+
     def remove_unused_glyphs(self) -> set[str]:
         """
         Remove glyphs that are not reachable by Unicode values or by substitution rules in the font.
