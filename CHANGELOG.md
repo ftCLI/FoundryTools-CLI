@@ -3,9 +3,10 @@
 ## Unreleased
 
 - `converter ft2wf --css-kit` writes better CSS:
+
   - Variable fonts get the `font-weight` range of their `wght` axis (for example `200 900`) instead
-    of the `usWeightClass` value, and the `font-stretch` range of their `wdth` axis. Static fonts get
-    `font-stretch` from `usWidthClass`.
+    of the `usWeightClass` value, and the `font-stretch` range of their `wdth` axis. Static fonts
+    get `font-stretch` from `usWidthClass`.
   - The feature classes can be combined: `class="ft-smcp ft-onum"` turns on both features. Each
     class sets a custom property (`--ft-smcp: on`) and one rule builds `font-feature-settings` from
     all of them; before, the classes overrode each other and only one feature was applied.
@@ -21,13 +22,16 @@
   license...) and the names referenced by other tables (IDs 256 and above) are kept; the files and
   the CSS `font-family` still use the hashes. Library: `Font.obfuscate_names()` changed in the same
   way.
+
 - Breaking: `fix unreachable-glyphs` was removed. Use `font remove-glyphs -u`, which removes the
   same glyphs but leaves the rest of the font as it is (`fix unreachable-glyphs` subset the whole
   font, and also dropped the Macintosh `cmap` subtable). The `fix.unreachable-glyphs` operation is
   no longer in the catalog, so `ftcli run` recipes cannot use it.
+
 - `converter ft2wf --remove-unused-glyphs` (and the library `Font.remove_unused_glyphs()`) removes
   only the unreachable glyphs, like `font remove-glyphs -u`: it no longer drops the Macintosh `cmap`
   subtable.
+
 - `otf recalc-zones` and `otf recalc-stems` have `--dry-run` again: they only change values of the
   CFF Private dict, so a dry run logs the old and new values without saving the font.
 
