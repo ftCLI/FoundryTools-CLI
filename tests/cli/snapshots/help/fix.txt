@@ -11,6 +11,7 @@ Commands:
   empty-notdef            Fixes the empty .notdef glyph by drawing a simple rectangle.
   fs-selection            Fixes the style flags (Regular, Italic, Bold) in the...
   integer-ppem-if-hinted  Sets the ``head.flags`` bit 3 to force integer ppem for hinted fonts.
+  invalid-values          Correct the values that are out of the range allowed by the OpenType...
   italic-angle            Fixes the italic angle and related attributes in the font.
   kern-table              Fix the ``kern`` table by removing pairs that contain unmapped glyphs.
   legacy-accents          Check that legacy accents aren't used in composite glyphs.

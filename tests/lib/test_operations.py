@@ -161,6 +161,7 @@ FIX_IDS = [
     "fix.empty-notdef",
     "fix.fs-selection",
     "fix.integer-ppem-if-hinted",
+    "fix.invalid-values",
     "fix.italic-angle",
     "fix.kern-table",
     "fix.legacy-accents",

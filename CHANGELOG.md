@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- New `fix invalid-values`: corrects the values out of the range allowed by the OpenType
+  specification, which the OpenType Sanitizer (used by browsers) silently changes when it loads the
+  font: `usWeightClass` limited to 1-1000, `usWidthClass` to 1-9, negative `sTypoLineGap`,
+  `hhea`/`vhea` `lineGap`, `sxHeight` and `sCapHeight` set to 0, and `fsType` with at most one of
+  bits 1-3 (the least restrictive one is kept, as the specification says applies) and no reserved
+  bits.
+
+- `fix fs-selection` also sets the bold and italic bits of `head.macStyle` as in `fsSelection`,
+  clears the `fsSelection` bits 8-9 when the `OS/2` table is older than version 4 and the reserved
+  bits of both fields, and logs the old and new values.
+
 - `converter ft2wf --css-kit` writes better CSS:
 
   - Variable fonts get the `font-weight` range of their `wght` axis (for example `200 900`) instead
