@@ -1,15 +1,18 @@
 import math
+from array import array
+from dataclasses import dataclass
 from typing import Any
 
+from fontTools.misc.arrayTools import calcIntBounds
 from fontTools.misc.bezierTools import solveQuadratic, splitCubicAtT, splitQuadraticAtT
 from fontTools.misc.roundTools import otRound
 from fontTools.pens.basePen import BasePen
 from fontTools.pens.recordingPen import RecordingPen
 from fontTools.pens.t2CharStringPen import T2CharStringPen
-from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates, flagOnCurve, flagOverlapSimple
 
-from foundrytools_cli.lib.constants import T_CFF, T_GLYF
+from foundrytools_cli.lib.constants import T_CFF, T_GLYF, T_HMTX
 
 __all__ = ["AddExtremesPen", "add_extremes_to_cff", "add_extremes_to_glyf"]
 
@@ -132,6 +135,222 @@ class AddExtremesPen(BasePen):
         self.out_pen.endPath()
 
 
+_Point = tuple[float, float]
+
+
+@dataclass
+class _QuadPiece:
+    """A quadratic piece of a TrueType contour: one off-curve point between two on-curve points."""
+
+    start: _Point
+    control: _Point
+    end: _Point
+    # The parameters of the extrema to add, with their axis (0 = x, 1 = y).
+    ts: list[tuple[float, int]]
+    # The start/end point stands for an extremum of the piece (so it must be an explicit point):
+    # the axis of the extremum and its coordinate on that axis.
+    start_extremum: tuple[int, float] | None
+    end_extremum: tuple[int, float] | None
+
+
+def _quad_piece(start: _Point, control: _Point, end: _Point, tolerance: float) -> _QuadPiece:
+    """
+    The extrema of a quadratic piece: those to add as new points, and those that fall on (or within
+    ``tolerance`` of) its start or end point.
+    """
+    piece = _QuadPiece(start, control, end, [], None, None)
+    accepted: list[_Point] = []
+    for axis in (0, 1):
+        denominator = start[axis] - 2 * control[axis] + end[axis]
+        if not denominator:
+            continue
+        t = (start[axis] - control[axis]) / denominator
+        if not -_EPSILON <= t <= 1 + _EPSILON:
+            continue
+        if t <= _EPSILON:
+            piece.start_extremum = (axis, start[axis])
+            continue
+        if t >= 1 - _EPSILON:
+            piece.end_extremum = (axis, end[axis])
+            continue
+        pt = _point_at((start, control, end), t)
+        near_start = abs(pt[axis] - start[axis]) <= tolerance or math.dist(pt, start) <= tolerance
+        near_end = abs(pt[axis] - end[axis]) <= tolerance or math.dist(pt, end) <= tolerance
+        if near_start or near_end:
+            if near_start and (not near_end or math.dist(pt, start) <= math.dist(pt, end)):
+                piece.start_extremum = (axis, pt[axis])
+            else:
+                piece.end_extremum = (axis, pt[axis])
+            continue
+        if any(math.dist(pt, other) <= tolerance for other in accepted):
+            continue
+        accepted.append(pt)
+        piece.ts.append((t, axis))
+    piece.ts.sort()
+    return piece
+
+
+def _midpoint(a: _Point, b: _Point) -> _Point:
+    return (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+
+
+def _round_point(pt: _Point) -> tuple[int, int]:
+    return otRound(pt[0]), otRound(pt[1])
+
+
+def _round_join(pt: _Point, extremum: tuple[int, float] | None) -> tuple[int, int]:
+    """
+    Round an implied on-curve point (a midpoint, so its coordinates are integers or halves) that
+    becomes explicit. On the axis of an extremum it stands for, a half is rounded toward the
+    extremum.
+    """
+    rounded = list(_round_point(pt))
+    if extremum is not None:
+        axis, value = extremum
+        if pt[axis] % 1 == 0.5:
+            rounded[axis] = math.floor(pt[axis]) if value < pt[axis] else math.ceil(pt[axis])
+    return rounded[0], rounded[1]
+
+
+def _explicit_joins(pieces: dict[int, _QuadPiece], count: int) -> set[int]:
+    """
+    The implied on-curve points to write explicitly, as the index of the off-curve point after
+    them: those that are extrema, and those next to a piece that is split.
+    """
+    joins = set()
+    for i, piece in pieces.items():
+        previous = pieces.get((i - 1) % count)
+        if previous is None:
+            continue
+        if piece.ts or previous.ts or piece.start_extremum or previous.end_extremum:
+            joins.add(i)
+    return joins
+
+
+def _split_piece(piece: _QuadPiece) -> list[tuple[_Point, bool]]:
+    """The points that replace the off-curve point of a piece split at its extrema."""
+    segments = splitQuadraticAtT(piece.start, piece.control, piece.end, *(t for t, _ in piece.ts))
+    ends = [_round_point(end) for _, _, end in segments[:-1]]
+    result: list[tuple[_Point, bool]] = []
+    for k, (_, control, _) in enumerate(segments):
+        # The off-curve points next to a new extremum stay level with it after rounding.
+        new_control = list(_round_point(control))
+        if k > 0:
+            axis = piece.ts[k - 1][1]
+            new_control[axis] = ends[k - 1][axis]
+        if k < len(ends):
+            axis = piece.ts[k][1]
+            new_control[axis] = ends[k][axis]
+        result.append(((new_control[0], new_control[1]), False))
+        if k < len(ends):
+            result.append((ends[k], True))
+    return result
+
+
+def _add_extremes_to_contour(
+    points: list[tuple[_Point, bool]], tolerance: float
+) -> list[tuple[_Point, bool]] | None:
+    """
+    Add the missing extrema of a TrueType contour (a list of ``(point, on_curve)``), or return None
+    if nothing changes.
+
+    Curves without missing extrema keep their points, implied on-curve points included. An implied
+    on-curve point becomes explicit when it is an extremum (instructions can only move explicit
+    points) or when a neighbouring curve is split (the implied point would move otherwise).
+    """
+    count = len(points)
+    pieces: dict[int, _QuadPiece] = {}
+    for i, (pt, on_curve) in enumerate(points):
+        if on_curve:
+            continue
+        prev_pt, prev_on = points[i - 1]
+        next_pt, next_on = points[(i + 1) % count]
+        start = prev_pt if prev_on else _midpoint(prev_pt, pt)
+        end = next_pt if next_on else _midpoint(pt, next_pt)
+        pieces[i] = _quad_piece(start, pt, end, tolerance)
+
+    # Implied on-curve points (between off-curve points i - 1 and i) to write explicitly.
+    explicit_joins = _explicit_joins(pieces, count)
+    if not explicit_joins and not any(piece.ts for piece in pieces.values()):
+        return None
+
+    result: list[tuple[_Point, bool]] = []
+    for i, (pt, on_curve) in enumerate(points):
+        if on_curve:
+            result.append((pt, True))
+            continue
+        piece = pieces[i]
+        if i in explicit_joins:
+            extremum = piece.start_extremum or pieces[(i - 1) % count].end_extremum
+            result.append((_round_join(piece.start, extremum), True))
+        if piece.ts:
+            result.extend(_split_piece(piece))
+        else:
+            result.append((pt, False))
+    return result
+
+
+def _glyph_contours(glyph: Any, glyf_table: Any) -> list[list[tuple[_Point, bool]]]:
+    coordinates, end_points, flags = glyph.getCoordinates(glyf_table)
+    contours = []
+    start = 0
+    for end in end_points:
+        contours.append(
+            [(tuple(coordinates[i]), bool(flags[i] & flagOnCurve)) for i in range(start, end + 1)]
+        )
+        start = end + 1
+    return contours
+
+
+def _set_glyph_contours(glyph: Any, contours: list[list[tuple[_Point, bool]]]) -> None:
+    overlap = bool(glyph.flags and glyph.flags[0] & flagOverlapSimple)
+    points = [point for contour in contours for point in contour]
+    glyph.coordinates = GlyphCoordinates([pt for pt, _ in points])
+    glyph.flags = array("B", [flagOnCurve if on else 0 for _, on in points])
+    if overlap and glyph.flags:
+        glyph.flags[0] |= flagOverlapSimple
+    ends, total = [], 0
+    for contour in contours:
+        total += len(contour)
+        ends.append(total - 1)
+    glyph.endPtsOfContours = ends
+    glyph.numberOfContours = len(contours)
+
+
+def _x_min(glyph: Any, glyf_table: Any) -> int | None:
+    coordinates = glyph.getCoordinates(glyf_table)[0]
+    return calcIntBounds(coordinates)[0] if len(coordinates) else None
+
+
+def _component_closure(glyph_name: str, glyf_table: Any, cache: dict[str, set[str]]) -> set[str]:
+    """All the glyphs a glyph uses as components, at any depth."""
+    if glyph_name not in cache:
+        cache[glyph_name] = set()
+        glyph = glyf_table[glyph_name]
+        if glyph.isComposite():
+            for name in glyph.getComponentNames(glyf_table):
+                cache[glyph_name] |= {name} | _component_closure(name, glyf_table, cache)
+    return cache[glyph_name]
+
+
+def _new_glyf_contours(
+    glyf_table: Any, glyph_order: list[str], tolerance: float
+) -> dict[str, list[list[tuple[_Point, bool]]]]:
+    """The new contours of the simple glyphs that change."""
+    new_contours: dict[str, list[list[tuple[_Point, bool]]]] = {}
+    for glyph_name in glyph_order:
+        glyph = glyf_table[glyph_name]
+        if glyph.isComposite() or glyph.numberOfContours <= 0:
+            continue
+        contours = _glyph_contours(glyph, glyf_table)
+        changed = [_add_extremes_to_contour(contour, tolerance) for contour in contours]
+        if any(contour is not None for contour in changed):
+            new_contours[glyph_name] = [
+                new if new is not None else old for old, new in zip(contours, changed, strict=True)
+            ]
+    return new_contours
+
+
 def add_extremes_to_glyf(
     font: TTFont, remove_hinting: bool = True, tolerance: float = 1
 ) -> set[str]:
@@ -139,9 +358,18 @@ def add_extremes_to_glyf(
     Adds points at the horizontal and vertical extrema of the curves of the simple glyphs of a
     TrueType font. Composite glyphs are not modified.
 
+    Curves that already have their extrema keep their points: implied on-curve points stay implied,
+    unless they are extrema themselves, and then they become explicit, because hinting
+    instructions can only move explicit points.
+
+    The ``hmtx`` left side bearings of the modified glyphs, and of the composite glyphs that use
+    them, follow the new ``xMin`` (the glyphs do not move). The modified glyphs lose their
+    instructions, which refer to the old point numbers.
+
     :param font: The ``TTFont`` object.
     :type font: TTFont
-    :param remove_hinting: Whether to remove hinting instructions from the modified glyphs.
+    :param remove_hinting: Whether to remove the instructions of the other glyphs too, if one or
+        more glyphs are modified.
     :type remove_hinting: bool
     :param tolerance: Extrema closer than this value (in font units) to an existing point are
         not added. Defaults to 1.
@@ -150,27 +378,45 @@ def add_extremes_to_glyf(
     :rtype: set[str]
     """
     glyf_table = font[T_GLYF]
-    modified_glyphs = set()
+    hmtx_table = font[T_HMTX]
+    glyph_order = font.getGlyphOrder()
 
-    for glyph_name in font.getGlyphOrder():
+    new_contours = _new_glyf_contours(glyf_table, glyph_order, tolerance)
+    if not new_contours:
+        return set()
+
+    cache: dict[str, set[str]] = {}
+    composites = [
+        name
+        for name in glyph_order
+        if glyf_table[name].isComposite()
+        and not _component_closure(name, glyf_table, cache).isdisjoint(new_contours)
+    ]
+    old_x_min = {
+        name: _x_min(glyf_table[name], glyf_table) for name in [*new_contours, *composites]
+    }
+
+    for glyph_name, contours in new_contours.items():
         glyph = glyf_table[glyph_name]
-        if glyph.isComposite() or glyph.numberOfContours <= 0:
+        _set_glyph_contours(glyph, contours)
+        glyph.removeHinting()
+        glyph.recalcBounds(glyf_table)
+    for glyph_name in composites:
+        glyf_table[glyph_name].recalcBounds(glyf_table)
+
+    # Keep xMin - lsb (the position of the outline) unchanged.
+    for glyph_name, x_min in old_x_min.items():
+        new_x_min = _x_min(glyf_table[glyph_name], glyf_table)
+        if x_min is None or new_x_min is None or new_x_min == x_min:
             continue
+        width, lsb = hmtx_table[glyph_name]
+        hmtx_table[glyph_name] = (width, lsb + new_x_min - x_min)
 
-        tt_pen = TTGlyphPen(None)
-        extremes_pen = AddExtremesPen(tt_pen, tolerance)
-        glyph.draw(extremes_pen, glyf_table)
-        if not extremes_pen.added_points:
-            continue
+    if remove_hinting:
+        for glyph_name in glyph_order:
+            glyf_table[glyph_name].removeHinting()
 
-        new_glyph = tt_pen.glyph()
-        if remove_hinting:
-            new_glyph.removeHinting()
-        new_glyph.recalcBounds(glyf_table)
-        glyf_table[glyph_name] = new_glyph
-        modified_glyphs.add(glyph_name)
-
-    return modified_glyphs
+    return set(new_contours)
 
 
 def add_extremes_to_cff(

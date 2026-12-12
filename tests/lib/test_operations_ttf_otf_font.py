@@ -29,6 +29,7 @@ def test_catalog() -> None:
         "otf.subr",
     ]
     assert sorted(op.id for op in all_operations("font")) == [
+        "font.add-extremes",
         "font.remove-glyphs",
         "font.rename-glyph",
         "font.rename-glyphs",

@@ -359,8 +359,12 @@ def add_extremes(font: "Font", remove_hinting: bool = True, tolerance: float = 1
     Add points at the horizontal and vertical extrema of the curves. Composite glyphs in
     TrueType fonts are not modified.
 
-    :param remove_hinting: If ``True``, remove hinting from the modified glyphs (TrueType) or
-        from the font (PostScript). Defaults to ``True``.
+    The modified glyphs always lose their hinting. With ``remove_hinting``, the other glyphs lose
+    it too (the glyph instructions in TrueType fonts, the hints and the hinting values of the
+    Private dictionary in PostScript fonts).
+
+    :param remove_hinting: Remove the hinting of the glyphs that are not modified too, if one or
+        more glyphs are modified. Defaults to ``True``.
     :type remove_hinting: bool
     :return: A set of glyph names that have been modified.
     :rtype: set[str]

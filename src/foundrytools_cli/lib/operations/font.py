@@ -3,11 +3,33 @@
 from functools import lru_cache
 from pathlib import Path
 
+from foundrytools_cli.lib.app.fix_unhinted_gasp import has_instructions
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.core.glyphs import match_glyph_names
 from foundrytools_cli.lib.operations import Operation, OperationResult, Param, register
 
 # The description of each operation is the docstring of the function that runs it.
+
+_ADD_EXTREMES_PARAMS = (
+    Param(
+        "keep_hinting",
+        bool,
+        default=False,
+        flags=("--keep-hinting",),
+        help="""
+        Keep the hinting of the glyphs that are not modified. The modified glyphs always lose their
+        hinting.
+        """,
+    ),
+    Param(
+        "tolerance",
+        float,
+        default=1.0,
+        min=0,
+        flags=("--tolerance",),
+        help="Do not add extrema points within this distance (font units) of existing points.",
+    ),
+)
 
 _REMOVE_GLYPHS_PARAMS = (
     Param(
@@ -88,6 +110,40 @@ _RENAME_GLYPHS_PARAMS = (
         help="The source font file to get the glyph order from.",
     ),
 )
+
+
+def _is_hinted(font: Font) -> bool:
+    if font.is_ps:
+        return font.t_cff_.has_hints()
+    return has_instructions(font.ttfont)
+
+
+def _add_extremes(font: Font, keep_hinting: bool, tolerance: float) -> OperationResult:
+    """
+    Add points at the horizontal and vertical extrema of glyph curves.
+
+    Composite glyphs in TrueType fonts and variable fonts are not modified. In TrueType fonts,
+    implied on-curve points that are extrema become explicit, so that hinting can move them.
+
+    The modified glyphs lose their hinting, which no longer matches their points; by default, the
+    other glyphs lose it too (the alignment zones and stem widths of PostScript fonts are kept).
+    Hint the font again afterwards.
+    """
+    result = OperationResult()
+    hinted = _is_hinted(font)
+    modified_glyphs = font.add_extremes(remove_hinting=not keep_hinting, tolerance=tolerance)
+    if not modified_glyphs:
+        result.info("No glyphs were modified")
+        return result
+    result.info(f"{len(modified_glyphs)} glyphs were modified", items=sorted(modified_glyphs))
+    if hinted:
+        command = "otf" if font.is_ps else "ttf"
+        result.warning(
+            f"The hinting was removed{' from the modified glyphs' if keep_hinting else ''}: "
+            f"hint the font again, for example with 'ftcli {command} autohint'"
+        )
+    result.modified = True
+    return result
 
 
 def _select_glyphs(
@@ -182,6 +238,11 @@ def _rename_glyphs(font: Font, source_file: Path) -> OperationResult:
     return result
 
 
+register(
+    Operation(
+        id="font.add-extremes", run=_add_extremes, params=_ADD_EXTREMES_PARAMS, static_only=True
+    )
+)
 register(
     Operation(
         id="font.remove-glyphs",

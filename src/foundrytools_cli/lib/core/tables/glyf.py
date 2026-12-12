@@ -71,9 +71,11 @@ class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
 
     def add_extremes(self, remove_hinting: bool = True, tolerance: float = 1) -> set[str]:
         """
-        Adds points at the horizontal and vertical extrema of the curves of simple glyphs.
+        Adds points at the horizontal and vertical extrema of the curves of simple glyphs. See
+        :func:`foundrytools_cli.lib.outlines.extremes.add_extremes_to_glyf`.
 
-        :param remove_hinting: Whether to remove hinting instructions from the modified glyphs.
+        :param remove_hinting: Whether to remove the instructions of the other glyphs too (the
+            modified glyphs always lose theirs).
         :type remove_hinting: bool
         :param tolerance: Extrema closer than this value (in font units) to an existing point are
             not added. Defaults to 1.
