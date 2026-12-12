@@ -52,7 +52,7 @@ def test_init_keeps_existing_files_when_declined(family_dir: Path) -> None:
     data.write_text("edited", encoding="utf-8")
     invoke("init", str(family_dir), input_="n\nn\n")
     assert data.read_text(encoding="utf-8") == "edited"
-    invoke("init", str(family_dir), "-q")
+    invoke("init", str(family_dir), "-y")
     assert data.read_text(encoding="utf-8") != "edited"
 
 
@@ -223,6 +223,6 @@ def test_init_converts_legacy_csv(family_dir: Path) -> None:
 
 def test_init_rebuilds_legacy_csv(family_dir: Path) -> None:
     legacy = _make_legacy_project(family_dir)
-    invoke("init", str(family_dir), "-q")
+    invoke("init", str(family_dir), "-y")
     rows = read_fonts_data(legacy.parent / "fonts_data.json")
     assert "Legacy Fam" not in {r.family_name for r in rows}

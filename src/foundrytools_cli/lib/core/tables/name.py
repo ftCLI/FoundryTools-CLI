@@ -11,7 +11,7 @@ from fontTools.ttLib.tables._n_a_m_e import (
 )
 
 from foundrytools_cli.lib.constants import T_HEAD, T_NAME, T_OS_2, NameIds
-from foundrytools_cli.lib.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.core.tables.default import DefaultTbl, limit_changes
 
 
 def _encoded(record: NameRecord) -> bytes:
@@ -45,6 +45,36 @@ class NameTable(DefaultTbl):
             (rec.platformID, rec.platEncID, rec.langID, rec.nameID, _encoded(rec))
             for rec in self.table.names
         )
+
+    def changes(self) -> list[str]:
+        """
+        Describe the name records added, removed or changed since the wrapper was created:
+        ``(3, 1, 0x409) ID 1: "Old" -> "New"``.
+        """
+        if not self.is_modified:
+            return []
+
+        def strings(state: list[tuple[int, int, int, int, bytes]]) -> dict[tuple, str]:
+            result = {}
+            for platform_id, enc_id, lang_id, name_id, data in state:
+                record = NameRecord()
+                record.platformID, record.platEncID, record.langID = platform_id, enc_id, lang_id
+                record.nameID, record.string = name_id, data
+                result[(platform_id, enc_id, lang_id, name_id)] = record.toUnicode()
+            return result
+
+        old, new = strings(self._snapshot), strings(self._state())
+        lines = []
+        for key in sorted(old.keys() | new.keys()):
+            platform_id, enc_id, lang_id, name_id = key
+            label = f"({platform_id}, {enc_id}, {lang_id:#x}) ID {name_id}"
+            if key not in new:
+                lines.append(f"{label}: removed")
+            elif key not in old:
+                lines.append(f'{label}: added "{new[key]}"')
+            elif old[key] != new[key]:
+                lines.append(f'{label}: "{old[key]}" -> "{new[key]}"')
+        return limit_changes(lines) or ["changed"]
 
     @property
     def table(self) -> table__n_a_m_e:

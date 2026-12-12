@@ -4,7 +4,7 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable, table__c_m_a_p
 
 from foundrytools_cli.lib.constants import T_CMAP
-from foundrytools_cli.lib.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.core.tables.default import DefaultTbl, limit_changes
 from foundrytools_cli.lib.utils.unicode import (
     cmap_from_glyph_names,
     create_cmap_tables,
@@ -42,6 +42,40 @@ class CmapTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         :type ttfont: TTFont
         """
         super().__init__(ttfont=ttfont, table_tag=T_CMAP)
+
+    def changes(self) -> list[str]:
+        """
+        Describe the subtables and mappings added, removed or changed since the wrapper was
+        created: ``(3, 1, 4) U+00A0: added "space"``.
+        """
+        if not self.is_modified:
+            return []
+
+        def subtables(table: table__c_m_a_p) -> dict[tuple[int, int, int], dict[int, str]]:
+            return {
+                (t.platformID, t.platEncID, t.format): dict(getattr(t, "cmap", {}) or {})
+                for t in table.tables
+            }
+
+        old, new = subtables(self._snapshot), subtables(self.table)
+        lines = []
+        for key in sorted(old.keys() | new.keys()):
+            label = f"({key[0]}, {key[1]}, {key[2]})"
+            if key not in new:
+                lines.append(f"{label}: subtable removed")
+                continue
+            if key not in old:
+                lines.append(f"{label}: subtable added ({len(new[key])} mappings)")
+                continue
+            before, after = old[key], new[key]
+            for code in sorted(before.keys() | after.keys()):
+                if code not in after:
+                    lines.append(f"{label} U+{code:04X}: removed")
+                elif code not in before:
+                    lines.append(f'{label} U+{code:04X}: added "{after[code]}"')
+                elif before[code] != after[code]:
+                    lines.append(f'{label} U+{code:04X}: "{before[code]}" -> "{after[code]}"')
+        return limit_changes(lines) or ["changed"]
 
     @property
     def table(self) -> table__c_m_a_p:

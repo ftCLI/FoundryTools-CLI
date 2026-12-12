@@ -60,5 +60,6 @@ def test_run_dry_run(fonts_dir: Path, tmp_path: Path, log: list[str]) -> None:
     recipe = _recipe(tmp_path, [{"op": "fix.italic-angle"}])
     result = CliRunner().invoke(cli, ["run", str(recipe), str(font_file), "--dry-run"])
     assert result.exit_code == 0, result.output
-    assert "Dry run: the font is not saved" in log
+    assert any(m.startswith("Dry run: would be saved to") for m in log)
+    assert "  post  italicAngle: -10 -> 0" in log
     assert font_file.read_bytes() == before

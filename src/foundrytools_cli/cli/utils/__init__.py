@@ -14,8 +14,9 @@ class BaseCommand(click.Command):
 
     def __init__(self, *args, dry_run: bool = True, **kwargs) -> None:  # type: ignore[no-untyped-def]
         """
-        :param dry_run: Add the ``--dry-run`` option. Pass ``False`` for the commands that save the
-            fonts themselves (converters), where the option would have no effect.
+        :param dry_run: Add the ``--dry-run`` option. Pass ``False`` for the commands where it is
+            not offered: the converters, and the ``ttf`` and ``otf`` commands, which run external
+            tools.
         """
         shared_options = [
             click.Argument(
@@ -99,6 +100,18 @@ class BaseCommand(click.Command):
         kwargs.setdefault("no_args_is_help", True)
         kwargs.setdefault("context_settings", {"help_option_names": ["-h", "--help"]})
         super().__init__(*args, **kwargs)
+
+    def invoke(self, ctx: click.Context) -> Any:
+        """Create the output directory, except in a dry run, then run the command."""
+        output_dir = ctx.params.get("output_dir")
+        if output_dir is not None and not ctx.params.get("dry_run"):
+            try:
+                output_dir.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                raise click.BadParameter(
+                    f"Could not create output directory: {e}", ctx=ctx, param_hint="'-out'"
+                ) from e
+        return super().invoke(ctx)
 
 
 def make_options(options: list[Callable]) -> Callable:
@@ -227,31 +240,16 @@ def postscript_name_callback(
 
 def output_dir_callback(ctx: click.Context, _: click.Parameter, value: Path | None) -> Path | None:
     """
-    Callback for ``--output-dir option``.
+    Callback for the ``--output-dir`` option: an existing directory must be writable.
 
-    Tries to create the output directory if it doesn't exist. Checks if the output directory is
-    writable. Returns a Path object. If the callback fails, raises a click.BadParameter exception.
+    The directory is created by :meth:`BaseCommand.invoke`, and not in a dry run, so that a dry
+    run leaves nothing behind.
 
-    :param ctx: click Context
-    :type ctx: click.Context
-    :param _: click Parameter
-    :type _: click.Parameter
-    :param value: The value to convert
-    :type value: Optional[Path]
-    :return: The converted value
-    :rtype: Optional[Path]
+    :raises click.BadParameter: If the directory exists and is not writable.
     """
-
-    # if the value is None or the click context is resilient, return None
     if not value or ctx.resilient_parsing:
         return None
-    # try to create the output directory if it doesn't exist
-    try:
-        value.mkdir(parents=True, exist_ok=True)
-    except Exception as e:
-        raise click.BadParameter(f"Could not create output directory: {e}") from e
-    # check if the output directory is writable
-    if not os.access(value, os.W_OK):
+    if value.exists() and not os.access(value, os.W_OK):
         raise click.BadParameter(f"Output directory is not writable: {value}")
     return value
 

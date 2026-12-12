@@ -13,7 +13,7 @@ from foundrytools_cli.lib.app.ttf_dehint import run as ttf_dehint
 cli = click.Group(help="Utilities for editing OpenType-TT fonts.")
 
 
-@cli.command("autohint", cls=BaseCommand)
+@cli.command("autohint", cls=BaseCommand, dry_run=False)
 def autohint(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Auto-hints the given TrueType fonts using ttfautohint-py.
@@ -24,7 +24,7 @@ def autohint(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
-@cli.command("dehint", cls=BaseCommand)
+@cli.command("dehint", cls=BaseCommand, dry_run=False)
 def dehint(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Removes hinting from the given TrueType fonts.
@@ -35,7 +35,7 @@ def dehint(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
-@cli.command("decompose", cls=BaseCommand)
+@cli.command("decompose", cls=BaseCommand, dry_run=False)
 def decompose(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Decomposes the composite glyphs of the given TrueType fonts.
@@ -58,7 +58,7 @@ def decompose(input_path: Path, **options: dict[str, Any]) -> None:
     runner.run()
 
 
-@cli.command("scale-upm", cls=BaseCommand)
+@cli.command("scale-upm", cls=BaseCommand, dry_run=False)
 @click.option(
     "-upm",
     "--target-upm",
