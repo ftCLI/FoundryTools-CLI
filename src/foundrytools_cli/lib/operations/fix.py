@@ -118,7 +118,7 @@ def _empty_notdef(font: Font) -> OperationResult:
     pen = RecordingPen()
     glyph_set[fix_empty_notdef.NOTDEF].draw(pen)
     if pen.value:
-        result.warning("The '.notdef' glyph is not empty")
+        result.info("The '.notdef' glyph is not empty")
         return result
     result.modified = fix_empty_notdef.run(font)
     return result
@@ -194,7 +194,7 @@ def _kern_table(font: Font) -> OperationResult:
     """
     result = OperationResult()
     if "kern" not in font.ttfont:
-        result.warning("No kerning table found.")
+        result.info("No kerning table found.")
         return result
     result.modified = font.t_kern.remove_unmapped_glyphs()
     return result
@@ -403,6 +403,13 @@ def _monospace(font: Font) -> OperationResult:
         ``OS/2.panose.bFamilyType`` value
 
     * Set ``CFF.cff.TopDictIndex[0].isFixedPitch`` to ``True`` for CFF fonts
+
+    Otherwise:
+
+    * Set ``post.isFixedPitch`` and ``CFF.cff.TopDictIndex[0].isFixedPitch`` to ``False`` (0)
+
+    * Set ``OS/2.panose.bProportion`` to 0 (Any) if it says monospaced (9, or 3 for Latin Hand
+        Written and Latin Symbol fonts)
     """
     from foundrytools_cli.lib.app.fix_monospace import run
 

@@ -17,8 +17,8 @@ def run(font: Font, drop_hinting_data: bool = False) -> bool:
     :return: ``True`` if the font had hints, ``False`` otherwise (the font is then left untouched).
     :rtype: bool
     """
-    if not font.is_ps:
-        raise NotImplementedError("Not a PostScript font.")
+    if not font.is_cff:
+        raise NotImplementedError("Not a CFF font (CFF2 fonts are not supported).")
 
     try:
         if not font.t_cff_.has_hints() and not drop_hinting_data:

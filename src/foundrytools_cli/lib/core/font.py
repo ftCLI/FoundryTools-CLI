@@ -509,6 +509,17 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         return self.ttfont.sfntVersion == const.PS_SFNT_VERSION
 
     @property
+    def is_cff(self) -> bool:
+        """
+        A read-only property for checking if the font has a ``CFF`` table. Variable PostScript
+        fonts have a ``CFF2`` table instead: ``is_ps`` is ``True`` for them, ``is_cff`` is not.
+
+        :return: ``True`` if the font has a ``CFF`` table, ``False`` otherwise.
+        :rtype: bool
+        """
+        return const.T_CFF in self.ttfont
+
+    @property
     def is_tt(self) -> bool:
         """
         A read-only property for checking if the font has TrueType outlines. The font has TrueType
@@ -810,7 +821,7 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
 
     def calc_italic_angle(self, min_slant: float = 2.0) -> float:
         """
-        Calculates the italic angle of a font by measuring the slant of the glyph 'H' or 'uni0048'.
+        Calculates the italic angle of a font by measuring the slant of the glyph of 'H' (U+0048).
         See :func:`foundrytools_cli.lib.core.glyphs.calc_italic_angle`.
         """
         return glyphs.calc_italic_angle(self, min_slant=min_slant)

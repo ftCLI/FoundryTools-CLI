@@ -310,7 +310,7 @@ def get_source_string(font: Font, source: int) -> str:
 
     CFF sources (4 and 5) fall back to family + subfamily name (1) for TrueType fonts.
     """
-    if source in (SOURCE_CFF_FONT_NAME, SOURCE_CFF_FULL_NAME) and not font.is_ps:
+    if source in (SOURCE_CFF_FONT_NAME, SOURCE_CFF_FULL_NAME) and not font.is_cff:
         source = SOURCE_FAMILY_SUBFAMILY
     if source == SOURCE_FILE_NAME:
         if font.file is None:

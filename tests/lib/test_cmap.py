@@ -61,15 +61,27 @@ def test_rebuild_from_glyph_names_diff() -> None:
         {0x20: "space", 0xA0: "space", 0x2206: "Delta", 0x61: "a.alt"},
     )
     diff = font.t_cmap.diff_from_glyph_names()
-    assert diff.removed == [(0x61, "a.alt"), (0xA0, "space"), (0x2206, "Delta")]
+    # Mappings that no glyph name claims are kept (second codepoints, names without codepoint).
+    assert diff.removed == []
     assert diff.added == [(0x42, "uni0042"), (0x394, "Delta")]
     assert not font.t_cmap.is_modified
     font.t_cmap.rebuild_from_glyph_names()
-    assert font.ttfont.getBestCmap() == {0x20: "space", 0x42: "uni0042", 0x394: "Delta"}
+    assert font.ttfont.getBestCmap() == {
+        0x20: "space",
+        0x42: "uni0042",
+        0x61: "a.alt",
+        0xA0: "space",
+        0x394: "Delta",
+        0x2206: "Delta",
+    }
+    # A codepoint claimed by a glyph name moves to that glyph.
+    font = build_font(["a", "a.alt"], {0x61: "a.alt"})
+    diff = font.t_cmap.diff_from_glyph_names()
+    assert diff.changed == [(0x61, "a.alt", "a")]
     # Deprecated spelling, same result.
     font = build_font(["space", "uni0042"], {0x20: "space", 0xA0: "space"})
     assert font.t_cmap.rebuild_character_map(remap_all=True) == ([(0x42, "uni0042")], [])
-    assert 0xA0 not in font.ttfont.getBestCmap()
+    assert font.ttfont.getBestCmap()[0xA0] == "space"
 
 
 def test_remove_mac_subtables(ttf_path: Path) -> None:

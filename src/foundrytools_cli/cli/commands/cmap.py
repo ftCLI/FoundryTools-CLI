@@ -38,9 +38,10 @@ def _log_items(title: str, items: list[str], level: str = "warning", limit: int 
     "--from-glyph-names",
     is_flag=True,
     help="""
-    Replace the cmap with the mappings the glyph names stand for. Every mapping of a glyph whose
-    name does not stand for a codepoint (``a.alt``, ``glyph7``, a second codepoint of ``space``...)
-    is lost: the lost and changed mappings are listed. Macintosh subtables are dropped.
+    Rebuild the cmap from the glyph names: each codepoint a glyph name stands for is mapped to
+    that glyph, replacing the glyph it was mapped to (the changed mappings are listed). The
+    other mappings, such as a second codepoint of ``space`` or the codepoints of ``a.alt`` or
+    ``glyph7``, are kept. Macintosh subtables are dropped.
     """,
 )
 @click.option("--remap-all", is_flag=True, hidden=True, help="Deprecated: use --from-glyph-names.")

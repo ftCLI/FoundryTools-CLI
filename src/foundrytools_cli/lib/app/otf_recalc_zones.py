@@ -445,7 +445,7 @@ def run(
     # every run.
     if not _is_set(private, "BlueScale") and default_scale != DEFAULT_BLUE_SCALE:
         new_blue_scale = default_scale
-        logger.info("No BlueScale in the font: setting it to %s", new_blue_scale)
+        logger.debug("No BlueScale in the font: setting it to %s", new_blue_scale)
     if not _is_set(private, "BlueShift") and default_shift != DEFAULT_BLUE_SHIFT:
         new_blue_shift = default_shift
     blue_scale = new_blue_scale or hinting_data.get("BlueScale", DEFAULT_BLUE_SCALE)

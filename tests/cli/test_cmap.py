@@ -37,8 +37,8 @@ def test_from_glyph_names_and_deprecated_remap_all(ttf_path: Path, tmp_path: Pat
         out = tmp_path / option
         _run("rebuild", str(ttf_path), option, "-out", str(out))
         cmap = TTFont(out / ttf_path.name).getBestCmap()
-        assert 0x2206 not in cmap  # Delta: the name stands for U+0394
-        assert cmap[0x394] == "Delta"
+        assert cmap[0x394] == "Delta"  # The name stands for U+0394
+        assert cmap[0x2206] == "Delta"  # Claimed by no glyph name: kept
 
 
 def test_check_does_not_save(ttf_path: Path, tmp_path: Path) -> None:

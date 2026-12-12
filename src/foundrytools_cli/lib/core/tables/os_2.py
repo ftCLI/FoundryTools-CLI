@@ -778,6 +778,18 @@ class OS2Table(DefaultTbl):  # pylint: disable=too-many-public-methods, too-many
         self.table.panose.bFamilyType = 2
         self.table.panose.bProportion = 9
 
+    def clear_monospaced_panose(self) -> None:
+        """
+        Removes the monospaced marks from the PANOSE classification: ``bProportion`` 9
+        (Monospaced) of Latin Text fonts and the fourth digit 3 (Monospaced spacing) of Latin
+        Hand Written and Latin Symbol fonts become 0 (Any).
+        """
+        panose = self.table.panose
+        if (panose.bFamilyType == 2 and panose.bProportion == 9) or (
+            panose.bFamilyType in (3, 5) and panose.bProportion == 3
+        ):
+            panose.bProportion = 0
+
     def recalc_avg_char_width(self) -> int:
         """
         Recalculates the ``OS/2.xAvgCharWidth`` value.

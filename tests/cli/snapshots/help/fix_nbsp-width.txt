@@ -19,8 +19,8 @@ Usage: cli fix nbsp-width [OPTIONS] INPUT_PATH
 
   Fixing procedure:
 
-  * Check if ``nbspace`` and space glyphs have the same width. If not, correct ``nbspace``     width
-  to match the ``space`` width.
+  * Check if ``nbspace`` and space glyphs have the same width. If not, correct ``nbspace`` width to
+  match the ``space`` width.
 
 Options:
   -r, --recursive                 Recursively find font files both in input directory and its

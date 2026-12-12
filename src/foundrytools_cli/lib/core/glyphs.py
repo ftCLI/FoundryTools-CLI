@@ -1,6 +1,5 @@
 """Glyph operations on a :class:`~foundrytools_cli.lib.core.font.Font`."""
 
-import contextlib
 import logging
 import math
 import re
@@ -92,26 +91,28 @@ class GlyphBounds(TypedDict):
 
 def calc_italic_angle(font: "Font", min_slant: float = 2.0) -> float:
     """
-    Calculates the italic angle of a font by measuring the slant of the glyph 'H' or 'uni0048'.
+    Calculates the italic angle of a font by measuring the slant of the glyph of 'H' (U+0048).
 
     :param min_slant: The minimum slant value to consider the font italic. Defaults to 2.0.
     :type min_slant: float
     :return: The italic angle of the font.
     :rtype: float
-    :raises FontError: If the font does not contain the glyph 'H' or 'uni0048' or if an error
-        occurs while calculating the italic angle.
+    :raises FontError: If the font has no glyph for U+0048 (or named 'H' or 'uni0048').
     """
 
     glyph_set = font.ttfont.getGlyphSet()
     pen = StatisticsPen(glyphset=glyph_set)
-    for g in ("H", "uni0048"):
-        with contextlib.suppress(KeyError):
-            glyph_set[g].draw(pen)
-            italic_angle = -1 * math.degrees(math.atan(pen.slant))
-            if abs(italic_angle) >= abs(min_slant):
-                return italic_angle
-            return 0.0
-    raise FontError("The font does not contain the glyph 'H' or 'uni0048'.")
+    # The glyph of U+0048 first, whatever its name, then the usual names.
+    candidates = [(font.ttfont.getBestCmap() or {}).get(0x48), "H", "uni0048"]
+    for g in candidates:
+        if g is None or g not in glyph_set:
+            continue
+        glyph_set[g].draw(pen)
+        italic_angle = -1 * math.degrees(math.atan(pen.slant))
+        if abs(italic_angle) >= abs(min_slant):
+            return italic_angle
+        return 0.0
+    raise FontError("The font has no glyph for 'H' (U+0048): cannot calculate the italic angle.")
 
 
 def get_glyph_bounds(font: "Font", glyph_name: str) -> GlyphBounds:
@@ -242,7 +243,8 @@ def remove_glyphs(
     glyph_ids_to_remove: set[int] | None = None,
 ) -> set[str]:
     """
-    Removes glyphs from the font using the fontTools subsetter.
+    Removes glyphs from the font using the fontTools subsetter. GSUB rules that use them are
+    removed too. Glyphs used as components of the remaining glyphs are kept.
 
     :param glyph_names_to_remove: A set of glyph names to remove.
     :type glyph_names_to_remove: Optional[set[str]]
@@ -270,6 +272,10 @@ def remove_glyphs(
     remaining_glyphs = {gn for gn in old_glyph_order if gn not in glyph_names_to_remove}
     options = Options(**SUBSETTER_DEFAULTS)
     options.recalc_timestamp = font.ttfont.recalcTimestamp
+    # Without this, the subsetter keeps every glyph that a GSUB rule can reach from the remaining
+    # ones, and most requested glyphs (for example 'a', reached from 'a.sc') would not be removed.
+    # Glyphs used as components are still kept.
+    options.layout_closure = False
 
     subsetter = Subsetter(options=options)
     subsetter.populate(glyphs=remaining_glyphs)

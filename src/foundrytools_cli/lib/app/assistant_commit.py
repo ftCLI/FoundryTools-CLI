@@ -106,7 +106,7 @@ def run(font: Font, row: FontRow, options: NamingOptions) -> tuple[bool, NameSet
         )
 
     cff_modified = False
-    if options.cff and font.is_ps:
+    if options.cff and font.is_cff:
         cff_modified = _set_cff_names(font, name_set)
 
     modified = (

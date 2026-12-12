@@ -15,8 +15,9 @@ Usage: cli fix integer-ppem-if-hinted [OPTIONS] INPUT_PATH
 
   Fixing procedure:
 
-  * Check if the font is hinted by looking for the presence of the ``fpgm`` table. * Set the
-  ``head.flags`` bit 3 to force integer ppem for hinted fonts.
+  * Check if the font is hinted by looking for the presence of the ``fpgm`` table.
+
+  * Set the ``head.flags`` bit 3 to force integer ppem for hinted fonts.
 
 Options:
   -r, --recursive                 Recursively find font files both in input directory and its

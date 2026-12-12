@@ -12,11 +12,12 @@ Usage: cli fix overlaps-bit [OPTIONS] INPUT_PATH
 
   Fixing procedure:
 
-  * Draw every glyph (components included) and compare its non-zero and even-odd fills: they
-  differ when two contours wound in the same direction overlap. Variable fonts are checked at   the
-  default location and at the peak of every gvar region. * Set OVERLAP_SIMPLE (first point of simple
-  glyphs) or OVERLAP_COMPOUND (first component of   composite glyphs) on the glyphs with overlaps,
-  and clear it on the others.
+  * Draw every glyph (components included) and compare its non-zero and even-odd fills: they differ
+  when two contours wound in the same direction overlap. Variable fonts are checked at the default
+  location and at the peak of every gvar region.
+
+  * Set OVERLAP_SIMPLE (first point of simple glyphs) or OVERLAP_COMPOUND (first component of
+  composite glyphs) on the glyphs with overlaps, and clear it on the others.
 
 Options:
   -m, --mode [both|set|clear]     ``set``: only set the flag on glyphs with overlaps. ``clear``:

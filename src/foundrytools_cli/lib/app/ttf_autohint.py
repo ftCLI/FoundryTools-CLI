@@ -13,7 +13,8 @@ class TTFAutohintError(Exception):
 
 def run(font: Font) -> bool:
     """
-    Autohint a TrueType font.
+    Autohint a TrueType font, and set ``head.flags`` bit 3 (round ppem to integers), which hinted
+    fonts need.
 
     :param font: The Font object to autohint.
     :type font: Font
@@ -31,6 +32,8 @@ def run(font: Font) -> bool:
             data = ttfautohint(in_buffer=buffer.getvalue(), no_info=True)
         hinted_font = TTFont(BytesIO(data), recalcTimestamp=False)
         hinted_font[T_HEAD].modified = font.t_head.modified_timestamp
+        # Hinted fonts must round the ppem to integers (head.flags bit 3), as fontbakery checks.
+        hinted_font[T_HEAD].flags |= 1 << 3
     except Exception as e:
         # Leave the font as it was, WOFF/WOFF2 flavor included.
         font.ttfont.flavor = flavor

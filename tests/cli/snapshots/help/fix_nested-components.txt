@@ -16,11 +16,14 @@ Usage: cli fix nested-components [OPTIONS] INPUT_PATH
 
   Fixing procedure:
 
-  * Replace each component that references a composite glyph with that glyph's own   components,
-  combining offsets and transformations. Glyphs stay composite: nothing is   decomposed, the
-  outlines and the point numbering do not change. * In variable fonts, rebuild the ``gvar`` deltas
-  of the flattened glyphs, so the outlines   are unchanged at every location in the design space. *
-  Glyphs that cannot be flattened exactly (components positioned by point matching, Apple   scaled
+  * Replace each component that references a composite glyph with that glyph's own components,
+  combining offsets and transformations. Glyphs stay composite: nothing is decomposed, the outlines
+  and the point numbering do not change.
+
+  * In variable fonts, rebuild the ``gvar`` deltas of the flattened glyphs, so the outlines are
+  unchanged at every location in the design space.
+
+  * Glyphs that cannot be flattened exactly (components positioned by point matching, Apple scaled
   offsets with a transformation) are left unchanged and reported.
 
 Options:

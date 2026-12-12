@@ -38,8 +38,8 @@ def _get_glyph_metrics_stats(font: Font) -> dict[str, bool | int]:
             if name in ascii_glyph_names and adv != 0
         ]
         ascii_width_count = Counter(ascii_widths)
-        ascii_most_common_width = ascii_width_count.most_common(1)[0][1]
-        seems_monospaced = ascii_most_common_width >= len(ascii_widths) * 0.8
+        ascii_most_common_width = ascii_width_count.most_common(1)[0][1] if ascii_width_count else 0
+        seems_monospaced = bool(ascii_widths) and ascii_most_common_width >= len(ascii_widths) * 0.8
     else:
         from fontTools import unicodedata
 
@@ -67,9 +67,8 @@ def _get_glyph_metrics_stats(font: Font) -> dict[str, bool | int]:
         seems_monospaced = len(widths) <= 2
 
     width_max = max(adv for k, (adv, lsb) in glyph_metrics.items())
-    most_common_width = Counter([g for g in glyph_metrics.values() if g[0] != 0]).most_common(1)[0][
-        0
-    ][0]
+    width_counts = Counter(adv for adv, _ in glyph_metrics.values() if adv != 0)
+    most_common_width = width_counts.most_common(1)[0][0] if width_counts else 0
 
     return {
         "seems_monospaced": seems_monospaced,
@@ -98,14 +97,22 @@ def run(font: Font) -> bool:
 
             modified = font.t_os_2.is_modified or font.t_post.is_modified or font.t_hhea.is_modified
 
-            if font.is_ps and not font.t_cff_.top_dict.isFixedPitch:
+            if font.is_cff and not font.t_cff_.top_dict.isFixedPitch:
                 font.t_cff_.top_dict.isFixedPitch = True
                 font.t_cff_.mark_modified()
                 modified = True
 
             return modified
 
-        return False
+        # A proportional font must not say it is monospaced.
+        font.t_post.fixed_pitch = False
+        font.t_os_2.clear_monospaced_panose()
+        modified = font.t_os_2.is_modified or font.t_post.is_modified
+        if font.is_cff and font.t_cff_.top_dict.isFixedPitch:
+            font.t_cff_.top_dict.isFixedPitch = False
+            font.t_cff_.mark_modified()
+            modified = True
+        return modified
 
     except Exception as e:
         raise FixMonospaceError(f"{e}") from e
