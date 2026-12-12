@@ -59,6 +59,22 @@ def test_no_dry_run_in_ttf_otf_converter(ttf_path: Path, otf_path: Path) -> None
     assert _invoke("converter", "ttf2otf", ttf_path, "--dry-run") == 2
 
 
+def test_dry_run_in_otf_recalc_zones_and_stems(otf_path: Path, log: list[str]) -> None:
+    # The two commands that only change Private dict values keep --dry-run.
+    font = Font(otf_path)
+    private = font.ttfont["CFF "].cff.topDictIndex[0].Private
+    private.BlueValues = [-20, 0]
+    private.StdVW = 50
+    font.save(otf_path)
+    before = otf_path.read_bytes()
+    for command in ("recalc-zones", "recalc-stems"):
+        log.clear()
+        assert _invoke("otf", command, otf_path, "--dry-run") == 0
+        assert f"Dry run: would be saved to {otf_path}" in log
+        assert "  CFF   changed" in log
+    assert otf_path.read_bytes() == before
+
+
 def test_font_renamer_dry_run_sees_batch_conflicts(
     fonts_dir: Path, tmp_path: Path, log: list[str]
 ) -> None:
