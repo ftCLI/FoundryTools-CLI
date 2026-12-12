@@ -9,9 +9,17 @@ Usage: cli fix fs-selection [OPTIONS] INPUT_PATH
   - in particular, it specifies to some operating systems whether the font is italic (bit 0), bold
   (bit 5) or regular (bit 6).
 
-  This fix verifies that the ``fsSelection`` field is set correctly for the font style. If the font
-  is not bold or italic, the regular bit is set. If the font is bold or italic, the regular bit is
-  cleared.
+  Fixing procedure:
+
+  * Set the bold and italic bits of ``head.macStyle`` as in ``fsSelection``, which is the reference
+  (the OpenType Sanitizer, used by browsers, does the same).
+
+  * If the font is not bold or italic, set the regular bit; if it is bold or italic, clear it.
+
+  * Clear the ``fsSelection`` bits 8 and 9 (WWS, OBLIQUE) when the ``OS/2`` table is older than
+  version 4, which defines them, and the reserved bits 10-15.
+
+  * Clear the reserved bits 7-15 of ``head.macStyle``.
 
 Options:
   -r, --recursive                 Recursively find font files both in input directory and its

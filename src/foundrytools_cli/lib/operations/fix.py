@@ -140,20 +140,42 @@ def _fs_selection(font: Font) -> OperationResult:
     font - in particular, it specifies to some operating systems whether the font is italic (bit 0),
     bold (bit 5) or regular (bit 6).
 
-    This fix verifies that the ``fsSelection`` field is set correctly for the font style. If the
-    font is not bold or italic, the regular bit is set. If the font is bold or italic, the regular
-    bit is cleared.
+    Fixing procedure:
+
+    * Set the bold and italic bits of ``head.macStyle`` as in ``fsSelection``, which is the
+      reference (the OpenType Sanitizer, used by browsers, does the same).
+    * If the font is not bold or italic, set the regular bit; if it is bold or italic, clear it.
+    * Clear the ``fsSelection`` bits 8 and 9 (WWS, OBLIQUE) when the ``OS/2`` table is older than
+      version 4, which defines them, and the reserved bits 10-15.
+    * Clear the reserved bits 7-15 of ``head.macStyle``.
     """
+    result = OperationResult()
+    os2 = font.t_os_2.table
+    head = font.t_head.table
+    old_fs_selection, old_mac_style = os2.fsSelection, head.macStyle
+
+    # macStyle bit 0 = bold (fsSelection bit 5), bit 1 = italic (fsSelection bit 0).
+    mac_style = head.macStyle & ~0b11
+    mac_style |= (1 if os2.fsSelection & (1 << 5) else 0) | (2 if os2.fsSelection & 1 else 0)
+    head.macStyle = mac_style & 0x7F
+
     flags = font.flags
-    # If the font is not bold or italic, set it to regular
     if not (flags.is_bold or flags.is_italic or flags.is_regular):
         flags.set_regular()
-        return OperationResult(modified=True)
-    # If the font is bold or italic, set it to not regular
-    if (flags.is_bold or flags.is_italic) and flags.is_regular:
+    elif (flags.is_bold or flags.is_italic) and flags.is_regular:
         font.t_os_2.fs_selection.regular = False
-        return OperationResult(modified=True)
-    return OperationResult()
+
+    mask = 0x3FF if os2.version >= 4 else 0xFF
+    os2.fsSelection &= mask
+
+    if os2.fsSelection != old_fs_selection:
+        result.info(
+            "OS/2.fsSelection", old=f"{old_fs_selection:016b}", new=f"{os2.fsSelection:016b}"
+        )
+    if head.macStyle != old_mac_style:
+        result.info("head.macStyle", old=f"{old_mac_style:016b}", new=f"{head.macStyle:016b}")
+    result.modified = bool(result.messages)
+    return result
 
 
 register(Operation(id="fix.fs-selection", run=_fs_selection))
@@ -698,3 +720,60 @@ register(
         truetype_only=True,
     )
 )
+
+
+# fsType bits 1-3 (Restricted, Preview & Print, Editable), from the most to the least permissive.
+_FS_TYPE_PERMISSIONS = (0x8, 0x4, 0x2)
+_FS_TYPE_VALID_BITS = 0x030E
+
+
+def _invalid_values(font: Font) -> OperationResult:
+    """
+    Correct the values that are out of the range allowed by the OpenType specification.
+
+    The OpenType Sanitizer, used by browsers, silently changes these values when it loads the font;
+    this fix makes the font itself valid, so that every application reads the same values.
+
+    Fixing procedure:
+
+    * ``OS/2.usWeightClass``: limit it to 1-1000.
+    * ``OS/2.usWidthClass``: limit it to 1-9.
+    * ``OS/2.fsType``: at most one of bits 1-3 can be set. When more are set, keep the least
+      restrictive one, which is the one that applies according to the specification (the
+      OpenType Sanitizer keeps the most restrictive one instead). Clear the reserved bits (0, 4-7,
+      10-15).
+    * ``OS/2.sTypoLineGap``, ``hhea.lineGap``, ``vhea.lineGap``, ``OS/2.sxHeight`` and
+      ``OS/2.sCapHeight``: set the negative values to 0.
+    """
+    result = OperationResult()
+
+    def update(label: str, obj: object, attr: str, value: int) -> None:
+        old = getattr(obj, attr)
+        if old != value:
+            setattr(obj, attr, value)
+            result.info(label, old=str(old), new=str(value))
+
+    if "OS/2" in font.ttfont:
+        os2 = font.ttfont["OS/2"]
+        update("OS/2.usWeightClass", os2, "usWeightClass", min(max(os2.usWeightClass, 1), 1000))
+        update("OS/2.usWidthClass", os2, "usWidthClass", min(max(os2.usWidthClass, 1), 9))
+        fs_type = os2.fsType
+        permissions = [bit for bit in _FS_TYPE_PERMISSIONS if fs_type & bit]
+        if len(permissions) > 1:
+            fs_type &= ~0xE
+            fs_type |= permissions[0]
+        update("OS/2.fsType", os2, "fsType", fs_type & _FS_TYPE_VALID_BITS)
+        update("OS/2.sTypoLineGap", os2, "sTypoLineGap", max(os2.sTypoLineGap, 0))
+        for attr in ("sxHeight", "sCapHeight"):
+            if hasattr(os2, attr):
+                update(f"OS/2.{attr}", os2, attr, max(getattr(os2, attr), 0))
+    for tag in ("hhea", "vhea"):
+        if tag in font.ttfont:
+            table = font.ttfont[tag]
+            update(f"{tag}.lineGap", table, "lineGap", max(table.lineGap, 0))
+
+    result.modified = bool(result.messages)
+    return result
+
+
+register(Operation(id="fix.invalid-values", run=_invalid_values))
