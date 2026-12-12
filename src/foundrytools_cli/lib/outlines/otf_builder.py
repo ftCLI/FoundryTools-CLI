@@ -54,7 +54,6 @@ def build_otf(
     )
     metrics = _get_hmtx_values(font=fb.font, charstrings=charstrings_dict)
     fb.setupHorizontalMetrics(metrics)
-    fb.setupDummyDSIG()
     fb.setupMaxp()
     post_values = _get_post_values(font=fb.font)
     fb.setupPost(**post_values)

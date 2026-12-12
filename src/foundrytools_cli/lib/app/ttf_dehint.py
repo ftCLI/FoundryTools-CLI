@@ -1,6 +1,7 @@
 from dehinter.font import dehint
 
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.app.fix_unhinted_gasp import set_unhinted_gasp
 
 
 class TTFDehintError(Exception):
@@ -27,6 +28,8 @@ def run(font: Font) -> bool:
         # zone), and OTS warns about it.
         if font.ttfont["maxp"].tableVersion >= 0x00010000:
             font.ttfont["maxp"].maxZones = 1
+        # dehinter writes gasp 0x0A (no grid-fitting); unhinted fonts should use 0x0F.
+        set_unhinted_gasp(font.ttfont)
         font.mark_modified()
         return True
     except Exception as e:

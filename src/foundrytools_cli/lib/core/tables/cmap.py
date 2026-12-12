@@ -339,6 +339,25 @@ class CmapTable(DefaultTbl):  # pylint: disable=too-few-public-methods
             self.mark_modified()
         return removed
 
+    def remove_codepoints(self, codepoints: set[int]) -> dict[int, str]:
+        """
+        Removes the given codepoints from every subtable. The glyphs stay in the font.
+
+        :param codepoints: The codepoints to remove.
+        :type codepoints: set[int]
+        :return: The removed mappings, as ``{codepoint: glyph}``.
+        :rtype: dict[int, str]
+        """
+        removed: dict[int, str] = {}
+        for subtable in self.table.tables:
+            if subtable.format == 14:
+                continue
+            for codepoint in codepoints & set(subtable.cmap):
+                removed.setdefault(codepoint, subtable.cmap.pop(codepoint))
+        if removed:
+            self.mark_modified()
+        return removed
+
     def add_missing_nbsp(self) -> None:
         """Fixes the missing non-breaking space glyph by double mapping the space glyph."""
         # Get the space glyph

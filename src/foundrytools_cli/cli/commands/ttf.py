@@ -28,6 +28,9 @@ def autohint(input_path: Path, **options: dict[str, Any]) -> None:
 def dehint(input_path: Path, **options: dict[str, Any]) -> None:
     """
     Removes hinting from the given TrueType fonts.
+
+    The ``gasp`` table is set to one range for all sizes with value 0x0F, the value for unhinted
+    fonts.
     """
 
     runner = TaskRunner(input_path=input_path, task=ttf_dehint, **options)

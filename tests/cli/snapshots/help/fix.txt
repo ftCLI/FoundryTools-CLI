@@ -6,6 +6,7 @@ Options:
   -h, --help  Show this message and exit.
 
 Commands:
+  control-chars           Remove the control characters U+0001-U+001F (except U+000D) from the...
   duplicate-components    Remove duplicate components.
   empty-notdef            Fixes the empty .notdef glyph by drawing a simple rectangle.
   fs-selection            Fixes the style flags (Regular, Italic, Bold) in the...
@@ -19,5 +20,8 @@ Commands:
   nested-components       Flatten nested components.
   overlaps-bit            Set the overlap flag on the glyphs with overlapping contours, and...
   transformed-components  Decompose glyphs with transformed components.
+  unhinted-gasp           Set the gasp table of unhinted TrueType fonts for smooth rendering at...
   unreachable-glyphs      Remove unreachable glyphs from the font.
+  unwanted-tables         Remove the tables that should not be in a released font.
   vertical-metrics        Make the vertical metrics consistent across each font family.
+  weight-class            Set the usWeightClass of a variable font to the default value of its...
