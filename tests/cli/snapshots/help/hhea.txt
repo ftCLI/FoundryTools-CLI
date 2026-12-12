@@ -1,0 +1,10 @@
+Usage: cli hhea [OPTIONS] COMMAND [ARGS]...
+
+  Utilities for editing the ``hhea`` table.
+
+Options:
+  -h, --help  Show this message and exit.
+
+Commands:
+  recalc-caret-offset  Recalculates the ``caretOffset`` field of the ``hhea`` table.
+  set-attrs            Sets miscellaneous attributes of the 'hhea' table.
