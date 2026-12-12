@@ -768,6 +768,24 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
             _ = self.t_name  # load the wrapper, so that its snapshot sees the change
         conversion.ensure_postscript_name(self)
 
+    def postscript_name_mismatch(self) -> tuple[str, str] | None:
+        """
+        Return the PostScript name (Windows English ``name`` ID 6) and the CFF ``FontName`` when
+        they differ, which fontbakery reports as a failure; ``None`` when they match, or when the
+        font has no CFF table or one of the two names.
+
+        :rtype: tuple[str, str] | None
+        """
+        if not self.is_cff:
+            return None
+        names = self.t_cff_.table.cff.fontNames
+        cff_name = names[0] if names else None
+        record = self.t_name.table.getName(const.NameIds.POSTSCRIPT_NAME, 3, 1, 0x409)
+        ps_name = record.toUnicode() if record is not None else None
+        if cff_name is None or ps_name is None or cff_name == ps_name:
+            return None
+        return ps_name, cff_name
+
     def obfuscate_names(self) -> tuple[str, str]:
         """
         Remove the names that identify the font (name IDs 1-6 and 16-25: family, style, unique,

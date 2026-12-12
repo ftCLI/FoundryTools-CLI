@@ -24,6 +24,12 @@ Library APIs added in 3.1.0 for a planned desktop app, which is no longer planne
   parameter with default `None` means "leave as it is" (`--flag/--no-flag`), and
   `Operation(requires_any=True)` refuses a call that sets nothing. A required option built from the
   catalog is reported as missing by the command line again.
+- `ftcli run` recipes can use the 12 `name` commands (`name.set-name`, `name.find-replace`,
+  `name.del-names`, `name.build-full-name`...). The `name` commands are now built from the
+  operations catalog; their options, help and output are unchanged. In a recipe, `name_ids` and
+  `skip_name_ids` are lists, e.g. `{"op": "name.del-names", "params": {"name_ids": [13, 14]}}`.
+- Operations catalog: `Param(multiple=True)` takes a list of values (a repeatable option on the
+  command line). New `Font.postscript_name_mismatch()`.
 
 ## 3.3.0
 

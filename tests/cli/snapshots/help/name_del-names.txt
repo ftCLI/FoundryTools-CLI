@@ -1,0 +1,46 @@
+Usage: cli name del-names [OPTIONS] INPUT_PATH
+
+  Delete the specified NameRecords from the ``name`` table.
+
+Options:
+  -n, --name-ids INTEGER RANGE    Specify the name IDs to be delete.
+
+                                  Example: ``-n 1 -n 2`` will delete name IDs 1 and 2.  [x>=0;
+                                  required]
+  -p, --platform-id INTEGER RANGE
+                                  Specify the platform ID of the NameRecords to delete.
+
+                                  Example: ``-p 1`` will modify only NameRecords with platform ID 1.
+                                  [0<=x<=4]
+  -l, --language-string TEXT      Specify the language of the NameRecords to delete. By default, the
+                                  NameRecords in all the languages are deleted.
+
+                                  Example: ``-l en`` will delete only NameRecords with language code
+                                  "en".
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save. With ``-no-ow``, an existing
+                                  file is kept and the new one gets a number suffix (``#1``, ``#2``,
+                                  etc.).  [default: ow]
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
+                                  ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values.
+                                  With ``-no-rbb`` they are kept as they are.  [default: rbb]
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.

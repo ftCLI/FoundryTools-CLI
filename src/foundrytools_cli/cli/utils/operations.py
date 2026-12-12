@@ -66,6 +66,7 @@ def option_from(param: Param) -> click.Option:
     """The command line option of a parameter."""
     kwargs: dict[str, Any] = {
         "required": param.required,
+        "multiple": param.multiple,
         "help": param.help,
         "show_default": param.show_default and param.default is not None,
     }
@@ -76,7 +77,8 @@ def option_from(param: Param) -> click.Option:
         validate = param.validate
 
         def callback(_ctx: click.Context, _param: click.Parameter, value: Any) -> Any:
-            reason = None if value is None else validate(value)
+            values = value if param.multiple else () if value is None else (value,)
+            reason = next((r for r in map(validate, values) if r is not None), None)
             if reason is not None:
                 raise click.BadParameter(reason)
             return value
@@ -90,7 +92,11 @@ def option_from(param: Param) -> click.Option:
         kwargs["type"] = click.Choice([str(choice) for choice in param.choices])
         if param.type is not str:
             kwargs["callback"] = lambda _ctx, _param, value: (
-                None if value is None else param.type(value)
+                None
+                if value is None
+                else tuple(map(param.type, value))
+                if param.multiple
+                else param.type(value)
             )
     elif param.type is int and (param.min is not None or param.max is not None):
         kwargs["type"] = click.IntRange(

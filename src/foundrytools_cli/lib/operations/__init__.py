@@ -46,7 +46,7 @@ __all__ = [
 ]
 
 # The modules that define operations, imported the first time the catalog is read.
-_MODULES = ("fix", "os_2")
+_MODULES = ("fix", "name", "os_2")
 _REGISTRY: dict[str, "Operation"] = {}
 
 
@@ -149,6 +149,8 @@ class Param:  # pylint: disable=too-many-instance-attributes
     :param show_default: Show the default value in the command line help.
     :param validate: Called with a value that passed the other checks; returns why it is invalid,
         or None.
+    :param multiple: The value is a tuple of values of ``type`` (a list in a recipe); each item is
+        checked. On the command line, the option is repeated (``-n 1 -n 2``).
     """
 
     name: str
@@ -162,6 +164,7 @@ class Param:  # pylint: disable=too-many-instance-attributes
     flags: tuple[str, ...] = ()
     show_default: bool = True
     validate: Callable[[Any], str | None] | None = None
+    multiple: bool = False
 
     @property
     def cli_flags(self) -> tuple[str, ...]:
@@ -170,10 +173,20 @@ class Param:  # pylint: disable=too-many-instance-attributes
 
     def check(self, value: Any) -> Any:
         """
-        Return the value, converted from ``int`` to ``float`` where needed.
+        Return the value, converted from ``int`` to ``float`` where needed (and to a tuple for a
+        ``multiple`` parameter).
 
         :raises OperationError: If the value has the wrong type or is out of range.
         """
+        if self.multiple and value is not None:
+            if not isinstance(value, (list, tuple)):
+                raise OperationError(f"{self.name}: expected a list, got {value!r}")
+            if self.required and not value:
+                raise OperationError(f"{self.name}: a value is required")
+            return tuple(self._check_one(item) for item in value)
+        return self._check_one(value)
+
+    def _check_one(self, value: Any) -> Any:
         if value is None:
             if self.required:
                 raise OperationError(f"{self.name}: a value is required")

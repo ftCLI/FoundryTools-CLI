@@ -1,0 +1,20 @@
+Usage: cli name [OPTIONS] COMMAND [ARGS]...
+
+  Utilities for editing the ``name`` table.
+
+Options:
+  -h, --help  Show this message and exit.
+
+Commands:
+  build-full-name        Builds the NameID 4 (Full Font Name).
+  build-mac-names        Builds the Macintosh-specific names.
+  build-postscript-name  Builds the NameID 6 (PostScript Name).
+  build-unique-id        Builds the NameID 3 (Unique ID).
+  build-version-string   Builds the NameID 5 (Version String).
+  del-empty-names        Deletes empty NameRecords from the ``name`` table.
+  del-mac-names          Delete all the Macintosh NameRecords (platform ID 1) from the ``name``...
+  del-names              Delete the specified NameRecords from the ``name`` table.
+  del-unused-names       Delete unused NameRecords from the ``name`` table.
+  find-replace           Find and replace text in the specified NameRecords.
+  set-name               Set the string of the specified NameRecord in the ``name`` table.
+  strip-names            Remove leading and trailing whitespace from the NameRecords.
