@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 import click
@@ -50,12 +51,17 @@ def test_command_from(fonts_dir: Path, tmp_path: Path, log: list[str]) -> None:
     assert "Set the weight class.\n\n  More text." in help_text
     assert "[default: 4; 1<=x<=9]" in help_text
 
-    result = runner.invoke(command, [str(fonts_dir), "--size", "5", "-out", str(tmp_path)])
+    source = tmp_path / "source"
+    source.mkdir()
+    for name in ("IBMPlexSans-Regular.otf", "IBMPlexSans-Regular.ttf", "TestVF.ttf"):
+        shutil.copy(fonts_dir / name, source)
+    out = tmp_path / "out"
+    result = runner.invoke(command, [str(source), "--size", "5", "-out", str(out)])
     assert result.exit_code == 0, result.output
     assert "Size 5: b, a" in log
     # cff_only: only the OTF is processed.
-    assert [p.name for p in tmp_path.iterdir()] == ["IBMPlexSans-Regular.otf"]
-    with Font(tmp_path / "IBMPlexSans-Regular.otf") as font:
+    assert [p.name for p in out.iterdir()] == ["IBMPlexSans-Regular.otf"]
+    with Font(out / "IBMPlexSans-Regular.otf") as font:
         assert font.t_os_2.weight_class == 500
 
     result = runner.invoke(command, [str(fonts_dir), "--fail", "--dry-run"])

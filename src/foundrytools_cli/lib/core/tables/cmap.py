@@ -342,7 +342,7 @@ class CmapTable(DefaultTbl):  # pylint: disable=too-few-public-methods
     def add_missing_nbsp(self) -> None:
         """Fixes the missing non-breaking space glyph by double mapping the space glyph."""
         # Get the space glyph
-        best_cmap = self.table.getBestCmap()
+        best_cmap = self.table.getBestCmap() or {}
         space_glyph = best_cmap.get(0x0020)
         if space_glyph is None:
             return
