@@ -10,7 +10,13 @@ from foundrytools_cli.cli.utils import BaseCommand
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
-from foundrytools_cli.lib.operations import Operation, OperationError, OperationResult, Param
+from foundrytools_cli.lib.operations import (
+    Operation,
+    OperationError,
+    OperationResult,
+    Param,
+    is_given,
+)
 
 _BULLETS = ("* ", "- ")
 
@@ -62,6 +68,20 @@ def log_result(result: OperationResult) -> None:
             logger.log(message.level.value, message.text)
 
 
+def _click_type(param: Param) -> Any:
+    """The Click type of a parameter that is not a flag and has no choices."""
+    if param.type is Path:
+        return click.Path(exists=True, dir_okay=False, path_type=Path)
+    if param.type is int and (param.min is not None or param.max is not None):
+        return click.IntRange(
+            None if param.min is None else int(param.min),
+            None if param.max is None else int(param.max),
+        )
+    if param.type is float and (param.min is not None or param.max is not None):
+        return click.FloatRange(param.min, param.max)
+    return param.type
+
+
 def option_from(param: Param) -> click.Option:
     """The command line option of a parameter."""
     kwargs: dict[str, Any] = {
@@ -98,28 +118,23 @@ def option_from(param: Param) -> click.Option:
                 if param.multiple
                 else param.type(value)
             )
-    elif param.type is int and (param.min is not None or param.max is not None):
-        kwargs["type"] = click.IntRange(
-            None if param.min is None else int(param.min),
-            None if param.max is None else int(param.max),
-        )
-    elif param.type is float and (param.min is not None or param.max is not None):
-        kwargs["type"] = click.FloatRange(param.min, param.max)
     else:
-        kwargs["type"] = param.type
+        kwargs["type"] = _click_type(param)
     return click.Option([*param.cli_flags, param.name], **kwargs)
 
 
-def command_from(operation: Operation) -> click.Command:
+def command_from(operation: Operation, dry_run: bool = True) -> click.Command:
     """
     An ``ftcli`` command that runs an operation on the fonts of ``INPUT_PATH``, with an option for
     each parameter and the options shared by every command.
+
+    :param dry_run: Add the ``--dry-run`` option (see :class:`BaseCommand`).
     """
 
     def callback(input_path: Path, **options: Any) -> None:
         values = {param.name: options.pop(param.name) for param in operation.params}
-        if operation.requires_any and all(value is None for value in values.values()):
-            raise click.UsageError("No attributes provided to set.")
+        if operation.requires_any and not any(map(is_given, values.values())):
+            raise click.UsageError(operation.requires_any_message)
         try:
             params = operation.bind(**values)
         except OperationError as e:
@@ -135,6 +150,7 @@ def command_from(operation: Operation) -> click.Command:
         runner.run()
 
     return BaseCommand(
+        dry_run=dry_run,
         name=operation.name,
         callback=callback,
         params=[option_from(param) for param in operation.params],

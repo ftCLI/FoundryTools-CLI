@@ -1,0 +1,62 @@
+Usage: cli otf recalc-stems [OPTIONS] INPUT_PATH
+
+  Recalculate the hinting stems of OpenType-PS fonts.
+
+  StdHW and StdVW are the most frequent stem widths of their glyph samples. StemSnapH and StemSnapV
+  contain them and the next most frequent widths, at least 5 units apart. Italic fonts are deslanted
+  before measuring.
+
+Options:
+  -all, --report-all-stems        Include stems formed by curved line segments; by default, includes
+                                  only stems formed by straight line segments.
+  --max-distance INTEGER RANGE    The maximum distance between widths to consider as part of the
+                                  same group.  [default: 1; x>=0]
+  --max-h-stems INTEGER RANGE     The maximum number of StemSnapH values, StdHW included. Above 2,
+                                  widths found in a single glyph fill the slots that the more
+                                  frequent widths leave empty.  [default: 2; 1<=x<=12]
+  --max-v-stems INTEGER RANGE     The maximum number of StemSnapV values, StdVW included. Above 2,
+                                  widths found in a single glyph fill the slots that the more
+                                  frequent widths leave empty. Italic fonts get StdVW only.
+                                  [default: 2; 1<=x<=12]
+  --use-samples / --all-glyphs    Calculate each value from its default or custom glyph sample, or
+                                  from the whole font.  [default: use-samples]
+  --std-h-sample TEXT             Characters to sample for StdHW; may be repeated. Defaults to the
+                                  built-in sample.
+  --std-v-sample TEXT             Characters to sample for StdVW; may be repeated. Defaults to the
+                                  built-in sample.
+  --snap-h-sample TEXT            Characters to sample for StemSnapH; may be repeated. Defaults to
+                                  the built-in sample.
+  --snap-v-sample TEXT            Characters to sample for StemSnapV; may be repeated. Defaults to
+                                  the built-in sample.
+  --italic-angle FLOAT RANGE      Deslant the glyphs by this angle before measuring. Defaults to the
+                                  italic angle of the post table; 0 disables deslanting.
+                                  [-89<=x<=89]
+  --report                        Log the most frequent stem widths and their glyphs, without
+                                  changing the fonts.
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save. With ``-no-ow``, an existing
+                                  file is kept and the new one gets a number suffix (``#1``, ``#2``,
+                                  etc.).  [default: ow]
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
+                                  ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values.
+                                  With ``-no-rbb`` they are kept as they are.  [default: rbb]
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.

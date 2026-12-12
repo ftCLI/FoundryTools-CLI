@@ -1,0 +1,16 @@
+Usage: cli otf [OPTIONS] COMMAND [ARGS]...
+
+  Utilities for editing OpenType-PS fonts.
+
+Options:
+  -h, --help  Show this message and exit.
+
+Commands:
+  autohint           Autohint OpenType-PS fonts with ``afdko.otfautohint``.
+  check-outlines     Check the outlines of OpenType-PS fonts with ``afdko.checkoutlinesufo``.
+  dehint             Dehint OpenType-PS fonts.
+  desubr             Desubroutinize OpenType-PS fonts with ``cffsubr``.
+  recalc-stems       Recalculate the hinting stems of OpenType-PS fonts.
+  recalc-zones       Recalculate the hinting zones (BlueValues and OtherBlues) of OpenType-PS...
+  round-coordinates  Round the coordinates of OpenType-PS fonts.
+  subr               Subroutinize OpenType-PS fonts with ``cffsubr``.

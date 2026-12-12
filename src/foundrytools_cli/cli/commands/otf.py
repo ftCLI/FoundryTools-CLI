@@ -1,20 +1,17 @@
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
 import click
 
-from foundrytools_cli.cli.utils import BaseCommand, make_options
+from foundrytools_cli.cli.utils import BaseCommand
 from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.operations import command_from
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.app import otf_recalc_stems, otf_recalc_zones
-from foundrytools_cli.lib.app.otf_autohint import OTFAutohintError
-from foundrytools_cli.lib.app.otf_autohint import run as otf_autohint
-from foundrytools_cli.lib.app.otf_check_outlines import run as otf_check_outlines
-from foundrytools_cli.lib.app.otf_dehint import run as otf_dehint
 from foundrytools_cli.lib.app.otf_recalc_stems import run as get_stems
 from foundrytools_cli.lib.app.otf_recalc_zones import run as get_zones
+from foundrytools_cli.lib.operations import all_operations
 from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
 cli = click.Group(help="Utilities for editing OpenType-PS fonts.")
@@ -23,227 +20,9 @@ cli = click.Group(help="Utilities for editing OpenType-PS fonts.")
 REPORT_MAX_GROUPS = 15
 
 
-def subroutinize_flag() -> Callable:
-    """
-    Add the ``subroutinize`` option to a click command.
-
-    Returns:
-        t.Callable: A decorator that adds the ``subroutinize`` option to a click command
-    """
-    _subroutinize_flag = [
-        click.option(
-            "-subr/-no-subr",
-            "--subroutinize/--no-subroutinize",
-            "subroutinize",
-            default=True,
-            show_default=True,
-            help="Subroutinize the font with ``cffsubr`` after processing.",
-        )
-    ]
-    return make_options(_subroutinize_flag)
-
-
-@cli.command("autohint", cls=BaseCommand, dry_run=False)
-@click.option(
-    "-ac",
-    "--allow-changes",
-    "allowChanges",
-    is_flag=True,
-    default=False,
-    help="""
-    Allow changes to the glyphs outlines.
-    """,
-)
-@click.option(
-    "-nzs",
-    "--no-zones-stems",
-    "allowNoBlues",
-    is_flag=True,
-    default=False,
-    help="""
-    Allow the font to have no alignment zones nor stem widths.
-    """,
-)
-@click.option(
-    "-d",
-    "--decimal",
-    is_flag=True,
-    default=False,
-    help="""
-    Use decimal coordinates. By default, coordinates are rounded to integers (as in
-    ``otfautohint``).
-    """,
-)
-@click.option(
-    "-nf",
-    "--no-flex",
-    "noFlex",
-    is_flag=True,
-    default=False,
-    help="""
-    Suppress generation of flex commands.
-    """,
-)
-@click.option(
-    "-nh",
-    "--no-hint-sub",
-    "noHintSub",
-    is_flag=True,
-    default=False,
-    help="""
-    Suppress hint substitution.
-    """,
-)
-@subroutinize_flag()
-def autohint(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Autohint OpenType-PS fonts with ``afdko.otfautohint``.
-    """
-
-    def task(font: Font, subroutinize: bool = True, decimal: bool = False, **kwargs: Any) -> bool:
-        logger.info("Autohinting...")
-
-        try:
-            # otfautohint rounds the coordinates unless --decimal is passed.
-            otf_autohint(font, roundCoords=not decimal, **kwargs)
-        except OTFAutohintError as e:
-            logger.error(f"Autohinting failed: {e}")
-            return False
-
-        if subroutinize:
-            font.reload()  # DO NOT REMOVE
-            logger.info("Subroutinizing...")
-            font.subroutinize()
-
-        return True
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.filter.filter_out_tt = True
-    runner.run()
-
-
-@cli.command("dehint", cls=BaseCommand, dry_run=False)
-@click.option(
-    "-dh",
-    "--drop-hinting-data",
-    is_flag=True,
-    help="""
-    Drop BlueValues, OtherBlues, FamilyBlues, FamilyOtherBlues, StdHW, StdVW, StemSnapH, and
-    StemSnapV from the CFF Private dictionary.
-    """,
-)
-@subroutinize_flag()
-def dehint(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Dehint OpenType-PS fonts.
-    """
-
-    def task(font: Font, drop_hinting_data: bool = False, subroutinize: bool = True) -> bool:
-        logger.info("Dehinting font...")
-        if not otf_dehint(font, drop_hinting_data=drop_hinting_data):
-            logger.info("The font has no hints")
-            return False
-        if subroutinize:
-            logger.info("Subroutinizing...")
-            font.subroutinize()
-
-        return True
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.filter.filter_out_tt = True
-    # CFF2 (variable) fonts are not supported.
-    runner.filter.filter_out_variable = True
-    runner.run()
-
-
-@cli.command("subr", cls=BaseCommand, dry_run=False)
-def subr(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Subroutinize OpenType-PS fonts with ``cffsubr``.
-    """
-
-    def task(font: Font) -> bool:
-        logger.info("Subroutinizing...")
-        return font.subroutinize()
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.filter.filter_out_tt = True
-    runner.run()
-
-
-@cli.command("desubr", cls=BaseCommand, dry_run=False)
-def desubr(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Desubroutinize OpenType-PS fonts with ``cffsubr``.
-    """
-
-    def task(font: Font) -> bool:
-        logger.info("Desubroutinizing...")
-        return font.desubroutinize()
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.filter.filter_out_tt = True
-    runner.run()
-
-
-@cli.command("check-outlines", cls=BaseCommand, dry_run=False)
-@subroutinize_flag()
-def check_outlines(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Check the outlines of OpenType-PS fonts with ``afdko.checkoutlinesufo``.
-    """
-
-    def task(font: Font, subroutinize: bool = True) -> bool:
-        logger.info("Checking outlines")
-        if not otf_check_outlines(font):
-            logger.info("No outlines were changed")
-            return False
-        if subroutinize:
-            logger.info("Subroutinizing")
-            font.subroutinize()
-
-        return True
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.filter.filter_out_tt = True
-    runner.filter.filter_out_variable = True
-    runner.run()
-
-
-@cli.command("round-coordinates", cls=BaseCommand, dry_run=False)
-@click.option(
-    "-dh",
-    "--drop-hinting-data",
-    is_flag=True,
-    help="""
-    Drop BlueValues, OtherBlues, FamilyBlues, FamilyOtherBlues, StdHW, StdVW, StemSnapH, and
-    StemSnapV from the CFF Private dictionary.
-    """,
-)
-@subroutinize_flag()
-def round_coordinates(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Round the coordinates of OpenType-PS fonts.
-    """
-
-    def task(font: Font, subroutinize: bool = True, drop_hinting_data: bool = False) -> bool:
-        logger.info("Rounding coordinates")
-        result = font.t_cff_.round_coordinates(drop_hinting_data=drop_hinting_data)
-        if not result:
-            return False
-
-        logger.info(f"{len(result)} glyphs were modified")
-
-        if subroutinize:
-            logger.info("Subroutinizing")
-            font.subroutinize()
-
-        return True
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.filter.filter_out_tt = True
-    runner.filter.filter_out_variable = True
-    runner.run()
+# The ported commands run external tools: no --dry-run (recalc-stems and recalc-zones have it).
+for _operation in all_operations("otf"):
+    cli.add_command(command_from(_operation, dry_run=False))
 
 
 def _log_stems_result(result: otf_recalc_stems.StemsResult, report: bool) -> None:

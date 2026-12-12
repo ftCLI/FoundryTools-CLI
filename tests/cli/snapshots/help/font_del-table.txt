@@ -1,0 +1,40 @@
+Usage: cli font del-table [OPTIONS] INPUT_PATH
+
+  Delete a table from the font file.
+
+  The tables that a font cannot work without (``head``, ``hhea``, ``maxp``, ``OS/2``, ``name``,
+  ``cmap``, ``post``, ``hmtx``, ``glyf``, ``loca``, ``CFF ``, ``CFF2``) are deleted only with
+  ``--force``.
+
+Options:
+  -t, --table-tag TEXT            The table tag to delete. Tags shorter than 4 characters are padded
+                                  with spaces.  [required]
+  --force                         Also delete a table that the font needs (head, maxp, cmap, glyf,
+                                  CFF...).
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save. With ``-no-ow``, an existing
+                                  file is kept and the new one gets a number suffix (``#1``, ``#2``,
+                                  etc.).  [default: ow]
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
+                                  ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values.
+                                  With ``-no-rbb`` they are kept as they are.  [default: rbb]
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.

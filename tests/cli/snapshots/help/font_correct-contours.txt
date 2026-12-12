@@ -1,0 +1,47 @@
+Usage: cli font correct-contours [OPTIONS] INPUT_PATH
+
+  Correct contours of the given fonts by removing overlaps, correcting the direction of the
+  contours, and removing tiny paths.
+
+  Fixing procedure:
+
+  * Remove overlaps in the contours of the glyphs. * Correct the direction of the contours. * Remove
+  tiny paths.
+
+Options:
+  -ma, --min-area INTEGER RANGE   All subpaths with a bounding box less than this value, in square
+                                  units, will be removed (the default is the same as
+                                  afdko.checkoutlinesufo). Set to 0 to disable this feature.
+                                  [default: 25; x>=0]
+  --keep-hinting                  Keep hinting for unmodified glyphs, default is to drop hinting
+  --ignore-errors                 Ignore errors while correcting contours, thus keeping the tricky
+                                  glyphs unchanged.
+  --keep-unused-subroutines       Keep unused subroutines in CFF table after removing overlaps,
+                                  default is to remove them if any glyphs are modified.
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save. With ``-no-ow``, an existing
+                                  file is kept and the new one gets a number suffix (``#1``, ``#2``,
+                                  etc.).  [default: ow]
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
+                                  ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values.
+                                  With ``-no-rbb`` they are kept as they are.  [default: rbb]
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.

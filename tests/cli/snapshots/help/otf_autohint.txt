@@ -1,0 +1,40 @@
+Usage: cli otf autohint [OPTIONS] INPUT_PATH
+
+  Autohint OpenType-PS fonts with ``afdko.otfautohint``.
+
+Options:
+  -ac, --allow-changes            Allow changes to the glyphs outlines.
+  -nzs, --no-zones-stems          Allow the font to have no alignment zones nor stem widths.
+  -d, --decimal                   Use decimal coordinates. By default, coordinates are rounded to
+                                  integers (as in ``otfautohint``).
+  -nf, --no-flex                  Suppress generation of flex commands.
+  -nh, --no-hint-sub              Suppress hint substitution.
+  -subr, --subroutinize / -no-subr, --no-subroutinize
+                                  Subroutinize the font with ``cffsubr`` after processing.
+                                  [default: subr]
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save. With ``-no-ow``, an existing
+                                  file is kept and the new one gets a number suffix (``#1``, ``#2``,
+                                  etc.).  [default: ow]
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
+                                  ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values.
+                                  With ``-no-rbb`` they are kept as they are.  [default: rbb]
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  -h, --help                      Show this message and exit.
