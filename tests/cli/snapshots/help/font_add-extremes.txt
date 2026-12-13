@@ -2,10 +2,16 @@ Usage: cli font add-extremes [OPTIONS] INPUT_PATH
 
   Add points at the horizontal and vertical extrema of glyph curves.
 
-  Composite glyphs in TrueType fonts and variable fonts are not modified.
+  Composite glyphs in TrueType fonts and variable fonts are not modified. In TrueType fonts, implied
+  on-curve points that are extrema become explicit, so that hinting can move them.
+
+  The modified glyphs lose their hinting, which no longer matches their points; by default, the
+  other glyphs lose it too (the alignment zones and stem widths of PostScript fonts are kept). Hint
+  the font again afterwards.
 
 Options:
-  --keep-hinting                  Preserve hinting when adding extrema points.
+  --keep-hinting                  Keep the hinting of the glyphs that are not modified. The modified
+                                  glyphs always lose their hinting.
   --tolerance FLOAT RANGE         Do not add extrema points within this distance (font units) of
                                   existing points.  [default: 1.0; x>=0]
   -r, --recursive                 Recursively find font files both in input directory and its
