@@ -22,6 +22,7 @@ from foundrytools_cli.lib.assistant.fonts_data import (
     write_fonts_data,
 )
 from foundrytools_cli.lib.assistant.naming import (
+    DEFAULT_LINKED_STYLES,
     FontInfo,
     NamingOptions,
     build_names,
@@ -104,7 +105,7 @@ def test_match_style_words(
 def test_regular() -> None:
     names = build_names(make_row(), INFO, NamingOptions())
     assert names.names == {
-        1: "My Font Regular",
+        1: "My Font",
         2: "Regular",
         3: "1.500;ACME;MyFont-Regular",
         4: "My Font Regular",
@@ -124,6 +125,24 @@ def test_linked_bold_italic() -> None:
     assert names.names[4] == "My Font Bold Italic"
     assert names.names[17] == "Bold Italic"
     assert names.is_bold and names.is_italic
+
+
+def test_default_links_regular_and_bold() -> None:
+    assert NamingOptions().linked_styles == DEFAULT_LINKED_STYLES == (400, 700)
+    regular = build_names(make_row(), INFO, NamingOptions())
+    bold = build_names(make_row(weight=700, italic=True), INFO, NamingOptions())
+    light = build_names(make_row(weight=300), INFO, NamingOptions())
+    assert (regular.names[1], regular.names[2], regular.is_bold) == ("My Font", "Regular", False)
+    assert (bold.names[1], bold.names[2], bold.is_bold) == ("My Font", "Bold Italic", True)
+    assert (light.names[1], light.names[2]) == ("My Font Light", "Regular")
+
+
+def test_no_linked_styles_keeps_the_weight_in_family_names() -> None:
+    options = NamingOptions(linked_styles=None)
+    regular = build_names(make_row(), INFO, options)
+    bold = build_names(make_row(weight=700), INFO, options)
+    assert (regular.names[1], regular.names[2]) == ("My Font Regular", "Regular")
+    assert (bold.names[1], bold.names[2], bold.is_bold) == ("My Font Bold", "Regular", False)
 
 
 def test_linked_styles_keep_family_words() -> None:
@@ -161,8 +180,10 @@ def test_oblique_not_italic() -> None:
     assert names.names[2] == "Italic"
     names = build_names(row, INFO, NamingOptions(oblique_not_italic=True))
     assert not names.is_italic and names.is_oblique
-    assert names.names[1] == "My Font Regular Oblique"
+    assert names.names[1] == "My Font Oblique"
     assert names.names[2] == "Regular"
+    names = build_names(row, INFO, NamingOptions(oblique_not_italic=True, linked_styles=None))
+    assert names.names[1] == "My Font Regular Oblique"
 
 
 def test_auto_shorten() -> None:
@@ -517,4 +538,6 @@ def test_commit_wws_bit(fixture: str, request: pytest.FixtureRequest) -> None:
         assert font.t_os_2.fs_selection.wws_consistent
         assert font.t_name.table.getDebugName(21) is None
         assert font.t_name.table.getDebugName(22) is None
-        assert font.t_name.get_debug_name(16) == "Tribune Caption"
+        # The regular weight is linked by default: nameID 16 equals nameID 1 and is removed.
+        assert font.t_name.get_debug_name(1) == "Tribune Caption"
+        assert font.t_name.table.getDebugName(16) is None

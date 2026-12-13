@@ -117,6 +117,14 @@ def test_options_errors(project: AssistantProject) -> None:
     assert options_from_dict({"unknown": 1}) == NamingOptions()
 
 
+def test_options_linked_styles_null_links_nothing() -> None:
+    # Files saved by earlier versions without -ls hold null: they keep linking no weights.
+    assert options_from_dict({"linked_styles": None}).linked_styles is None
+    assert options_from_dict({}).linked_styles == (400, 700)
+    unlinked = NamingOptions(linked_styles=None)
+    assert options_from_dict(options_to_dict(unlinked)) == unlinked
+
+
 def test_legacy_fonts_data(project: AssistantProject) -> None:
     rows = project.scan_rows()
     assert not project.uses_legacy_fonts_data

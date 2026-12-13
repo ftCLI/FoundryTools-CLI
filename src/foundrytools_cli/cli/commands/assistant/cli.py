@@ -14,6 +14,7 @@ from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.assistant.fonts_data import FontRow, FontsDataError
 from foundrytools_cli.lib.assistant.naming import (
+    DEFAULT_LINKED_STYLES,
     NAME_IDS,
     SHORTEN_OPTICAL_IDS,
     SHORTEN_SLOPE_IDS,
@@ -102,6 +103,17 @@ def _linked_styles_callback(
     return low, high
 
 
+def _resolve_linked_styles(
+    linked_styles: tuple[int, int] | None, no_linked_styles: bool
+) -> tuple[int, int] | None:
+    """The weights to link: those of ``-ls``, none with ``--no-linked-styles``, or 400 and 700."""
+    if linked_styles and no_linked_styles:
+        raise click.UsageError("--linked-styles and --no-linked-styles cannot be used together.")
+    if no_linked_styles:
+        return None
+    return linked_styles or DEFAULT_LINKED_STYLES
+
+
 def _int_choice(values: tuple[int, ...]) -> click.Choice:
     return click.Choice([str(v) for v in values])
 
@@ -174,11 +186,13 @@ def _merge_saved_options(project: AssistantProject, options: NamingOptions) -> b
         return True
     logger.info(f"Reading the commit options from {project.options_file}")
     ctx = click.get_current_context()
+    defaults = (click.core.ParameterSource.DEFAULT, click.core.ParameterSource.DEFAULT_MAP)
     for param, field_name in _OPTION_FIELDS.items():
-        if ctx.get_parameter_source(param) in (
-            click.core.ParameterSource.DEFAULT,
-            click.core.ParameterSource.DEFAULT_MAP,
-        ):
+        given = ctx.get_parameter_source(param) not in defaults
+        # --no-linked-styles sets the same option as --linked-styles.
+        if param == "linked_styles":
+            given = given or ctx.get_parameter_source("no_linked_styles") not in defaults
+        if not given:
             setattr(options, field_name, getattr(saved, field_name))
     return True
 
@@ -208,10 +222,18 @@ def _merge_saved_options(project: AssistantProject, options: NamingOptions) -> b
     type=(click.IntRange(1, 1000), click.IntRange(1, 1000)),
     callback=_linked_styles_callback,
     help="""
-    Link a regular and a bold weight, for example ``-ls 400 700`` or ``-ls 300 600``.
+    Link a regular and a bold weight, for example ``-ls 300 600``. Default: ``400 700``.
 
     The weight word is removed from nameID 1 of both, and the heavier one gets the bold flag and
-    'Bold' (or 'Bold Italic') as nameID 2. Without this option the bold flag is always cleared.
+    'Bold' (or 'Bold Italic') as nameID 2. The other weights get their weight word in nameID 1.
+    """,
+)
+@click.option(
+    "--no-linked-styles",
+    is_flag=True,
+    help="""
+    Link no weights: every weight gets its weight word in nameID 1 (including the regular one)
+    and the bold flag is cleared.
     """,
 )
 @click.option(
@@ -337,6 +359,7 @@ def commit(  # pylint: disable=too-many-arguments, too-many-locals
     weight_elidable: str,
     optical_elidable: str,
     linked_styles: tuple[int, int] | None,
+    no_linked_styles: bool,
     exclude_namerecords: tuple[str, ...],
     shorten_width: tuple[str, ...],
     shorten_weight: tuple[str, ...],
@@ -366,7 +389,7 @@ def commit(  # pylint: disable=too-many-arguments, too-many-locals
         keep_weight_elidable=keep_weight_elidable,
         optical_elidable=optical_elidable,
         keep_optical_elidable=keep_optical_elidable,
-        linked_styles=linked_styles,
+        linked_styles=_resolve_linked_styles(linked_styles, no_linked_styles),
         exclude_name_ids={int(v) for v in exclude_namerecords},
         shorten_width={int(v) for v in shorten_width},
         shorten_weight={int(v) for v in shorten_weight},
