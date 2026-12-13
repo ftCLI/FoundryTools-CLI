@@ -15,7 +15,7 @@ Usage: cli font simplify-contours [OPTIONS] INPUT_PATH
 Options:
   -t, --tolerance FLOAT RANGE     The maximum deviation of a merge from the outline, in font units.
                                   TrueType curves can deviate by 1 more unit, from the conversion
-                                  back to quadratic curves.  [default: 1.0; 0.1<=x<=10]
+                                  back to quadratic curves.  [default: 1.0; 0.1<=x<=3]
   --keep-hinting                  Keep the hinting of the glyphs that are not modified. The modified
                                   glyphs always lose their hinting.
   -r, --recursive                 Recursively find font files both in input directory and its

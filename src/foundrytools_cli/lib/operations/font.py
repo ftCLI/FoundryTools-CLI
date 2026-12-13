@@ -37,7 +37,7 @@ _SIMPLIFY_CONTOURS_PARAMS = (
         float,
         default=1.0,
         min=0.1,
-        max=10,
+        max=3,
         flags=("-t", "--tolerance"),
         help="""
         The maximum deviation of a merge from the outline, in font units. TrueType curves can
