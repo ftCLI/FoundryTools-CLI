@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.4.1
+
+### Bug fixes
+
+- `ftcli assistant commit` no longer fails on fonts with an OS/2 table older than version 4 (for
+  example Source Sans 3 and IBM Plex Sans). The bits 8 (WWS) and 9 (oblique) of fsSelection exist
+  only in version 4 and later, so they are left untouched there; an oblique style logs a warning
+  that the oblique bit was not set.
+
 ## 3.4.0
 
 ### Breaking changes

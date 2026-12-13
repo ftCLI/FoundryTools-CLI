@@ -43,10 +43,15 @@ def _set_flags(font: Font, name_set: NameSet) -> None:
     fs_selection.bold = mac_style.bold = name_set.is_bold
     fs_selection.italic = mac_style.italic = name_set.is_italic
     fs_selection.regular = not (name_set.is_bold or name_set.is_italic)
-    fs_selection.oblique = name_set.is_oblique
     # Bits 7-9 of fsSelection are defined only in OS/2 version 4 and later.
     if font.t_os_2.version >= 4:
+        fs_selection.oblique = name_set.is_oblique
         fs_selection.wws_consistent = name_set.wws_consistent
+    elif name_set.is_oblique:
+        name_set.warnings.append(
+            f"OS/2 version {font.t_os_2.version}: the oblique bit (fsSelection bit 9) needs "
+            "version 4 or later and was not set"
+        )
 
 
 def _cff_names(font: Font) -> tuple:
