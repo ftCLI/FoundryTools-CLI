@@ -118,7 +118,7 @@ def test_options_errors(project: AssistantProject) -> None:
 
 
 def test_options_linked_styles_null_links_nothing() -> None:
-    # Files saved before 3.4 without -ls hold null: they keep linking no weights.
+    # Files saved by earlier versions without -ls hold null: they keep linking no weights.
     assert options_from_dict({"linked_styles": None}).linked_styles is None
     assert options_from_dict({}).linked_styles == (400, 700)
     unlinked = NamingOptions(linked_styles=None)

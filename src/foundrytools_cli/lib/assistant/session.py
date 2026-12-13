@@ -79,7 +79,7 @@ def options_from_dict(data: dict[str, Any]) -> NamingOptions:
     """
     Return naming options from the values of :func:`options_to_dict`. Unknown keys are ignored
     and missing keys take the default. ``"linked_styles": null`` links no weights, as it did
-    when it was written (before 3.4 it was the default).
+    when it was written (in earlier versions it was the default).
 
     :raises AssistantOptionsError: If a value has the wrong type.
     """
