@@ -1,9 +1,9 @@
+import copy
 import math
 from array import array
 from dataclasses import dataclass
 from typing import Any
 
-from fontTools.misc.arrayTools import calcIntBounds
 from fontTools.misc.bezierTools import solveQuadratic, splitCubicAtT, splitQuadraticAtT
 from fontTools.misc.roundTools import otRound
 from fontTools.pens.basePen import BasePen
@@ -12,7 +12,8 @@ from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates, flagOnCurve, flagOverlapSimple
 
-from foundrytools_cli.lib.constants import T_CFF, T_GLYF, T_HMTX
+from foundrytools_cli.lib.constants import T_CFF, T_GLYF
+from foundrytools_cli.lib.outlines.glyf_replace import replace_glyf_glyphs
 
 __all__ = ["AddExtremesPen", "add_extremes_to_cff", "add_extremes_to_glyf"]
 
@@ -317,22 +318,6 @@ def _set_glyph_contours(glyph: Any, contours: list[list[tuple[_Point, bool]]]) -
     glyph.numberOfContours = len(contours)
 
 
-def _x_min(glyph: Any, glyf_table: Any) -> int | None:
-    coordinates = glyph.getCoordinates(glyf_table)[0]
-    return calcIntBounds(coordinates)[0] if len(coordinates) else None
-
-
-def _component_closure(glyph_name: str, glyf_table: Any, cache: dict[str, set[str]]) -> set[str]:
-    """All the glyphs a glyph uses as components, at any depth."""
-    if glyph_name not in cache:
-        cache[glyph_name] = set()
-        glyph = glyf_table[glyph_name]
-        if glyph.isComposite():
-            for name in glyph.getComponentNames(glyf_table):
-                cache[glyph_name] |= {name} | _component_closure(name, glyf_table, cache)
-    return cache[glyph_name]
-
-
 def _new_glyf_contours(
     glyf_table: Any, glyph_order: list[str], tolerance: float
 ) -> dict[str, list[list[tuple[_Point, bool]]]]:
@@ -378,44 +363,14 @@ def add_extremes_to_glyf(
     :rtype: set[str]
     """
     glyf_table = font[T_GLYF]
-    hmtx_table = font[T_HMTX]
-    glyph_order = font.getGlyphOrder()
-
-    new_contours = _new_glyf_contours(glyf_table, glyph_order, tolerance)
-    if not new_contours:
-        return set()
-
-    cache: dict[str, set[str]] = {}
-    composites = [
-        name
-        for name in glyph_order
-        if glyf_table[name].isComposite()
-        and not _component_closure(name, glyf_table, cache).isdisjoint(new_contours)
-    ]
-    old_x_min = {
-        name: _x_min(glyf_table[name], glyf_table) for name in [*new_contours, *composites]
-    }
-
+    new_contours = _new_glyf_contours(glyf_table, font.getGlyphOrder(), tolerance)
+    new_glyphs = {}
     for glyph_name, contours in new_contours.items():
-        glyph = glyf_table[glyph_name]
+        glyph = copy.deepcopy(glyf_table[glyph_name])
         _set_glyph_contours(glyph, contours)
-        glyph.removeHinting()
-        glyph.recalcBounds(glyf_table)
-    for glyph_name in composites:
-        glyf_table[glyph_name].recalcBounds(glyf_table)
-
-    # Keep xMin - lsb (the position of the outline) unchanged.
-    for glyph_name, x_min in old_x_min.items():
-        new_x_min = _x_min(glyf_table[glyph_name], glyf_table)
-        if x_min is None or new_x_min is None or new_x_min == x_min:
-            continue
-        width, lsb = hmtx_table[glyph_name]
-        hmtx_table[glyph_name] = (width, lsb + new_x_min - x_min)
-
-    if remove_hinting:
-        for glyph_name in glyph_order:
-            glyf_table[glyph_name].removeHinting()
-
+        new_glyphs[glyph_name] = glyph
+    if new_glyphs:
+        replace_glyf_glyphs(font, new_glyphs, remove_hinting=remove_hinting)
     return set(new_contours)
 
 

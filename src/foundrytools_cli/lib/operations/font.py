@@ -31,6 +31,31 @@ _ADD_EXTREMES_PARAMS = (
     ),
 )
 
+_SIMPLIFY_CONTOURS_PARAMS = (
+    Param(
+        "tolerance",
+        float,
+        default=1.0,
+        min=0.1,
+        max=3,
+        flags=("-t", "--tolerance"),
+        help="""
+        The maximum deviation of a merge from the outline, in font units. TrueType curves can
+        deviate by 1 more unit, from the conversion back to quadratic curves.
+        """,
+    ),
+    Param(
+        "keep_hinting",
+        bool,
+        default=False,
+        flags=("--keep-hinting",),
+        help="""
+        Keep the hinting of the glyphs that are not modified. The modified glyphs always lose their
+        hinting.
+        """,
+    ),
+)
+
 _REMOVE_GLYPHS_PARAMS = (
     Param(
         "glyph_names",
@@ -118,6 +143,14 @@ def _is_hinted(font: Font) -> bool:
     return has_instructions(font.ttfont)
 
 
+def _rehint_message(font: Font, keep_hinting: bool) -> str:
+    command = "otf" if font.is_ps else "ttf"
+    return (
+        f"The hinting was removed{' from the modified glyphs' if keep_hinting else ''}: "
+        f"hint the font again, for example with 'ftcli {command} autohint'"
+    )
+
+
 def _add_extremes(font: Font, keep_hinting: bool, tolerance: float) -> OperationResult:
     """
     Add points at the horizontal and vertical extrema of glyph curves.
@@ -137,11 +170,34 @@ def _add_extremes(font: Font, keep_hinting: bool, tolerance: float) -> Operation
         return result
     result.info(f"{len(modified_glyphs)} glyphs were modified", items=sorted(modified_glyphs))
     if hinted:
-        command = "otf" if font.is_ps else "ttf"
-        result.warning(
-            f"The hinting was removed{' from the modified glyphs' if keep_hinting else ''}: "
-            f"hint the font again, for example with 'ftcli {command} autohint'"
-        )
+        result.warning(_rehint_message(font, keep_hinting))
+    result.modified = True
+    return result
+
+
+def _simplify_contours(font: Font, tolerance: float, keep_hinting: bool) -> OperationResult:
+    """
+    Simplify the contours: merge adjacent smooth curve segments, keeping extrema and corners.
+
+    Runs of up to three segments joined by smooth points that are not extrema are merged into one
+    curve, when the result deviates from the outline by no more than the tolerance. Missing extrema
+    are added. TrueType curves are converted to cubic curves for the merge and back to quadratic
+    curves. A contour (TrueType) or glyph (PostScript) is replaced only if it gets fewer points or
+    lacked extrema.
+
+    Composite glyphs in TrueType fonts and variable fonts are not modified. The modified glyphs
+    lose their hinting; by default, the other glyphs lose it too (the alignment zones and stem
+    widths of PostScript fonts are kept). Hint the font again afterwards.
+    """
+    result = OperationResult()
+    hinted = _is_hinted(font)
+    modified_glyphs = font.simplify_contours(tolerance=tolerance, remove_hinting=not keep_hinting)
+    if not modified_glyphs:
+        result.info("No glyphs were modified")
+        return result
+    result.info(f"{len(modified_glyphs)} glyphs were modified", items=sorted(modified_glyphs))
+    if hinted:
+        result.warning(_rehint_message(font, keep_hinting))
     result.modified = True
     return result
 
@@ -241,6 +297,14 @@ def _rename_glyphs(font: Font, source_file: Path) -> OperationResult:
 register(
     Operation(
         id="font.add-extremes", run=_add_extremes, params=_ADD_EXTREMES_PARAMS, static_only=True
+    )
+)
+register(
+    Operation(
+        id="font.simplify-contours",
+        run=_simplify_contours,
+        params=_SIMPLIFY_CONTOURS_PARAMS,
+        static_only=True,
     )
 )
 register(

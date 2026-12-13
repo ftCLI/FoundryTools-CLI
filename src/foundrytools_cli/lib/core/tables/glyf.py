@@ -11,6 +11,7 @@ from foundrytools_cli.lib.outlines.components import flatten_nested_components
 from foundrytools_cli.lib.outlines.extremes import add_extremes_to_glyf
 from foundrytools_cli.lib.outlines.overlaps import set_overlap_flags
 from foundrytools_cli.lib.outlines.pathops import correct_glyf_contours
+from foundrytools_cli.lib.outlines.simplify_contours import simplify_glyf_contours
 
 
 class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
@@ -85,6 +86,26 @@ class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         """
         modified_glyphs = add_extremes_to_glyf(
             font=self.ttfont, remove_hinting=remove_hinting, tolerance=tolerance
+        )
+        if modified_glyphs:
+            self.mark_modified()
+        return modified_glyphs
+
+    def simplify_contours(self, tolerance: float = 1, remove_hinting: bool = True) -> set[str]:
+        """
+        Simplify the contours of simple glyphs. See
+        :func:`foundrytools_cli.lib.outlines.simplify_contours.simplify_glyf_contours`.
+
+        :param tolerance: The maximum deviation of a merge, in font units.
+        :type tolerance: float
+        :param remove_hinting: Whether to remove the instructions of the other glyphs too (the
+            modified glyphs always lose theirs).
+        :type remove_hinting: bool
+        :return: A set of glyph names that were modified.
+        :rtype: set[str]
+        """
+        modified_glyphs = simplify_glyf_contours(
+            self.ttfont, tolerance=tolerance, remove_hinting=remove_hinting
         )
         if modified_glyphs:
             self.mark_modified()

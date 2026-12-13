@@ -35,6 +35,7 @@ __all__ = [
     "SUBSETTER_DEFAULTS",
     "GlyphBounds",
     "add_extremes",
+    "simplify_contours",
     "calc_cap_height",
     "calc_italic_angle",
     "calc_x_height",
@@ -377,6 +378,36 @@ def add_extremes(font: "Font", remove_hinting: bool = True, tolerance: float = 1
     if font.is_tt:
         return font.t_glyf.add_extremes(remove_hinting=remove_hinting, tolerance=tolerance)
 
+    raise FontError("Unknown font type.")
+
+
+def simplify_contours(font: "Font", tolerance: float = 1, remove_hinting: bool = True) -> set[str]:
+    """
+    Simplify the contours: merge adjacent smooth curve segments when the result deviates from the
+    outline by no more than ``tolerance`` font units. Extrema and corners are kept, and missing
+    extrema are added. A contour (TrueType) or glyph (PostScript) is replaced only if it gets fewer
+    points or lacked extrema. Composite glyphs in TrueType fonts are not modified.
+
+    TrueType curves are converted to cubic curves for the merge and back to quadratic curves
+    (maximum error: 1 font unit), so the deviation can reach ``tolerance`` + 1.
+
+    The modified glyphs always lose their hinting. With ``remove_hinting``, the other glyphs lose
+    it too.
+
+    :param tolerance: The maximum deviation of a merge, in font units. Defaults to 1.
+    :type tolerance: float
+    :param remove_hinting: Remove the hinting of the glyphs that are not modified too, if one or
+        more glyphs are modified. Defaults to ``True``.
+    :type remove_hinting: bool
+    :return: The names of the modified glyphs.
+    :rtype: set[str]
+    """
+    if font.is_variable:
+        raise NotImplementedError("Simplifying contours is not supported for variable fonts.")
+    if font.is_ps:
+        return font.t_cff_.simplify_contours(tolerance=tolerance, remove_hinting=remove_hinting)
+    if font.is_tt:
+        return font.t_glyf.simplify_contours(tolerance=tolerance, remove_hinting=remove_hinting)
     raise FontError("Unknown font type.")
 
 

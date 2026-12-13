@@ -1,0 +1,47 @@
+Usage: cli font simplify-contours [OPTIONS] INPUT_PATH
+
+  Simplify the contours: merge adjacent smooth curve segments, keeping extrema and corners.
+
+  Runs of up to three segments joined by smooth points that are not extrema are merged into one
+  curve, when the result deviates from the outline by no more than the tolerance. Missing extrema
+  are added. TrueType curves are converted to cubic curves for the merge and back to quadratic
+  curves. A contour (TrueType) or glyph (PostScript) is replaced only if it gets fewer points or
+  lacked extrema.
+
+  Composite glyphs in TrueType fonts and variable fonts are not modified. The modified glyphs lose
+  their hinting; by default, the other glyphs lose it too (the alignment zones and stem widths of
+  PostScript fonts are kept). Hint the font again afterwards.
+
+Options:
+  -t, --tolerance FLOAT RANGE     The maximum deviation of a merge from the outline, in font units.
+                                  TrueType curves can deviate by 1 more unit, from the conversion
+                                  back to quadratic curves.  [default: 1.0; 0.1<=x<=3]
+  --keep-hinting                  Keep the hinting of the glyphs that are not modified. The modified
+                                  glyphs always lose their hinting.
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save. With ``-no-ow``, an existing
+                                  file is kept and the new one gets a number suffix (``#1``, ``#2``,
+                                  etc.).  [default: ow]
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
+                                  ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values.
+                                  With ``-no-rbb`` they are kept as they are.  [default: rbb]
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  --dry-run                       Run the command and log the changes, without saving the fonts.
+  -h, --help                      Show this message and exit.

@@ -15,6 +15,7 @@ from foundrytools_cli.lib.constants import T_CFF
 from foundrytools_cli.lib.core.tables.default import DefaultTbl
 from foundrytools_cli.lib.outlines.extremes import add_extremes_to_cff
 from foundrytools_cli.lib.outlines.pathops import correct_cff_contours
+from foundrytools_cli.lib.outlines.simplify_contours import simplify_cff_contours
 
 HINTING_ATTRS = (
     "BlueValues",
@@ -442,6 +443,40 @@ class CFFTable(DefaultTbl):
             remove_hinting=remove_hinting,
             remove_unused_subroutines=remove_unused_subroutines,
             tolerance=tolerance,
+        )
+        if not drop_hinting_data:
+            self._restore_hinting_data()
+        if modified_glyphs:
+            self.mark_modified()
+        return modified_glyphs
+
+    def simplify_contours(
+        self,
+        tolerance: float = 1,
+        remove_hinting: bool = True,
+        remove_unused_subroutines: bool = True,
+        drop_hinting_data: bool = False,
+    ) -> set[str]:
+        """
+        Simplify the contours of the glyphs. See
+        :func:`foundrytools_cli.lib.outlines.simplify_contours.simplify_cff_contours`.
+
+        :param tolerance: The maximum deviation of a merge, in font units.
+        :type tolerance: float
+        :param remove_hinting: Whether to remove the hints of the other glyphs too.
+        :type remove_hinting: bool
+        :param remove_unused_subroutines: Whether to remove unused subroutines.
+        :type remove_unused_subroutines: bool
+        :param drop_hinting_data: If True, the hinting data will be removed from the font.
+        :type drop_hinting_data: bool
+        :return: A set of glyph names that were modified.
+        :rtype: set[str]
+        """
+        modified_glyphs = simplify_cff_contours(
+            font=self.ttfont,
+            tolerance=tolerance,
+            remove_hinting=remove_hinting,
+            remove_unused_subroutines=remove_unused_subroutines,
         )
         if not drop_hinting_data:
             self._restore_hinting_data()

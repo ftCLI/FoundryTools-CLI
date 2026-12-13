@@ -17,6 +17,15 @@ Library APIs added in 3.1.0 for a planned desktop app, which is no longer planne
 
 ### Changes
 
+- New `font simplify-contours`: merges adjacent smooth curve segments when the result deviates from
+  the outline by no more than `--tolerance` font units (default 1), keeping extrema and corners and
+  adding the missing extrema (the merge of `ttf2otf --simplify`, for fonts that are already TrueType
+  or PostScript). TrueType curves are converted to cubic curves for the merge and back to quadratic
+  curves (1 more unit of deviation at most). A contour (TrueType) or glyph (PostScript) is replaced
+  only if it gets fewer points or lacked extrema. Static fonts only; the modified glyphs lose their
+  hinting, `--keep-hinting` keeps that of the others. Also `Font.simplify_contours`, `glyf`/`CFF`
+  `simplify_contours` and `font.simplify-contours` in recipes. On IBM Plex Sans: 15,064 -> 14,054
+  points (TTF), 31,647 -> 31,205 (OTF).
 - `font add-extremes`, TrueType fonts:
   - Fixed: the `hmtx` left side bearings now follow the new `xMin` of the modified glyphs, and of
     the composite glyphs that use them. Before, the glyphs could be shifted horizontally when
