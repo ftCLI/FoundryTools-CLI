@@ -33,6 +33,7 @@ def test_catalog() -> None:
         "font.remove-glyphs",
         "font.rename-glyph",
         "font.rename-glyphs",
+        "font.simplify-contours",
     ]
 
 

@@ -1,70 +1,15 @@
 """``font add-extremes``: TrueType and PostScript outlines, metrics and hinting."""
 
-import math
 from pathlib import Path
 
 import pytest
-from fontTools.misc.transform import Transform
-from fontTools.pens.recordingPen import RecordingPen
-from fontTools.pens.roundingPen import RoundingPen
-from fontTools.pens.t2CharStringPen import T2CharStringPen
-from fontTools.pens.transformPen import TransformPen
-from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.operations import get_operation
-from foundrytools_cli.lib.outlines.extremes import AddExtremesPen, _round_join
+from foundrytools_cli.lib.outlines.extremes import _round_join
 
-SLANT = Transform().skew(math.radians(12), 0)
-
-
-def _slanted_ttf(source: Path, target: Path) -> Path:
-    """A copy whose simple glyphs are slanted, so that most extrema are missing."""
-    font = TTFont(source)
-    glyph_set, glyf = font.getGlyphSet(), font["glyf"]
-    for name in font.getGlyphOrder():
-        if glyf[name].isComposite() or glyf[name].numberOfContours <= 0:
-            continue
-        pen = TTGlyphPen(None)
-        glyph_set[name].draw(TransformPen(RoundingPen(pen), SLANT))
-        glyf[name] = pen.glyph()
-        glyf[name].recalcBounds(glyf)
-    for name in font.getGlyphOrder():
-        glyph = glyf[name]
-        glyph.recalcBounds(glyf)
-        if glyph.numberOfContours:
-            font["hmtx"][name] = (font["hmtx"][name][0], glyph.xMin)
-    font.save(target)
-    return target
-
-
-def _slanted_otf(source: Path, target: Path) -> Path:
-    font = TTFont(source)
-    glyph_set, charstrings = font.getGlyphSet(), font["CFF "].cff[0].CharStrings
-    new = {}
-    for name in font.getGlyphOrder():
-        private = charstrings[name].private
-        advance = font["hmtx"][name][0]
-        width = None if advance == private.defaultWidthX else advance - private.nominalWidthX
-        pen = T2CharStringPen(width, None)
-        glyph_set[name].draw(TransformPen(RoundingPen(pen), SLANT))
-        new[name] = pen.getCharString(private, charstrings[name].globalSubrs)
-    for name, charstring in new.items():
-        charstrings[name] = charstring
-    font.save(target)
-    return target
-
-
-def _missing_extrema(font: TTFont) -> int:
-    glyph_set = font.getGlyphSet()
-    missing = 0
-    for name in font.getGlyphOrder():
-        pen = AddExtremesPen(RecordingPen())
-        pen.glyphSet = glyph_set
-        glyph_set[name].draw(pen)
-        missing += pen.added_points
-    return missing
+from .outline_samples import missing_extrema, slanted_otf, slanted_ttf
 
 
 def _outline_offsets(font: TTFont) -> dict[str, int]:
@@ -93,14 +38,14 @@ def _implied_points(font: TTFont, names: set[str]) -> int:
 
 
 def test_ttf_extrema_metrics_and_implied_points(fonts_dir: Path, tmp_path: Path) -> None:
-    slanted = _slanted_ttf(fonts_dir / "IBMPlexSans-Regular.ttf", tmp_path / "slanted.ttf")
+    slanted = slanted_ttf(fonts_dir / "IBMPlexSans-Regular.ttf", tmp_path / "slanted.ttf")
     before = TTFont(slanted)
-    assert _missing_extrema(before) > 1000
+    assert missing_extrema(before) > 1000
     with Font(slanted) as font:
         modified = font.add_extremes()
         font.save(tmp_path / "out.ttf")
     after = TTFont(tmp_path / "out.ttf")
-    assert _missing_extrema(after) == 0
+    assert missing_extrema(after) == 0
     # No glyph moves: the lsb follows the new xMin, composite glyphs included.
     assert _outline_offsets(after) == _outline_offsets(before)
     # Curves without missing extrema keep their implied on-curve points.
@@ -128,12 +73,12 @@ def test_ttf_hinting(fonts_dir: Path, keep_hinting: bool, other_glyph_hinted: bo
 
 
 def test_otf_extrema(fonts_dir: Path, tmp_path: Path) -> None:
-    slanted = _slanted_otf(fonts_dir / "IBMPlexSans-Regular.otf", tmp_path / "slanted.otf")
-    assert _missing_extrema(TTFont(slanted)) > 1000
+    slanted = slanted_otf(fonts_dir / "IBMPlexSans-Regular.otf", tmp_path / "slanted.otf")
+    assert missing_extrema(TTFont(slanted)) > 1000
     with Font(slanted) as font:
         result = get_operation("font.add-extremes")(font, keep_hinting=False)
         assert result.modified
-        assert _missing_extrema(font.ttfont) == 0
+        assert missing_extrema(font.ttfont) == 0
 
 
 def test_well_formed_fonts_unchanged(fonts_dir: Path) -> None:

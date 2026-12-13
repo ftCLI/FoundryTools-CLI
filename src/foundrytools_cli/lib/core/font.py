@@ -921,6 +921,13 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         """
         return glyphs.add_extremes(self, remove_hinting=remove_hinting, tolerance=tolerance)
 
+    def simplify_contours(self, tolerance: float = 1, remove_hinting: bool = True) -> set[str]:
+        """
+        Simplify the contours, keeping extrema and corners. See
+        :func:`foundrytools_cli.lib.core.glyphs.simplify_contours`.
+        """
+        return glyphs.simplify_contours(self, tolerance=tolerance, remove_hinting=remove_hinting)
+
     def remove_glyphs(
         self,
         glyph_names_to_remove: set[str] | None = None,

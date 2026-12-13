@@ -32,6 +32,7 @@ def test_old_import_paths_still_work() -> None:
         ("get_glyph_bounds_many", glyphs),
         ("correct_contours", glyphs),
         ("add_extremes", glyphs),
+        ("simplify_contours", glyphs),
         ("remove_glyphs", glyphs),
         ("remove_unused_glyphs", glyphs),
         ("rename_glyph", glyphs),
