@@ -15,6 +15,16 @@ Library APIs added in 3.1.0 for a planned desktop app, which is no longer planne
   `afdko_tools.CREATE_NO_WINDOW`; the AFDKO tools are no longer looked for in a PyInstaller bundle.
 - The `should_stop` parameter of `batch.run_batch` and `BatchResult.cancelled`.
 
+`ftcli assistant commit` now links the regular (400) and bold (700) weights by default, as if
+`-ls 400 700` were given. The regular weight gets the family name alone in nameID 1 (`My Font`, not
+`My Font Regular`), and the bold weight joins its family with the bold flag and `Bold`/`Bold Italic`
+in nameID 2; nameID 16/17 are then removed where they equal nameID 1/2. The other weights are
+unchanged. `-ls` still links another pair (`-ls 300 600`); the new `--no-linked-styles` gives the
+previous names. In the library, `NamingOptions.linked_styles` defaults to the new
+`DEFAULT_LINKED_STYLES` (`(400, 700)`), and `None` links no weights. An `assistant_options.json`
+saved by an earlier version without `-ls` holds `"linked_styles": null`, so it keeps linking no
+weights.
+
 ### Changes
 
 - New `font simplify-contours`: merges adjacent smooth curve segments when the result deviates from

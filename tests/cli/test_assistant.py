@@ -101,9 +101,18 @@ def test_ui_recalc_and_commit(family_dir: Path) -> None:
         assert font.t_os_2.width_class == 3
         assert font.t_cff_.table.cff.fontNames == ["MyFamCondensed-Black"]
     with Font(family_dir / "MyFam-BoldItalic.ttf") as font:
-        assert font.t_name.get_debug_name(17) == "Bold Italic"
+        # 400 and 700 are linked by default: Bold Italic goes to nameID 2, nameID 17 is removed.
+        assert font.t_name.get_debug_name(1) == "My Fam"
+        assert font.t_name.get_debug_name(2) == "Bold Italic"
+        assert font.t_name.table.getDebugName(17) is None
+        assert font.flags.is_italic and font.flags.is_bold
+
+    invoke("commit", str(family_dir), "--no-linked-styles")
+    with Font(family_dir / "MyFam-BoldItalic.ttf") as font:
+        assert font.t_name.get_debug_name(1) == "My Fam Bold"
         assert font.t_name.get_debug_name(2) == "Italic"
-        assert font.flags.is_italic
+        assert font.t_name.get_debug_name(17) == "Bold Italic"
+        assert not font.flags.is_bold
 
 
 def test_ui_styles_mapping_editor(family_dir: Path) -> None:
@@ -176,6 +185,39 @@ def test_commit_save_options(family_dir: Path, log: list[str]) -> None:
     assert project.load_options() == saved  # not saved again
 
 
+def test_no_linked_styles_and_saved_options(family_dir: Path) -> None:
+    invoke("init", str(family_dir))
+    # Both fonts are IBM Plex Sans Regular: commit only one, or their names collide.
+    data = family_dir / "ftCLI_files" / "fonts_data.json"
+    rows = read_fonts_data(data)
+    rows[1].selected = False
+    write_fonts_data(data, rows)
+    invoke("commit", str(family_dir), "--no-linked-styles", "--save-options")
+    from foundrytools_cli.lib.assistant.session import AssistantProject
+
+    project = AssistantProject(family_dir)
+    saved = project.load_options()
+    assert saved is not None and saved.linked_styles is None
+    # The saved "no linked styles" applies when neither option is given...
+    invoke("commit", str(family_dir))
+    with Font(family_dir / "MyFam-BoldItalic.ttf") as font:
+        assert font.t_name.get_debug_name(1) == "IBM Plex Sans Regular"
+        assert not font.flags.is_bold
+    # ...and -ls wins over it (the rows of init have weight 400).
+    invoke("commit", str(family_dir), "-ls", "300", "400")
+    with Font(family_dir / "MyFam-BoldItalic.ttf") as font:
+        assert font.flags.is_bold
+
+
+def test_linked_styles_options_exclude_each_other(family_dir: Path) -> None:
+    invoke("init", str(family_dir))
+    result = CliRunner().invoke(
+        cli, ["assistant", "commit", str(family_dir), "-ls", "300", "600", "--no-linked-styles"]
+    )
+    assert result.exit_code != 0
+    assert "cannot be used together" in result.output
+
+
 def test_commit_bad_options_file(family_dir: Path) -> None:
     invoke("init", str(family_dir))
     (family_dir / "ftCLI_files" / "assistant_options.json").write_text("{", encoding="utf-8")
@@ -210,7 +252,7 @@ def test_commit_reads_legacy_csv(family_dir: Path, log: list[str]) -> None:
     assert any("CSV format of earlier versions" in m for m in log)
     assert not (legacy.parent / "fonts_data.json").exists()  # commit doesn't convert
     with Font(family_dir / "MyFam-BoldItalic.ttf") as font:
-        assert font.t_name.get_debug_name(1) == "Legacy Fam Regular"
+        assert font.t_name.get_debug_name(1) == "Legacy Fam"
 
 
 def test_init_converts_legacy_csv(family_dir: Path) -> None:

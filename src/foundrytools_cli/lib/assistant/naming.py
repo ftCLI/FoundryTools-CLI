@@ -29,6 +29,10 @@ AUTO_SHORTEN_ORDER = (SLOPE, WEIGHT, OPTICAL, WIDTH)
 _PS_REMOVED = set("[](){}<>/%") | set(".,:;-")
 
 
+#: The weights linked as regular and bold when no other pair is chosen.
+DEFAULT_LINKED_STYLES: tuple[int, int] = (400, 700)
+
+
 @dataclass
 class NamingOptions:  # pylint: disable=too-many-instance-attributes
     """Options for building names. They mirror the options of ``ftcli assistant commit``."""
@@ -39,7 +43,8 @@ class NamingOptions:  # pylint: disable=too-many-instance-attributes
     keep_weight_elidable: bool = False
     optical_elidable: str = "Text"
     keep_optical_elidable: bool = False
-    linked_styles: tuple[int, int] | None = None
+    #: The regular and bold weights linked in one family; ``None`` links none.
+    linked_styles: tuple[int, int] | None = DEFAULT_LINKED_STYLES
     exclude_name_ids: set[int] = field(default_factory=set)
     shorten_width: set[int] = field(default_factory=set)
     shorten_weight: set[int] = field(default_factory=set)

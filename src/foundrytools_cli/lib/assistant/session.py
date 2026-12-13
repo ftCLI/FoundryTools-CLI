@@ -78,7 +78,8 @@ def options_to_dict(options: NamingOptions) -> dict[str, Any]:
 def options_from_dict(data: dict[str, Any]) -> NamingOptions:
     """
     Return naming options from the values of :func:`options_to_dict`. Unknown keys are ignored
-    and missing keys take the default.
+    and missing keys take the default. ``"linked_styles": null`` links no weights, as it did
+    when it was written (before 3.4 it was the default).
 
     :raises AssistantOptionsError: If a value has the wrong type.
     """
@@ -124,7 +125,7 @@ def commit_row(font: Font, row: FontRow, options: NamingOptions) -> CommitResult
         action = "set" if name_set.is_bold else "cleared"
         warnings.append(
             f"is_bold is {str(row.is_bold).lower()} in the fonts data, but the bold flag is "
-            f"set only with --linked-styles: bold flag {action}"
+            f"set only for the bold weight of --linked-styles: bold flag {action}"
         )
     warnings.extend(name_set.warnings)
     return CommitResult(modified=modified, name_set=name_set, warnings=warnings)
