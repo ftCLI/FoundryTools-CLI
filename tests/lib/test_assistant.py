@@ -541,3 +541,20 @@ def test_commit_wws_bit(fixture: str, request: pytest.FixtureRequest) -> None:
         # The regular weight is linked by default: nameID 16 equals nameID 1 and is removed.
         assert font.t_name.get_debug_name(1) == "Tribune Caption"
         assert font.t_name.table.getDebugName(16) is None
+
+
+@pytest.mark.parametrize("oblique", [False, True])
+def test_commit_os2_version_3(fonts_dir: Path, tmp_path: Path, oblique: bool) -> None:
+    # fsSelection bit 9 doesn't exist before OS/2 version 4: commit must not fail on it.
+    path = tmp_path / "SourceSans3-Regular.otf"
+    shutil.copy(fonts_dir / "SourceSans3-Regular.otf", path)
+    with Font(path) as font:
+        assert font.t_os_2.version == 3
+        row = row_from_font(font, MAPPING, path.parent)
+        row.family_name = "Version Three"
+        row.set_oblique(oblique, MAPPING)
+        modified, name_set = assistant_commit.run(font, row, NamingOptions())
+        assert modified
+        assert font.t_name.get_debug_name(1) == "Version Three"
+        assert font.t_os_2.fs_selection.italic is oblique
+        assert any("oblique bit" in w for w in name_set.warnings) is oblique
