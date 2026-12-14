@@ -9,16 +9,12 @@ from collections.abc import Iterable
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
-import defcon
-from cffsubr import desubroutinize as _desubroutinize
-from cffsubr import subroutinize as _subroutinize
 from fontTools.misc.roundTools import otRound
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.statisticsPen import StatisticsPen
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
-from ufo2ft.postProcessor import PostProcessor
 
 from foundrytools_cli.lib.constants import T_CMAP
 from foundrytools_cli.lib.core.errors import FontError
@@ -564,6 +560,8 @@ def _apply_rename_map(font: "Font", rename_map: dict[str, str]) -> bool:
     has_cmap = T_CMAP in font.ttfont
     if has_cmap:
         cmap_table = font.t_cmap
+    from ufo2ft.postProcessor import PostProcessor
+
     PostProcessor.rename_glyphs(otf=font.ttfont, rename_map=rename_map)
     if has_cmap:
         cmap_table.rename_glyphs(rename_map)
@@ -639,6 +637,8 @@ def store_glyph_names(font: "Font") -> bool:
     if "post" not in font.ttfont:
         raise KeyError("The font has no post table")
     font.ttfont.getGlyphOrder()  # names derived while the table is still format 3
+    from ufo2ft.postProcessor import PostProcessor
+
     PostProcessor.set_post_table_format(font.ttfont, 2.0)
     font.mark_modified()
     return True
@@ -810,6 +810,8 @@ def sort_glyphs(
     # changes not yet saved are taken into account and fonts without a file can be sorted.
     old_glyph_order = font.ttfont.getGlyphOrder()
     codepoints = font.t_cmap.get_glyph_codepoints() if T_CMAP in font.ttfont else {}
+    import defcon
+
     ufo = defcon.Font()
     for glyph_name in old_glyph_order:
         ufo.newGlyph(glyph_name).unicodes = codepoints.get(glyph_name, [])
@@ -849,6 +851,8 @@ def subroutinize(font: "Font") -> bool:
         raise NotImplementedError("Not a PostScript font.")
 
     with restore_flavor(font.ttfont):
+        from cffsubr import subroutinize as _subroutinize
+
         _subroutinize(font.ttfont)
         return True
 
@@ -867,5 +871,7 @@ def desubroutinize(font: "Font") -> bool:
         raise NotImplementedError("Not a PostScript font.")
 
     with restore_flavor(font.ttfont):
+        from cffsubr import desubroutinize as _desubroutinize
+
         _desubroutinize(font.ttfont)
         return True

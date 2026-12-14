@@ -136,7 +136,7 @@ def test_autohint_failure_restores_flavor(ttf_path: Path, monkeypatch: pytest.Mo
     def boom(**kwargs: object) -> bytes:
         raise RuntimeError("no hinter")
 
-    monkeypatch.setattr(ttf_autohint, "ttfautohint", boom)
+    monkeypatch.setattr("ttfautohint.ttfautohint", boom)
     with Font(ttf_path) as font:
         font.to_woff()
         with pytest.raises(ttf_autohint.TTFAutohintError):

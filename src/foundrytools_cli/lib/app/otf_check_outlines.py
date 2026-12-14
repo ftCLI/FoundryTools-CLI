@@ -1,7 +1,6 @@
 import shutil
 import tempfile
 
-from afdko import checkoutlinesufo
 from fontTools.pens.recordingPen import RecordingPen
 
 from foundrytools_cli.lib import Font
@@ -40,6 +39,9 @@ def run(font: Font, drop_hinting_data: bool = False) -> bool:
 
     if not font.is_ps:
         raise CheckOutlinesError("Not a PostScript font.")
+    # afdko is imported here, not at module level: it is needed only when checking.
+    from afdko import checkoutlinesufo
+
     ensure_afdko_on_path()
 
     # The checked font replaces font.ttfont: its flavor is set back at the end.

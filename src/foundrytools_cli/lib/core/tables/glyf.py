@@ -9,9 +9,6 @@ from foundrytools_cli.lib.constants import T_FPGM, T_GLYF
 from foundrytools_cli.lib.core.tables.default import DefaultTbl
 from foundrytools_cli.lib.outlines.components import flatten_nested_components
 from foundrytools_cli.lib.outlines.extremes import add_extremes_to_glyf
-from foundrytools_cli.lib.outlines.overlaps import set_overlap_flags
-from foundrytools_cli.lib.outlines.pathops import correct_glyf_contours
-from foundrytools_cli.lib.outlines.simplify_contours import simplify_glyf_contours
 
 
 class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
@@ -60,6 +57,8 @@ class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         :return: A set of glyph names that were modified.
         :rtype: set[str]
         """
+        from foundrytools_cli.lib.outlines.pathops import correct_glyf_contours
+
         fixed_glyphs = correct_glyf_contours(
             font=self.ttfont,
             remove_hinting=remove_hinting,
@@ -104,6 +103,8 @@ class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         :return: A set of glyph names that were modified.
         :rtype: set[str]
         """
+        from foundrytools_cli.lib.outlines.simplify_contours import simplify_glyf_contours
+
         modified_glyphs = simplify_glyf_contours(
             self.ttfont, tolerance=tolerance, remove_hinting=remove_hinting
         )
@@ -146,6 +147,8 @@ class GlyfTable(DefaultTbl):  # pylint: disable=too-few-public-methods
         :return: The glyphs where the flag was set, and the glyphs where it was cleared.
         :rtype: tuple[set[str], set[str]]
         """
+        from foundrytools_cli.lib.outlines.overlaps import set_overlap_flags
+
         flag_set, flag_cleared = set_overlap_flags(
             self.ttfont, set_missing=set_missing, clear_unneeded=clear_unneeded
         )

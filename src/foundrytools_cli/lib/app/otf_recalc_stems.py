@@ -26,23 +26,26 @@ The stems are measured with the stem report of ``afdko.otfautohint`` (the ``stem
 The module relies on the `afdko.otfautohint` library for font parsing and stem extraction.
 """
 
+from __future__ import annotations
+
 import logging
 import math
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from afdko.otfautohint.__main__ import ReportOptions, _validate_path, get_stemhist_options
-from afdko.otfautohint.autohint import FontInstance, fontWrapper, openFont
-from afdko.otfautohint.hinter import glyphHinter
-from afdko.otfautohint.report import Report
 from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 
 from foundrytools_cli.lib.constants import T_CFF
 from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
+
+if TYPE_CHECKING:
+    # afdko is imported in the functions that use it: it is needed only when measuring stems.
+    from afdko.otfautohint.__main__ import ReportOptions
+    from afdko.otfautohint.report import Report
 
 __all__ = ["StemGroup", "StemsResult", "run"]
 
@@ -96,6 +99,15 @@ SNAP_V_CODEPOINTS = frozenset(map(ord, SNAP_V_CHARS))
 def _get_report(
     file_path: Path, glyph_list: list[str] | None, report_all_stems: bool = False
 ) -> tuple[Report, ReportOptions]:
+    from afdko.otfautohint.__main__ import (
+        ReportOptions,
+        _validate_path,
+        get_stemhist_options,
+    )
+    from afdko.otfautohint.autohint import FontInstance, fontWrapper, openFont
+    from afdko.otfautohint.hinter import glyphHinter
+    from afdko.otfautohint.report import Report
+
     file_path = _validate_path(file_path)
     _, parsed_args = get_stemhist_options(args=[file_path])
     options = ReportOptions(parsed_args)
@@ -129,6 +141,8 @@ def _get_stem_lists(
     The counts of a report are aggregated across glyphs, so they must be rebuilt from the
     per-glyph data to restrict them to a sample.
     """
+    from afdko.otfautohint.report import Report
+
     sub_report = Report()
     sub_report.glyphs = {
         name: glyph
