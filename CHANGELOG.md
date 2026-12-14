@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Improvements
+
+- Faster start: about 100 ms less for every `ftcli` command and for `import foundrytools_cli.lib`
+  (`ftcli --help` 417 -> 317 ms, `import foundrytools_cli.lib` 279 -> 178 ms). afdko,
+  ttfautohint, defcon, ufo2ft, cffsubr and skia-pathops are now imported only by the functions that
+  use them. A test checks that importing the library and the command line loads none of them.
+
 ## 3.4.1
 
 ### Bug fixes

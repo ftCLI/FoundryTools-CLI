@@ -32,7 +32,6 @@ from foundrytools_cli.lib.app.var2static import run as var2static
 from foundrytools_cli.lib.constants import T_CFF, T_DSIG, WOFF2_FLAVOR, WOFF_FLAVOR
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.outlines.otf_builder import build_otf
-from foundrytools_cli.lib.outlines.qu2cu import quadratics_to_cubics_2
 from foundrytools_cli.lib.utils.afdko_tools import run_afdko_tool
 from foundrytools_cli.lib.utils.css_builder import (
     WIDTH_CLASS_STRETCH,
@@ -221,6 +220,8 @@ def ttf_to_otf_tx(
         # The other tables of the OTF are built from the TrueType font: its CFF table is then
         # replaced with the one written by tx.
         _log(on_log, "INFO", "Building OTF...")
+        from foundrytools_cli.lib.outlines.qu2cu import quadratics_to_cubics_2
+
         with TTFont(source, recalcBBoxes=False, recalcTimestamp=False) as otf:
             build_otf(font=otf, charstrings_dict=quadratics_to_cubics_2(font=otf))
             buffer = BytesIO()

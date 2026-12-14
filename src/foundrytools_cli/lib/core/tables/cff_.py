@@ -14,8 +14,6 @@ from fontTools.ttLib.tables.C_F_F_ import table_C_F_F_
 from foundrytools_cli.lib.constants import T_CFF
 from foundrytools_cli.lib.core.tables.default import DefaultTbl
 from foundrytools_cli.lib.outlines.extremes import add_extremes_to_cff
-from foundrytools_cli.lib.outlines.pathops import correct_cff_contours
-from foundrytools_cli.lib.outlines.simplify_contours import simplify_cff_contours
 
 HINTING_ATTRS = (
     "BlueValues",
@@ -403,6 +401,8 @@ class CFFTable(DefaultTbl):
         :return: A set of glyph names that were modified.
         :rtype: set[str]
         """
+        from foundrytools_cli.lib.outlines.pathops import correct_cff_contours
+
         fixed_glyphs = correct_cff_contours(
             font=self.ttfont,
             remove_hinting=remove_hinting,
@@ -472,6 +472,8 @@ class CFFTable(DefaultTbl):
         :return: A set of glyph names that were modified.
         :rtype: set[str]
         """
+        from foundrytools_cli.lib.outlines.simplify_contours import simplify_cff_contours
+
         modified_glyphs = simplify_cff_contours(
             font=self.ttfont,
             tolerance=tolerance,

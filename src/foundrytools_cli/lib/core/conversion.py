@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 from foundrytools_cli.lib import constants as const
 from foundrytools_cli.lib.core.errors import FontConversionError
 from foundrytools_cli.lib.outlines.otf_builder import build_otf
-from foundrytools_cli.lib.outlines.qu2cu import quadratics_to_cubics
 from foundrytools_cli.lib.outlines.ttf_builder import build_ttf
 
 if TYPE_CHECKING:
@@ -144,6 +143,8 @@ def to_otf(
     ensure_postscript_name(font)
     ensure_notdef_first(font)
     font.t_glyf.decompose_all()
+
+    from foundrytools_cli.lib.outlines.qu2cu import quadratics_to_cubics
 
     charstrings = quadratics_to_cubics(
         font=font.ttfont,
