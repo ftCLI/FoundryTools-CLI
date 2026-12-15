@@ -9,6 +9,16 @@ class FixItalicAngleError(Exception):
     """Raised when an error occurs while fixing the italic angle of a font."""
 
 
+#: Two angles (degrees) are the same when they differ by no more than this. Comparing the angles
+#: rounded to integers flipped at the .5 boundaries: a caret of 259/1000 (-14.52°) against a
+#: calculated -14.49° gave -15 and -14, so the same values were "fixed" again on every run.
+ANGLE_TOLERANCE = 0.5
+
+
+def _same_angle(a: float, b: float) -> bool:
+    return abs(a - b) <= ANGLE_TOLERANCE
+
+
 def run(
     font: Font, min_slant: float = 2.0, italic: bool = True, oblique: bool = False
 ) -> dict[str, dict[str, Any]]:
@@ -71,7 +81,7 @@ def run(
         }
 
         # Check if the italic is correctly set in the ``post`` table.
-        italic_angle_check = otRound(post_italic_angle) == otRound(calculated_slant)
+        italic_angle_check = _same_angle(post_italic_angle, calculated_slant)
         if not italic_angle_check:
             font.t_post.italic_angle = calculated_slant
         result["italic_angle"] = {
@@ -81,7 +91,7 @@ def run(
         }
 
         # Check if the run/rise values are correctly set in the ``hhea`` table.
-        run_rise_check = otRound(run_rise_angle) == otRound(calculated_slant)
+        run_rise_check = _same_angle(run_rise_angle, calculated_slant)
         if not run_rise_check:
             font.t_hhea.caret_slope_run = calculated_run
             font.t_hhea.caret_slope_rise = calculated_rise
@@ -93,7 +103,7 @@ def run(
 
         if font.is_cff:
             cff_italic_angle = font.t_cff_.top_dict.ItalicAngle
-            cff_italic_angle_check = otRound(cff_italic_angle) == otRound(calculated_slant)
+            cff_italic_angle_check = _same_angle(cff_italic_angle, calculated_slant)
             if not cff_italic_angle_check:
                 font.t_cff_.top_dict.ItalicAngle = otRound(calculated_slant)
             result["cff_italic_angle"] = {

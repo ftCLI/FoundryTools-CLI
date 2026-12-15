@@ -9,6 +9,15 @@
   defcon, ufo2ft, cffsubr and skia-pathops are now imported only by the functions that use them. A
   test checks that importing the library and the command line loads none of them.
 
+### Bug fixes
+
+- `fix italic-angle` no longer changes fonts whose angles are already right. The `post`, `hhea`
+  caret and CFF angles were compared with the measured slant after rounding both to integers, so
+  values on the two sides of a .5 boundary never matched (a caret of 259/1000 is -14.52°, a measured
+  slant of -14.49° rounds to -14): the font was reported and saved again on every run, with the same
+  values. An angle now matches when it is within 0.5° of the measured slant, so an angle between
+  0.5° and 1° off, which rounding sometimes accepted, is now corrected.
+
 ## 3.4.1
 
 ### Bug fixes
