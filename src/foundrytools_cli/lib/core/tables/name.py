@@ -308,7 +308,7 @@ class NameTable(DefaultTbl):
         if name_ids_to_process:
             all_name_ids.intersection_update(name_ids_to_process)
         if name_ids_to_skip:
-            all_name_ids.difference(name_ids_to_skip)
+            all_name_ids.difference_update(name_ids_to_skip)
         return all_name_ids
 
     def filter_names(
