@@ -74,6 +74,16 @@ def test_find_replace_warns_on_cff_name_mismatch(fonts_dir: Path) -> None:
         assert font.postscript_name_mismatch() is None
 
 
+def test_find_replace_skips_the_name_ids_to_skip(fonts_dir: Path) -> None:
+    with Font(fonts_dir / "IBMPlexSans-Regular.ttf") as font:
+        family = font.ttfont["name"].getDebugName(1)
+        get_operation("name.find-replace")(
+            font, old_string="Plex", new_string="Flex", skip_name_ids=[1]
+        )
+        assert font.ttfont["name"].getDebugName(1) == family
+        assert "Flex" in font.ttfont["name"].getDebugName(4)
+
+
 def test_recipe_with_name_steps(fonts_dir: Path, tmp_path: Path) -> None:
     recipe_file = tmp_path / "recipe.json"
     recipe_file.write_text(

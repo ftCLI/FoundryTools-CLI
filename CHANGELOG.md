@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- `name find-replace -x/--skip-name-ids` had no effect: the name IDs to skip were taken out of a
+  copy of the list of IDs to process, which was then thrown away, so they were replaced too. Found
+  while building the name tab of FontThings.
+
 ## 3.4.3
 
 ### Bug fixes
