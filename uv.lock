@@ -849,7 +849,7 @@ woff = [
 
 [[package]]
 name = "foundrytools-cli"
-version = "3.4.2"
+version = "3.4.3"
 source = { editable = "." }
 dependencies = [
     { name = "afdko" },
