@@ -186,3 +186,29 @@ def test_cff_del_names_after_read(tmp_path: Path) -> None:
     out = tmp_path / "out.otf"
     font.save(out)
     assert getattr(Font(out).t_cff_.top_dict, "Notice", None) is None
+
+
+def test_reading_the_glyph_order_is_not_a_modification() -> None:
+    # A format 2 ``post`` table keeps its decompiled glyph names in ``glyphOrder`` until
+    # ``TTFont.getGlyphOrder()`` takes them and deletes the attribute. Reading the glyphs after the
+    # wrapper took its snapshot made ``post`` look modified, so a fix run after another one (for
+    # example ``fix monospace`` after ``fix italic-angle``) saved a font that had not changed.
+    font = Font(TTF)
+    assert font.ttfont[T_POST].formatType == 2.0
+    post = font.t_post
+    assert hasattr(post.table, "glyphOrder")
+    font.ttfont.getGlyphSet()
+    assert not hasattr(post.table, "glyphOrder")
+    assert not post.is_modified
+    post.fixed_pitch = True
+    assert post.is_modified
+
+
+@pytest.mark.parametrize("path", [OTF, TTF])
+def test_italic_angle_then_monospace_changes_nothing(path: Path) -> None:
+    from foundrytools_cli.lib.operations import get_operation
+
+    font = Font(path)
+    for op_id in ("fix.italic-angle", "fix.monospace"):
+        op = get_operation(op_id)
+        assert not op.run(font, **op.bind()).modified, op_id

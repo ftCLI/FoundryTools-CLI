@@ -9,6 +9,16 @@ from foundrytools_cli.lib.utils.bits_tools import update_bit
 T = TypeVar("T", bound=DefaultTable)
 
 
+#: Attributes left out of comparisons and change reports: caches that fontTools adds or drops.
+#: ``post`` keeps the glyph names it decompiled in ``glyphOrder`` until ``TTFont.getGlyphOrder()``
+#: takes them and deletes the attribute; the compiled table does not depend on it.
+_IGNORED_FIELDS = frozenset({"glyphOrder"})
+
+
+def _fields(obj: Any) -> dict[str, Any]:
+    return {k: v for k, v in vars(obj).items() if k not in _IGNORED_FIELDS}
+
+
 def deep_equal(a: Any, b: Any) -> bool:  # noqa: PLR0911
     """
     Compare two values structurally, without compiling anything.
@@ -35,7 +45,7 @@ def deep_equal(a: Any, b: Any) -> bool:  # noqa: PLR0911
     if isinstance(a, (str, bytes, int, float, bool, set, frozenset)):
         return bool(a == b)
     if hasattr(a, "__dict__"):
-        return deep_equal(vars(a), vars(b))
+        return deep_equal(_fields(a), _fields(b))
     return bool(a == b)
 
 
@@ -43,9 +53,6 @@ def deep_equal(a: Any, b: Any) -> bool:  # noqa: PLR0911
 MAX_CHANGES = 20
 
 _SCALARS = (str, bytes, int, float, bool, type(None))
-
-#: Attributes left out of change reports: caches that fontTools adds or drops (``post``).
-_IGNORED_FIELDS = frozenset({"glyphOrder"})
 
 
 def format_value(value: Any) -> str:
