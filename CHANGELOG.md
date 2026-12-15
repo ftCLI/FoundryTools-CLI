@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- TrueType fonts with a format 2 `post` table could be reported as modified, and saved, with no
+  change: fontTools drops the glyph names that `post` keeps after decompiling (its `glyphOrder`
+  attribute) once the glyph order is read, and the comparison counted that as a change. Seen with
+  `ftcli run` and in FontThings, where `fix monospace` after `fix italic-angle` saved IBM Plex Sans
+  unchanged. The comparison now leaves that attribute out, as the change reports already did.
+
 ## 3.4.2
 
 ### Improvements
