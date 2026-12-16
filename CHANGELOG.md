@@ -23,6 +23,10 @@
 
 ### Improvements
 
+- `os2 fsselection -us/--underscore` and `-ol/--outline` also set the matching bits of
+  `head.macStyle` (bit 2 Underline, bit 3 Outline), as `-bd` and `-it` already did for Bold and
+  Italic: the OpenType spec wants `macStyle` to agree with `fsSelection`. `fix fs-selection` copies
+  them from `fsSelection` too. Negative and strikeout have no `macStyle` bit.
 - `otf autohint` applies the `otf fix-hintmasks` fixes after hinting (`-no-fh/--no-fix-hintmasks` to
   turn them off). `afdko.otfautohint` produces both problems: on Source Sans 3 Regular it merges
   stems in 68 glyphs (`m`, `n`, `u`...) and restores the start hintmask in 27.

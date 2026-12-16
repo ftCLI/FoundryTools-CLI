@@ -1,7 +1,7 @@
 Usage: cli fix fs-selection [OPTIONS] INPUT_PATH
 
-  Fixes the style flags (Regular, Italic, Bold) in the ``OS/2.fsSelection`` field and in the
-  ``head.macStyle`` field.
+  Fixes the style flags (Regular, Italic, Bold, Underline, Outline) in the ``OS/2.fsSelection``
+  field and in the ``head.macStyle`` field.
 
   fontbakery check id: com.google.fonts/check/fsselection
 
@@ -12,7 +12,8 @@ Usage: cli fix fs-selection [OPTIONS] INPUT_PATH
   Fixing procedure:
 
   * Set the bold and italic bits of ``head.macStyle`` as in ``fsSelection``, which is the reference
-  (the OpenType Sanitizer, used by browsers, does the same).
+  (the OpenType Sanitizer, used by browsers, does the same), and the underline and outline bits as
+  the underscore and outlined bits of ``fsSelection``.
 
   * If the font is not bold or italic, set the regular bit; if it is bold or italic, clear it.
 

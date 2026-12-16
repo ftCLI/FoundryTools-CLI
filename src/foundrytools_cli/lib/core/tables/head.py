@@ -8,6 +8,8 @@ from foundrytools_cli.lib.utils.bits_tools import is_nth_bit_set
 
 BOLD_BIT = 0
 ITALIC_BIT = 1
+UNDERLINE_BIT = 2
+OUTLINE_BIT = 3
 
 
 class MacStyle:
@@ -56,6 +58,38 @@ class MacStyle:
     def italic(self, value: bool) -> None:
         """Sets the bit 1 (ITALIC_BIT) in the ``head.macStyle`` field."""
         self.head_table.set_bit(field_name="macStyle", pos=ITALIC_BIT, value=value)
+
+    @property
+    def underline(self) -> bool:
+        """
+        A property with getter and setter for bit 2 (UNDERLINE) in the ``macStyle`` field of the
+        ``head`` table, the counterpart of ``OS/2.fsSelection`` bit 1 (UNDERSCORE).
+
+        :return: True if bit 2 is set, False otherwise.
+        :rtype: bool
+        """
+        return is_nth_bit_set(self.head_table.table.macStyle, UNDERLINE_BIT)
+
+    @underline.setter
+    def underline(self, value: bool) -> None:
+        """Sets the bit 2 (UNDERLINE_BIT) in the ``head.macStyle`` field."""
+        self.head_table.set_bit(field_name="macStyle", pos=UNDERLINE_BIT, value=value)
+
+    @property
+    def outline(self) -> bool:
+        """
+        A property with getter and setter for bit 3 (OUTLINE) in the ``macStyle`` field of the
+        ``head`` table, the counterpart of ``OS/2.fsSelection`` bit 3 (OUTLINED).
+
+        :return: True if bit 3 is set, False otherwise.
+        :rtype: bool
+        """
+        return is_nth_bit_set(self.head_table.table.macStyle, OUTLINE_BIT)
+
+    @outline.setter
+    def outline(self, value: bool) -> None:
+        """Sets the bit 3 (OUTLINE_BIT) in the ``head.macStyle`` field."""
+        self.head_table.set_bit(field_name="macStyle", pos=OUTLINE_BIT, value=value)
 
 
 class HeadTable(DefaultTbl):

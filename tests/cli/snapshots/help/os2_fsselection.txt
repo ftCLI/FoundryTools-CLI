@@ -12,7 +12,9 @@ Options:
   -us, --underscore / -no-us, --no-underscore
                                   Sets or clears the ``OS/2.fsSelection`` bit 1 (UNDERSCORE).
 
-                                  Set to indicate that the font glyphs are underscored.
+                                  Set to indicate that the font glyphs are underscored. The bit 2
+                                  (UNDERLINE) of the ``macStyle`` field in the ``head`` table will
+                                  be set to the same value.
   -ng, --negative / -no-ng, --no-negative
                                   Sets or clears the ``OS/2.fsSelection`` bit 2 (NEGATIVE).
 
@@ -21,7 +23,9 @@ Options:
   -ol, --outline / -no-ol, --no-outline
                                   Sets or clears the ``OS/2.fsSelection`` bit 3 (OUTLINE).
 
-                                  Set this bit when the font has outline glyphs.
+                                  Set this bit when the font has outline glyphs. The bit 3 (OUTLINE)
+                                  of the ``macStyle`` field in the ``head`` table will be set to the
+                                  same value.
   -so, --strikeout / -no-so, --no-strikeout
                                   Sets or clears the ``OS/2.fsSelection`` bit 4 (STRIKEOUT).
 

@@ -60,6 +60,21 @@ def test_tristate_flags(fonts_dir: Path) -> None:
         assert font.t_os_2.fs_selection.underscore is False  # left as it was
 
 
+def test_underscore_and_outline_set_mac_style_too(fonts_dir: Path) -> None:
+    fs_selection = get_operation("os2.fsselection")
+    with Font(fonts_dir / "IBMPlexSans-Regular.ttf") as font:
+        mac_style = font.t_head.mac_style
+        assert fs_selection(font, underscore=True, outline=True).modified
+        assert font.t_os_2.fs_selection.underscore and font.t_os_2.fs_selection.outlined
+        assert mac_style.underline and mac_style.outline
+        assert font.ttfont["head"].macStyle == 0b1100
+        fs_selection(font, underscore=False)
+        assert not mac_style.underline and mac_style.outline
+        # Negative and strikeout have no counterpart in macStyle.
+        fs_selection(font, negative=True, strikeout=True, outline=False)
+        assert font.ttfont["head"].macStyle == 0
+
+
 def test_heights_and_messages(fonts_dir: Path) -> None:
     with Font(fonts_dir / "IBMPlexSans-Regular.ttf") as font:
         result = get_operation("os2.recalc-x-height")(font, glyph_name="H")
