@@ -407,9 +407,9 @@ def _inline(charstring: Any) -> list[Any]:
 
     def expand(program: list[Any]) -> list[Any]:
         out: list[Any] = []
-        for token in program:
-            if token in ("callsubr", "callgsubr"):
-                subrs = local if token == "callsubr" else global_subrs
+        for item in program:
+            if item in ("callsubr", "callgsubr"):
+                subrs = {"callsubr": local, "callgsubr": global_subrs}[item]
                 index = out.pop() + bias(subrs)
                 sub = subrs[index]
                 sub.decompile()
@@ -420,7 +420,7 @@ def _inline(charstring: Any) -> list[Any]:
                 if body and body[-1] == "endchar":
                     return out
             else:
-                out.append(token)
+                out.append(item)
         return out
 
     return expand(charstring.program)
