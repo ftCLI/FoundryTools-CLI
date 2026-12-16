@@ -104,7 +104,6 @@ def test_run_on_autohinted_font(fonts_dir: Path) -> None:
         allow_no_blues=False,
         decimal=False,
         no_flex=False,
-        no_hint_sub=False,
         fix_hintmasks=True,
         subroutinize=False,
     )

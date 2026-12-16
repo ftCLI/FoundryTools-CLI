@@ -16,6 +16,11 @@
 
   The outlines are not changed. Useful for fonts hinted by other tools, such as FontLab.
 
+### Removed
+
+- `otf autohint -nh/--no-hint-sub`: it had no effect, because `afdko.otfautohint` never reads the
+  option (in 4.0.3 and on afdko `develop`). Recipes that set `no_hint_sub` must drop it.
+
 ### Improvements
 
 - `otf autohint` applies the `otf fix-hintmasks` fixes after hinting (`-no-fh/--no-fix-hintmasks` to

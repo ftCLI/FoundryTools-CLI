@@ -78,13 +78,6 @@ _AUTOHINT_PARAMS = (
         help="Suppress generation of flex commands.",
     ),
     Param(
-        "no_hint_sub",
-        bool,
-        default=False,
-        flags=("-nh", "--no-hint-sub"),
-        help="Suppress hint substitution.",
-    ),
-    Param(
         "fix_hintmasks",
         bool,
         default=True,
@@ -109,7 +102,6 @@ def _autohint(  # noqa: PLR0913
     allow_no_blues: bool,
     decimal: bool,
     no_flex: bool,
-    no_hint_sub: bool,
     fix_hintmasks: bool,
     subroutinize: bool,
 ) -> OperationResult:
@@ -122,7 +114,6 @@ def _autohint(  # noqa: PLR0913
         "allowChanges": allow_changes,
         "allowNoBlues": allow_no_blues,
         "noFlex": no_flex,
-        "noHintSub": no_hint_sub,
         # otfautohint rounds the coordinates unless --decimal is passed.
         "roundCoords": not decimal,
     }
