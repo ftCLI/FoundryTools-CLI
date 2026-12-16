@@ -39,6 +39,20 @@ def test_fs_selection_copies_bold_and_italic_to_mac_style(tmp_path: Path) -> Non
     assert [m.text for m in result.messages] == ["head.macStyle"]
 
 
+def test_fs_selection_copies_underscore_and_outlined_to_mac_style(tmp_path: Path) -> None:
+    font = _font("IBMPlexSans-Regular.ttf", tmp_path)
+    os2, head = font.ttfont["OS/2"], font.ttfont["head"]
+    os2.fsSelection |= 1 << 1  # UNDERSCORE
+    head.macStyle = (1 << 3) | (1 << 4)  # OUTLINE, which fsSelection lacks, and SHADOW
+
+    result = get_operation("fix.fs-selection")(font)
+
+    assert result.modified
+    # Underline set, outline cleared; shadow has no fsSelection counterpart and is kept.
+    assert _reload(font)["head"].macStyle == (1 << 2) | (1 << 4)
+    assert [m.text for m in result.messages] == ["head.macStyle"]
+
+
 def test_fs_selection_clears_bits_undefined_for_the_table_version(tmp_path: Path) -> None:
     font = _font("IBMPlexSans-Regular.ttf", tmp_path)
     os2, head = font.ttfont["OS/2"], font.ttfont["head"]

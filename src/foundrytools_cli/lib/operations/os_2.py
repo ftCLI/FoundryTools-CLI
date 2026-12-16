@@ -210,7 +210,8 @@ _FSSELECTION_PARAMS = (
         help="""
         Sets or clears the ``OS/2.fsSelection`` bit 1 (UNDERSCORE).
 
-        Set to indicate that the font glyphs are underscored.
+        Set to indicate that the font glyphs are underscored. The bit 2 (UNDERLINE) of the
+        ``macStyle`` field in the ``head`` table will be set to the same value.
         """,
     ),
     Param(
@@ -230,7 +231,8 @@ _FSSELECTION_PARAMS = (
         help="""
         Sets or clears the ``OS/2.fsSelection`` bit 3 (OUTLINE).
 
-        Set this bit when the font has outline glyphs.
+        Set this bit when the font has outline glyphs. The bit 3 (OUTLINE) of the ``macStyle``
+        field in the ``head`` table will be set to the same value.
         """,
     ),
     Param(
@@ -591,6 +593,9 @@ def _set_attrs(font: Font, **values: int | str | None) -> OperationResult:
 _STYLE_FLAGS = {"italic": "is_italic", "bold": "is_bold", "oblique": "is_oblique"}
 # Parameters whose ``FsSelection`` attribute has another name.
 _FS_SELECTION_BITS = {"outline": "outlined"}
+# Parameters with a counterpart in ``head.macStyle``, which must agree with ``fsSelection``
+# (parameter -> ``MacStyle`` attribute).
+_MAC_STYLE_BITS = {"underscore": "underline", "outline": "outline"}
 
 
 def _fs_selection(font: Font, **values: bool | None) -> OperationResult:
@@ -608,6 +613,8 @@ def _fs_selection(font: Font, **values: bool | None) -> OperationResult:
             setattr(font.flags, _STYLE_FLAGS[name], value)
         else:
             setattr(font.t_os_2.fs_selection, _FS_SELECTION_BITS.get(name, name), value)
+            if name in _MAC_STYLE_BITS:
+                setattr(font.t_head.mac_style, _MAC_STYLE_BITS[name], value)
     # The style flags live in both OS/2 and head.
     return OperationResult(modified=font.is_modified)
 

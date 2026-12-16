@@ -129,10 +129,14 @@ def _empty_notdef(font: Font) -> OperationResult:
 register(Operation(id="fix.empty-notdef", run=_empty_notdef))
 
 
+#: The bits of ``head.macStyle`` copied from ``OS/2.fsSelection``: (macStyle bit, fsSelection bit).
+_MAC_STYLE_FROM_FS_SELECTION = ((0, 5), (1, 0), (2, 1), (3, 3))
+
+
 def _fs_selection(font: Font) -> OperationResult:
     """
-    Fixes the style flags (Regular, Italic, Bold) in the ``OS/2.fsSelection`` field and in the
-    ``head.macStyle`` field.
+    Fixes the style flags (Regular, Italic, Bold, Underline, Outline) in the ``OS/2.fsSelection``
+    field and in the ``head.macStyle`` field.
 
     fontbakery check id: com.google.fonts/check/fsselection
 
@@ -143,7 +147,8 @@ def _fs_selection(font: Font) -> OperationResult:
     Fixing procedure:
 
     * Set the bold and italic bits of ``head.macStyle`` as in ``fsSelection``, which is the
-      reference (the OpenType Sanitizer, used by browsers, does the same).
+      reference (the OpenType Sanitizer, used by browsers, does the same), and the underline and
+      outline bits as the underscore and outlined bits of ``fsSelection``.
     * If the font is not bold or italic, set the regular bit; if it is bold or italic, clear it.
     * Clear the ``fsSelection`` bits 8 and 9 (WWS, OBLIQUE) when the ``OS/2`` table is older than
       version 4, which defines them, and the reserved bits 10-15.
@@ -154,9 +159,11 @@ def _fs_selection(font: Font) -> OperationResult:
     head = font.t_head.table
     old_fs_selection, old_mac_style = os2.fsSelection, head.macStyle
 
-    # macStyle bit 0 = bold (fsSelection bit 5), bit 1 = italic (fsSelection bit 0).
-    mac_style = head.macStyle & ~0b11
-    mac_style |= (1 if os2.fsSelection & (1 << 5) else 0) | (2 if os2.fsSelection & 1 else 0)
+    # macStyle bit (fsSelection bit): 0 bold (5), 1 italic (0), 2 underline (1), 3 outline (3).
+    mac_style = head.macStyle & ~0b1111
+    for mac_bit, fs_bit in _MAC_STYLE_FROM_FS_SELECTION:
+        if os2.fsSelection & (1 << fs_bit):
+            mac_style |= 1 << mac_bit
     head.macStyle = mac_style & 0x7F
 
     flags = font.flags
