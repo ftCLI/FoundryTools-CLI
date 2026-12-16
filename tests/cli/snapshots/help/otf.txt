@@ -10,6 +10,7 @@ Commands:
   check-outlines     Check the outlines of OpenType-PS fonts with ``afdko.checkoutlinesufo``.
   dehint             Dehint OpenType-PS fonts.
   desubr             Desubroutinize OpenType-PS fonts with ``cffsubr``.
+  fix-hintmasks      Fix the hint replacement of hinted OpenType-PS fonts.
   recalc-stems       Recalculate the hinting stems of OpenType-PS fonts.
   recalc-zones       Recalculate the hinting zones (BlueValues and OtherBlues) of OpenType-PS...
   round-coordinates  Round the coordinates of OpenType-PS fonts.

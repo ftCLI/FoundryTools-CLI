@@ -25,6 +25,7 @@ def test_catalog() -> None:
         "otf.check-outlines",
         "otf.dehint",
         "otf.desubr",
+        "otf.fix-hintmasks",
         "otf.round-coordinates",
         "otf.subr",
     ]

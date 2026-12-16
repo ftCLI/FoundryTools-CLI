@@ -9,6 +9,10 @@ Options:
                                   integers (as in ``otfautohint``).
   -nf, --no-flex                  Suppress generation of flex commands.
   -nh, --no-hint-sub              Suppress hint substitution.
+  -fh, --fix-hintmasks / -no-fh, --no-fix-hintmasks
+                                  After hinting, merge near-identical overlapping stems and restore
+                                  the start hintmask before the last segment of a contour (see ``otf
+                                  fix-hintmasks``).  [default: fh]
   -subr, --subroutinize / -no-subr, --no-subroutinize
                                   Subroutinize the font with ``cffsubr`` after processing.
                                   [default: subr]

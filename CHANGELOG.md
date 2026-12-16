@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- `otf fix-hintmasks`: fixes two hint replacement problems of hinted OpenType-PS fonts, which cause
+  kinks and one-pixel steps on rasterizers that apply the hints in both directions (Windows):
+  - near-identical overlapping stems, that autohinters put on slightly tapered stems (a right stem
+    386-454 at the bottom and 386-458 at the top gets two stem hints, and the hints switch between
+    them in the middle of the contour), are merged into one stem when all their edges are within
+    `-t/--tolerance` units per 1000 units per em (default 10);
+  - when the last segment of a contour ends on its start point under a hintmask that places that
+    point with a different stem, the start hintmask is restored before that segment.
+
+  The outlines are not changed. Useful for fonts hinted by other tools, such as FontLab.
+
+### Improvements
+
+- `otf autohint` applies the `otf fix-hintmasks` fixes after hinting (`-no-fh/--no-fix-hintmasks`
+  to turn them off). `afdko.otfautohint` produces both problems: on Source Sans 3 Regular it merges
+  stems in 68 glyphs (`m`, `n`, `u`...) and restores the start hintmask in 27.
+
 ## 3.4.4
 
 ### Bug fixes

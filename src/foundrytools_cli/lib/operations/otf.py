@@ -6,6 +6,8 @@ from foundrytools_cli.lib.app.otf_autohint import OTFAutohintError
 from foundrytools_cli.lib.app.otf_autohint import run as otf_autohint
 from foundrytools_cli.lib.app.otf_check_outlines import run as otf_check_outlines
 from foundrytools_cli.lib.app.otf_dehint import run as otf_dehint
+from foundrytools_cli.lib.app.otf_fix_hintmasks import DEFAULT_TOLERANCE, FixHintmasksResult
+from foundrytools_cli.lib.app.otf_fix_hintmasks import run as otf_fix_hintmasks
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationResult, Param, register
 
@@ -27,6 +29,19 @@ _DROP_HINTING_DATA = Param(
     help="""
     Drop BlueValues, OtherBlues, FamilyBlues, FamilyOtherBlues, StdHW, StdVW, StemSnapH, and
     StemSnapV from the CFF Private dictionary.
+    """,
+)
+
+_TOLERANCE = Param(
+    "tolerance",
+    int,
+    default=DEFAULT_TOLERANCE,
+    min=0,
+    max=100,
+    flags=("-t", "--tolerance"),
+    help="""
+    The maximum distance between the edges of two overlapping stems that are merged, in units per
+    1000 units per em (scaled to the units per em of the font). 0 disables the merge.
     """,
 )
 
@@ -69,6 +84,16 @@ _AUTOHINT_PARAMS = (
         flags=("-nh", "--no-hint-sub"),
         help="Suppress hint substitution.",
     ),
+    Param(
+        "fix_hintmasks",
+        bool,
+        default=True,
+        flags=("-fh/-no-fh", "--fix-hintmasks/--no-fix-hintmasks"),
+        help="""
+        After hinting, merge near-identical overlapping stems and restore the start hintmask
+        before the last segment of a contour (see ``otf fix-hintmasks``).
+        """,
+    ),
     _SUBROUTINIZE,
 )
 
@@ -85,6 +110,7 @@ def _autohint(  # noqa: PLR0913
     decimal: bool,
     no_flex: bool,
     no_hint_sub: bool,
+    fix_hintmasks: bool,
     subroutinize: bool,
 ) -> OperationResult:
     """
@@ -105,8 +131,48 @@ def _autohint(  # noqa: PLR0913
     except OTFAutohintError as e:
         result.error(f"Autohinting failed: {e}")
         return result
+    if fix_hintmasks:
+        _log_hintmasks(result, otf_fix_hintmasks(font))
     if subroutinize:
         font.reload()  # DO NOT REMOVE
+        _subroutinize(font, result, "Subroutinizing...")
+    result.modified = True
+    return result
+
+
+def _log_hintmasks(result: OperationResult, fixed: FixHintmasksResult) -> None:
+    if fixed.merged:
+        result.info(f"Overlapping stems merged in {len(fixed.merged)} glyphs")
+    if fixed.closed:
+        result.info(
+            f"Start hintmask restored before the last segment in {len(fixed.closed)} glyphs"
+        )
+
+
+def _fix_hintmasks(font: Font, tolerance: int, subroutinize: bool) -> OperationResult:
+    """
+    Fix the hint replacement of hinted OpenType-PS fonts.
+
+    Merges the near-identical overlapping stems that autohinters put on slightly tapered stems, so
+    that the hints don't switch between them in the middle of a contour, and restores the start
+    hintmask before the last segment of a contour when the two hintmasks place the start point with
+    different stems. Both problems cause kinks and one-pixel steps on rasterizers that apply the
+    hints in both directions (Windows). The outlines are not changed.
+
+    Useful for fonts hinted by other tools: ``otf autohint`` applies it by default.
+    """
+    result = OperationResult()
+    if not font.t_cff_.has_hints():
+        result.info("The font has no hints")
+        return result
+    result.info("Fixing hintmasks...")
+    fixed = otf_fix_hintmasks(font, tolerance=tolerance)
+    if not fixed.modified:
+        result.info("No glyphs were changed")
+        return result
+    _log_hintmasks(result, fixed)
+    if subroutinize:
+        font.reload()  # the charstrings were changed in memory
         _subroutinize(font, result, "Subroutinizing...")
     result.modified = True
     return result
@@ -184,6 +250,16 @@ register(
         id="otf.dehint",
         run=_dehint,
         params=(_DROP_HINTING_DATA, _SUBROUTINIZE),
+        cff_only=True,
+        # CFF2 (variable) fonts are not supported.
+        static_only=True,
+    )
+)
+register(
+    Operation(
+        id="otf.fix-hintmasks",
+        run=_fix_hintmasks,
+        params=(_TOLERANCE, _SUBROUTINIZE),
         cff_only=True,
         # CFF2 (variable) fonts are not supported.
         static_only=True,
