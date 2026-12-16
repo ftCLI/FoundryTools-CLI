@@ -1,0 +1,46 @@
+Usage: cli otf fix-hintmasks [OPTIONS] INPUT_PATH
+
+  Fix the hint replacement of hinted OpenType-PS fonts.
+
+  Merges the near-identical overlapping stems that autohinters put on slightly tapered stems, so
+  that the hints don't switch between them in the middle of a contour, and restores the start
+  hintmask before the last segment of a contour when the two hintmasks place the start point with
+  different stems. Both problems cause kinks and one-pixel steps on rasterizers that apply the hints
+  in both directions (Windows). The outlines are not changed.
+
+  Useful for fonts hinted by other tools: ``otf autohint`` applies it by default.
+
+Options:
+  -t, --tolerance INTEGER RANGE   The maximum distance between the edges of two overlapping stems
+                                  that are merged, in units per 1000 units per em (scaled to the
+                                  units per em of the font). 0 disables the merge.  [default: 10;
+                                  0<=x<=100]
+  -subr, --subroutinize / -no-subr, --no-subroutinize
+                                  Subroutinize the font with ``cffsubr`` after processing.
+                                  [default: subr]
+  -r, --recursive                 Recursively find font files both in input directory and its
+                                  subdirectories.
+
+                                  Only applicable if ``INPUT_PATH`` is a directory.
+  -out, --output-dir DIRECTORY    The directory where output files are to be saved.
+
+                                  If not specified, files will be saved to the same folder.
+
+                                  If the output directory doesn't exist, it will be created, as well
+                                  as any missing parent directories.
+  -ow, --overwrite / -no-ow, --no-overwrite
+                                  Overwrite existing files on save. With ``-no-ow``, an existing
+                                  file is kept and the new one gets a number suffix (``#1``, ``#2``,
+                                  etc.).  [default: ow]
+  -rbb, --recalc-bboxes / -no-rbb, --no-recalc-bboxes
+                                  Recalculate the bounding boxes on save: the ``glyf``, ``CFF `` and
+                                  ``head`` bounding boxes and the ``hhea``/``vhea`` min/max values.
+                                  With ``-no-rbb`` they are kept as they are.  [default: rbb]
+  -rtb, --reorder-tables          Reorder the font's tables on save.
+
+                                  When this option is active, tables are sorted by tag on save
+                                  (recommended by the OpenType specification).
+  -rts, --recalc-timestamp        Set the ``modified`` timestamp in the ``head`` table on save.
+
+                                  By default, the original ``modified`` timestamp is kept.
+  -h, --help                      Show this message and exit.
