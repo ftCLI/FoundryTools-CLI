@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.4.5
 
 ### New features
 
