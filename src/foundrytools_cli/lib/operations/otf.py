@@ -123,7 +123,11 @@ def _autohint(  # noqa: PLR0913
         result.error(f"Autohinting failed: {e}")
         return result
     if fix_hintmasks:
-        _log_hintmasks(result, otf_fix_hintmasks(font))
+        if font.is_cff:
+            _log_hintmasks(result, otf_fix_hintmasks(font))
+        else:
+            # CFF2 (variable) fonts: the hintmask fixes work on the CFF table only.
+            result.info("Hintmasks not fixed: CFF2 fonts are not supported")
     if subroutinize:
         font.reload()  # DO NOT REMOVE
         _subroutinize(font, result, "Subroutinizing...")

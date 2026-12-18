@@ -244,8 +244,16 @@ def _italic_angle(font: Font, min_slant: float, mode: int) -> OperationResult:
     mode.
     """
     from foundrytools_cli.lib.app.fix_italic_angle import run as run_fix_italic_angle
+    from foundrytools_cli.lib.core.errors import FontError
 
     result = OperationResult()
+    try:
+        font.calc_italic_angle(min_slant=min_slant)
+    except FontError as e:
+        # A font without 'H' (a symbol font) has no angle to measure: it is left as it is, and a
+        # recipe goes on with the next step.
+        result.warning(f"{e} The font was not changed.")
+        return result
     checks = run_fix_italic_angle(
         font, min_slant=min_slant, italic=mode in {1, 3}, oblique=mode in {2, 3}
     )
