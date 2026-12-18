@@ -9,7 +9,13 @@ from fontTools.ttLib import TTFont
 
 from foundrytools_cli.__main__ import cli
 from foundrytools_cli.lib import Font
-from foundrytools_cli.lib.operations import OperationError, Param, all_operations, get_operation
+from foundrytools_cli.lib.operations import (
+    Level,
+    OperationError,
+    Param,
+    all_operations,
+    get_operation,
+)
 from foundrytools_cli.lib.operations.recipe import Recipe
 
 
@@ -134,3 +140,24 @@ def test_recipe_with_ttf_and_font_steps(fonts_dir: Path, tmp_path: Path) -> None
             "g.alt01",
             "tilde.alt01",
         ]
+
+
+def test_autohint_cff2_skips_hintmask_fix(fonts_dir: Path) -> None:
+    font = Font(fonts_dir / "SourceSans3VF-Upright.otf")
+    result = get_operation("otf.autohint").run(
+        font, **get_operation("otf.autohint").bind(subroutinize=False)
+    )
+    assert result.modified
+    assert any("CFF2 fonts are not supported" in m.text for m in result.messages)
+
+
+def test_italic_angle_without_h_warns_and_recipe_goes_on(fonts_dir: Path) -> None:
+    font = Font(fonts_dir / "TestSymbol.ttf")
+    recipe = Recipe.from_dict(
+        {"version": 1, "steps": [{"op": "fix.italic-angle"}, {"op": "os2.recalc-avg-width"}]}
+    )
+    results = recipe.run(font)
+    italic = results[0].result
+    assert italic is not None and not italic.modified
+    assert [m.level for m in italic.messages] == [Level.WARNING]
+    assert results[1].result is not None

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- `otf autohint` no longer fails on CFF2 (variable) fonts: the hintmask fixes, on by default since
+  3.4.5, work on the `CFF ` table only, so they are skipped for CFF2 fonts, with a message.
+- `fix italic-angle` on a font without `H` (U+0048), such as a symbol font, now warns and leaves the
+  font as it is, instead of failing. In `ftcli run`, the recipe goes on with the next step instead
+  of stopping for that font.
+
 ## 3.4.5
 
 ### New features
