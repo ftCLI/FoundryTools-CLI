@@ -2,8 +2,29 @@
 
 ## Unreleased
 
+### New features
+
+- `cff set-names --unique-id`: sets the `UniqueID` of the `CFF` table, a number from 0 to 16777215,
+  which until now could only be deleted (`cff del-names --unique-id`). Also
+  `CFFTable.set_names(UniqueID=...)`.
+- `cff del-names --xuid`, `--postscript` and `--base-font-name`: delete the `XUID`, `PostScript` and
+  `BaseFontName` values of the `CFF` table, which fonts no longer need and no command could remove.
+
 ### Bug fixes
 
+- `cff set-names` refuses a name that is empty or not ASCII, with a message that says why, before
+  any font is touched. Until now `--weight ""` wrote an empty name, a name with accents made a font
+  that fails the `opentype/cff_ascii_strings` check of the validators, and a character outside
+  Latin-1 made the save fail with a `UnicodeEncodeError`. `CFFTable.set_names` raises a `ValueError`
+  for the same values.
+- `cff find-replace` changes only the values that contain the old string (the others were rewritten
+  too, with their double spaces and the spaces at their ends removed), and leaves the font
+  untouched, with an error, when the replacement would leave a name empty or not ASCII, or a font
+  name that is not a valid PostScript name or is cut at its hyphen (`SourceSans3-`).
+- CID-keyed fonts: `cff set-names --font-name`, `cff find-replace` and `name build-postscript-name`
+  also rename the Font DICTs whose names begin with the old font name (`Family-Regular-Kana`), which
+  kept it. `cff set-names --version` with a number sets `CIDFontVersion`, where those fonts keep
+  their version, instead of adding a `version` name next to the old number.
 - `otf autohint` no longer fails on CFF2 (variable) fonts: the hintmask fixes, on by default since
   3.4.5, work on the `CFF ` table only, so they are skipped for CFF2 fonts, with a message.
 - `fix italic-angle` on a font without `H` (U+0048), such as a symbol font, now warns and leaves the
