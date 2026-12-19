@@ -44,7 +44,7 @@ cli = click.Group("converter", help="Font conversion utilities.")
 @click.option(
     "-t",
     "--tolerance",
-    type=click.FloatRange(min=0.0, max=3.0),
+    type=click.FloatRange(min=0.1, max=3.0),
     default=1.0,
     show_default=True,
     help="""
@@ -115,7 +115,7 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
 @click.option(
     "-t",
     "--tolerance",
-    type=click.FloatRange(min=0.0, max=3.0),
+    type=click.FloatRange(min=0.1, max=3.0),
     default=1.0,
     show_default=True,
     help="""

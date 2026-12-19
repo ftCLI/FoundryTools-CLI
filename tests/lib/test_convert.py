@@ -148,3 +148,14 @@ def test_otf_to_ttf_autohint(otf_path: Path) -> None:
         assert "fpgm" in font.ttfont
         assert "prep" in font.ttfont
     assert log.messages() == ["Converting to TTF...", "Autohinting..."]
+
+
+def test_tolerance_below_minimum(ttf_path: Path, otf_path: Path) -> None:
+    # With 0 both conversions fail inside fontTools: the lib says why before it starts.
+    with Font(ttf_path) as font, pytest.raises(ValueError, match="at least 0.1"):
+        convert.ttf_to_otf(font, tolerance=0)
+    with Font(otf_path) as font, pytest.raises(ValueError, match="at least 0.1"):
+        convert.otf_to_ttf(font, tolerance=0.05)
+    with Font(otf_path) as font:
+        convert.otf_to_ttf(font, tolerance=convert.MIN_TOLERANCE)
+        assert "glyf" in font.ttfont

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- `converter ttf2otf` and `otf2ttf`: `--tolerance` starts from 0.1. With 0, which was accepted,
+  every conversion failed (`max_err must be greater than zero` in `ttf2otf`, no approximation found
+  in `otf2ttf`). `lib.convert.ttf_to_otf` and `otf_to_ttf` raise a `ValueError` below
+  `convert.MIN_TOLERANCE`.
+
 ## 3.5.0
 
 ### New features

@@ -120,3 +120,12 @@ def test_otf2ttf_autohint(otf_path: Path, tmp_path: Path) -> None:
     _run("otf2ttf", str(otf_path), "-out", str(out), "--autohint", "-ow")
     with TTFont(out / "test.ttf") as font:
         assert "fpgm" in font
+
+
+@pytest.mark.parametrize("command", ["ttf2otf", "otf2ttf"])
+def test_tolerance_from_0_1(command: str, ttf_path: Path, otf_path: Path, tmp_path: Path) -> None:
+    source = ttf_path if command == "ttf2otf" else otf_path
+    args = ["converter", command, str(source), "-out", str(tmp_path), "-t", "0"]
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code == 2
+    assert "0.1<=x<=3.0" in result.output

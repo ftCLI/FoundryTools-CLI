@@ -58,6 +58,16 @@ LogCallback = Callable[[str, str], None]
 ErrorCallback = Callable[[BaseException], None]
 
 
+#: The smallest conversion tolerance, in thousandths of the em. With 0 both conversions fail
+#: (qu2cu: "max_err must be greater than zero"; cu2qu finds no approximation).
+MIN_TOLERANCE = 0.1
+
+
+def _check_tolerance(tolerance: float) -> None:
+    if tolerance < MIN_TOLERANCE:
+        raise ValueError(f"The tolerance must be at least {MIN_TOLERANCE}, not {tolerance}")
+
+
 def _log(on_log: LogCallback | None, level: str, message: str) -> None:
     if on_log is not None:
         on_log(level, message)
@@ -131,7 +141,7 @@ def ttf_to_otf(
     of a web font is kept.
 
     :param font: The font to convert.
-    :param tolerance: The conversion tolerance, in thousandths of the em (0.0-3.0). Low tolerance
+    :param tolerance: The conversion tolerance, in thousandths of the em (0.1-3.0). Low tolerance
         adds more points but keeps shapes; high tolerance adds few points but may change shapes.
     :param simplify: Merge adjacent smooth cubic segments; the maximum deviation of a merge, as a
         multiple of ``tolerance`` (0-3). 0 disables it.
@@ -143,6 +153,7 @@ def ttf_to_otf(
     :param subroutinize: Subroutinize the font with ``cffsubr``.
     :param on_log: Receives the steps of the conversion.
     """
+    _check_tolerance(tolerance)
     flavor = font.ttfont.flavor
     font.ttfont.flavor = None
 
@@ -250,12 +261,13 @@ def otf_to_ttf(
     kept.
 
     :param font: The font to convert.
-    :param tolerance: The conversion tolerance, in thousandths of the em (0.0-3.0).
+    :param tolerance: The conversion tolerance, in thousandths of the em (0.1-3.0).
     :param target_upm: Scale the font to this UPM after the conversion, so that PostScript outlines
         are never scaled.
     :param autohint: Autohint the converted font with ``ttfautohint``.
     :param on_log: Receives the steps of the conversion.
     """
+    _check_tolerance(tolerance)
     tolerance = tolerance / 1000 * font.t_head.units_per_em
 
     _log(on_log, "INFO", "Converting to TTF...")
