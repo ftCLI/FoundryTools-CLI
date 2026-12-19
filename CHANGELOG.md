@@ -12,6 +12,12 @@
 
 ### Bug fixes
 
+- `post set-attrs` (and the `post.set-attrs` step of `ftcli run`) also updates the `CFF` table of an
+  OpenType-PS font, which kept its old values: `ItalicAngle`, `UnderlineThickness`, `isFixedPitch`
+  and `UnderlinePosition`, which in `CFF` is the middle of the underline (the one of `post` less
+  half the thickness). New: `CFFTable.set_post_values`.
+- `ttf2otf` writes the `UnderlinePosition` of the `CFF` table as the middle of the underline: it
+  copied the value of `post`, which is its top, so the two tables disagreed by half the thickness.
 - `cff set-names` refuses a name that is empty or not ASCII, with a message that says why, before
   any font is touched. Until now `--weight ""` wrote an empty name, a name with accents made a font
   that fails the `opentype/cff_ascii_strings` check of the validators, and a character outside

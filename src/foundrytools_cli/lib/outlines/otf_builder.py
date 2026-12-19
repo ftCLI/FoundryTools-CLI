@@ -3,6 +3,7 @@ from typing import Any
 
 from fontTools.fontBuilder import FontBuilder
 from fontTools.misc.psCharStrings import T2CharString
+from fontTools.misc.roundTools import otRound
 from fontTools.ttLib import TTFont
 
 from foundrytools_cli.lib.constants import T_CFF, T_HEAD, T_NAME, T_POST
@@ -98,7 +99,10 @@ def _build_font_info_dict(font: TTFont) -> dict[str, Any]:
         "FullName": name_table.getBestFullName(),
         "FamilyName": name_table.getBestFamilyName(),
         "ItalicAngle": post_table.italicAngle,
-        "UnderlinePosition": post_table.underlinePosition,
+        # The top of the underline in ``post``, its middle in ``CFF``.
+        "UnderlinePosition": otRound(
+            post_table.underlinePosition - post_table.underlineThickness / 2
+        ),
         "UnderlineThickness": post_table.underlineThickness,
         "isFixedPitch": bool(post_table.isFixedPitch),
     }
