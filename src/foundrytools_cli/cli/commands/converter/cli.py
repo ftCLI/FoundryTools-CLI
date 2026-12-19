@@ -64,6 +64,17 @@ cli = click.Group("converter", help="Font conversion utilities.")
     """,
 )
 @click.option(
+    "-cc/-no-cc",
+    "--correct-contours/--no-correct-contours",
+    is_flag=True,
+    default=True,
+    show_default=True,
+    help="""
+    Correct contours with pathops after conversion (removes overlaps and tiny contours, corrects
+    direction).
+    """,
+)
+@click.option(
     "--autohint",
     is_flag=True,
     default=False,
@@ -79,6 +90,7 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
         tolerance: float = 1.0,
         target_upm: int | None = None,
         autohint: bool = False,
+        correct_contours: bool = True,
         output_dir: Path | None = None,
         overwrite: bool = True,
         reorder_tables: bool = False,
@@ -87,7 +99,12 @@ def otf_to_ttf(input_path: Path, **options: dict[str, Any]) -> None:
             font, ".ttf", output_dir=output_dir, overwrite=overwrite
         )
         convert.otf_to_ttf(
-            font, tolerance=tolerance, target_upm=target_upm, autohint=autohint, on_log=_log
+            font,
+            tolerance=tolerance,
+            target_upm=target_upm,
+            autohint=autohint,
+            on_log=_log,
+            correct_contours=correct_contours,
         )
         font.save(out_file, reorder_tables=reorder_tables)
         logger.success(f"File saved to {out_file}")

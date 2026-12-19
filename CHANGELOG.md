@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### New features
+
+- `converter otf2ttf --no-correct-contours` (`-no-cc`): keeps the converted contours as they are, as
+  `ttf2otf` already allows. Until now `otf2ttf` always removed overlaps and tiny contours and
+  corrected the direction. Also `lib.convert.otf_to_ttf(correct_contours=...)`, which now says
+  "Correcting contours..." as a step of its own.
+
 ### Bug fixes
 
 - `converter ttf2otf` and `otf2ttf`: `--tolerance` starts from 0.1. With 0, which was accepted,
