@@ -8,6 +8,10 @@
   every conversion failed (`max_err must be greater than zero` in `ttf2otf`, no approximation found
   in `otf2ttf`). `lib.convert.ttf_to_otf` and `otf_to_ttf` raise a `ValueError` below
   `convert.MIN_TOLERANCE`.
+- `converter ttf2otf -m tx` no longer fills the counters of glyphs with overlapping contours (the
+  bowl and stem of b, d, g, often in instances of variable fonts): `tx` now runs without its own
+  overlap removal (`-V`), and overlaps are removed by pathops with `--correct-contours`, as in the
+  `qu2cu` mode.
 - `converter ttf2otf --simplify` is no longer marked as experimental in its help.
 
 ## 3.5.0

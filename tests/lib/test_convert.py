@@ -1,6 +1,7 @@
 import shutil
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fontTools.ttLib import TTCollection, TTFont
@@ -59,6 +60,37 @@ def test_ttf_to_otf_tx_in_memory(ttf_path: Path, tmp_path: Path) -> None:
         glyph_set = font.ttfont.getGlyphSet()
         assert len(glyph_set) == len(font.ttfont.getGlyphOrder())
     assert log.messages() == ["Dumping the CFF table...", "Building OTF..."]
+
+
+def _area(glyph_set: Any, name: str) -> float:
+    import pathops
+    from fontTools.pens.areaPen import AreaPen
+
+    path = pathops.Path()
+    glyph_set[name].draw(path.getPen(glyphSet=glyph_set))
+    path.simplify(fix_winding=True)
+    pen = AreaPen()
+    path.draw(pen)
+    return abs(pen.value)
+
+
+def test_ttf_to_otf_tx_keeps_counters(fonts_dir: Path, tmp_path: Path) -> None:
+    # The Regular instance of Source Sans 3 VF has overlapping contours: tx's own overlap removal
+    # (+V) filled the counter of R and Q.
+    from fontTools.varLib.instancer import instantiateVariableFont
+
+    source = tmp_path / "instance.ttf"
+    instantiateVariableFont(TTFont(fonts_dir / "SourceSans3VF-Upright.ttf"), {"wght": 400}).save(
+        source
+    )
+    glyphs = ["R", "Q"]
+    with TTFont(source) as original:
+        before = {g: _area(original.getGlyphSet(), g) for g in glyphs}
+    with Font(source) as font:
+        convert.ttf_to_otf_tx(font, correct_contours=False, subroutinize=False)
+        glyph_set = font.ttfont.getGlyphSet()
+        for g in glyphs:
+            assert _area(glyph_set, g) == pytest.approx(before[g], rel=0.01)
 
 
 def test_replace_cff_copies_raw_data(otf_path: Path) -> None:

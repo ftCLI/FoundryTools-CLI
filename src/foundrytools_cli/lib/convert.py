@@ -224,7 +224,10 @@ def ttf_to_otf_tx(
         font.save(source, reorder_tables=None)
 
         _log(on_log, "INFO", "Dumping the CFF table...")
-        if not run_afdko_tool(["tx", "-cff", "-S", "+V", "+b", str(source), str(cff_file)]):
+        # -V: tx's own overlap removal fills the counters of glyphs with overlapping contours (the
+        # bowl and stem of b, d, g, the R of Source Sans 3). Overlaps are removed by pathops with
+        # ``correct_contours``, as in the qu2cu mode.
+        if not run_afdko_tool(["tx", "-cff", "-S", "-V", "+b", str(source), str(cff_file)]):
             raise RuntimeError(f"tx failed on {font.file or 'the font'}")
         cff_data = cff_file.read_bytes()
 
