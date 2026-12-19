@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "foundrytools-cli"
-version = "3.4.5"
+version = "3.5.0"
 description = "A set of command line tools to inspect, manipulate and convert font files"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -112,7 +112,7 @@ docstring-code-format = true
 docstring-code-line-length = "dynamic"
 
 [tool.bumpversion]
-current_version = "3.4.5"
+current_version = "3.5.0"
 commit = true
 tag = true
 
