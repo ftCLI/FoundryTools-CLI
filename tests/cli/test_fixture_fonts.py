@@ -114,6 +114,15 @@ def test_web_fonts_are_decompressed(name: str, sfnt_version: str, tmp_path: Path
     assert result.sfntVersion == sfnt_version
 
 
+def test_web_fonts_get_back_their_name(tmp_path: Path) -> None:
+    path = _copy("IBMPlexSans-Regular.woff2", tmp_path)
+    named = path.with_name("IBMPlexSans-Regular.ttf.woff2")
+    path.rename(named)
+    out = tmp_path / "out"
+    _run("converter", "wf2ft", str(named), "-out", str(out))
+    assert [f.name for f in out.iterdir()] == ["IBMPlexSans-Regular.ttf"]
+
+
 def test_symbol_font_cmap_commands(tmp_path: Path) -> None:
     path = _copy("TestSymbol.ttf", tmp_path)
     _run("cmap", "check", str(path))
