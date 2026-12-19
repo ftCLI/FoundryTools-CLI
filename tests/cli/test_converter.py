@@ -112,6 +112,13 @@ def test_var2static(vf_path: Path, tmp_path: Path, output_in_input_dir: bool) ->
     assert len(statics) == 1
 
 
+def test_otf2ttf_no_correct_contours(otf_path: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    _run("otf2ttf", str(otf_path), "-out", str(out), "--no-correct-contours")
+    (font,) = out.iterdir()
+    assert "glyf" in TTFont(font)
+
+
 def test_otf2ttf_autohint(otf_path: Path, tmp_path: Path) -> None:
     out = tmp_path / "out"
     _run("otf2ttf", str(otf_path), "-out", str(out))

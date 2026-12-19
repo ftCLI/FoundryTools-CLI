@@ -122,6 +122,15 @@ def test_otf_to_ttf(otf_path: Path) -> None:
         assert font.t_head.units_per_em == 2048
 
 
+@pytest.mark.parametrize("correct", [True, False])
+def test_otf_to_ttf_correct_contours(otf_path: Path, correct: bool) -> None:
+    log = Log()
+    with Font(otf_path) as font:
+        convert.otf_to_ttf(font, correct_contours=correct, on_log=log)
+        assert font.is_tt
+    assert (("INFO", "Correcting contours...") in log) is correct
+
+
 def test_sfnt_to_web(ttf_path: Path, tmp_path: Path) -> None:
     out = tmp_path / "out"
     log = Log()
@@ -179,7 +188,7 @@ def test_otf_to_ttf_autohint(otf_path: Path) -> None:
         convert.otf_to_ttf(font, autohint=True, on_log=log)
         assert "fpgm" in font.ttfont
         assert "prep" in font.ttfont
-    assert log.messages() == ["Converting to TTF...", "Autohinting..."]
+    assert log.messages() == ["Converting to TTF...", "Correcting contours...", "Autohinting..."]
 
 
 def test_tolerance_below_minimum(ttf_path: Path, otf_path: Path) -> None:

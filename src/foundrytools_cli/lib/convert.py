@@ -258,6 +258,7 @@ def otf_to_ttf(
     target_upm: int | None = None,
     autohint: bool = False,
     on_log: LogCallback | None = None,
+    correct_contours: bool = True,
 ) -> None:
     """
     Convert a PostScript flavored font to TrueType outlines in memory. The flavor of a web font is
@@ -269,12 +270,18 @@ def otf_to_ttf(
         are never scaled.
     :param autohint: Autohint the converted font with ``ttfautohint``.
     :param on_log: Receives the steps of the conversion.
+    :param correct_contours: Remove overlaps and tiny contours and correct the direction of the
+        converted contours, with pathops.
     """
     _check_tolerance(tolerance)
     tolerance = tolerance / 1000 * font.t_head.units_per_em
 
     _log(on_log, "INFO", "Converting to TTF...")
-    font.to_ttf(max_err=tolerance, reverse_direction=True)
+    font.to_ttf(max_err=tolerance, reverse_direction=True, correct_contours=False)
+
+    if correct_contours:
+        _log(on_log, "INFO", "Correcting contours...")
+        font.t_glyf.correct_contours(remove_hinting=True, ignore_errors=True)
 
     if target_upm:
         _log(on_log, "INFO", f"Scaling UPM to {target_upm}...")
