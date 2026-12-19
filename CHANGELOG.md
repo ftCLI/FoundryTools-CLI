@@ -21,11 +21,10 @@
   too, with their double spaces and the spaces at their ends removed), and leaves the font
   untouched, with an error, when the replacement would leave a name empty or not ASCII, or a font
   name that is not a valid PostScript name or is cut at its hyphen (`SourceSans3-`).
-- CID-keyed fonts: `cff set-names --font-name`, `cff find-replace` and `name
-  build-postscript-name` also rename the Font DICTs whose names begin with the old font name
-  (`Family-Regular-Kana`), which kept it. `cff set-names --version` with a number sets
-  `CIDFontVersion`, where those fonts keep their version, instead of adding a `version` name next
-  to the old number.
+- CID-keyed fonts: `cff set-names --font-name`, `cff find-replace` and `name build-postscript-name`
+  also rename the Font DICTs whose names begin with the old font name (`Family-Regular-Kana`), which
+  kept it. `cff set-names --version` with a number sets `CIDFontVersion`, where those fonts keep
+  their version, instead of adding a `version` name next to the old number.
 - `otf autohint` no longer fails on CFF2 (variable) fonts: the hintmask fixes, on by default since
   3.4.5, work on the `CFF ` table only, so they are skipped for CFF2 fonts, with a message.
 - `fix italic-angle` on a font without `H` (U+0048), such as a symbol font, now warns and leaves the
