@@ -147,6 +147,9 @@ NAME_IDS_TO_DESCRIPTION = {
 }
 
 
+#: The largest ``UniqueID`` of a ``CFF`` font: the value has 24 bits.
+MAX_UNIQUE_ID = 0xFFFFFF
+
 TOP_DICT_NAMES = {
     "full-name": "FullName",
     "family-name": "FamilyName",

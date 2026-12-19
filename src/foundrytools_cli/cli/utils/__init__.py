@@ -231,12 +231,27 @@ def postscript_name_callback(
     """
     if value is None or ctx.resilient_parsing:
         return value
-    forbidden = set("[](){}<>/%")
-    if not 1 <= len(value) <= 63 or any(not 33 <= ord(c) <= 126 or c in forbidden for c in value):
-        raise click.BadParameter(
-            f"'{value}': a PostScript name has 1 to 63 printable ASCII characters, without "
-            "spaces and without [](){}<>/%"
-        )
+    from foundrytools_cli.lib.utils.ps_names import postscript_name_error
+
+    error = postscript_name_error(value)
+    if error:
+        raise click.BadParameter(error)
+    return value
+
+
+def cff_string_callback(ctx: click.Context, _: click.Parameter, value: str | None) -> str | None:
+    """
+    Callback for options that take a name of the ``CFF`` table: printable ASCII, not empty.
+
+    :raises click.BadParameter: If the string is not valid.
+    """
+    if value is None or ctx.resilient_parsing:
+        return value
+    from foundrytools_cli.lib.utils.ps_names import cff_string_error
+
+    error = cff_string_error(value)
+    if error:
+        raise click.BadParameter(error)
     return value
 
 
