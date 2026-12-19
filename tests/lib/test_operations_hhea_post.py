@@ -66,3 +66,50 @@ def test_recipe_with_hhea_and_post_steps(fonts_dir: Path, tmp_path: Path) -> Non
     with TTFont(out / "IBMPlexSans-Regular.ttf") as font:
         assert font["hhea"].lineGap == 0
         assert font["post"].underlinePosition == -150
+
+
+def _cff_values(font: Font) -> tuple[float, int, int, int]:
+    top_dict = font.t_cff_.top_dict
+    return (
+        top_dict.ItalicAngle,
+        top_dict.UnderlinePosition,
+        top_dict.UnderlineThickness,
+        top_dict.isFixedPitch,
+    )
+
+
+def test_post_set_attrs_updates_the_cff_table(fonts_dir: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out.otf"
+    with Font(fonts_dir / "SourceSans3-Regular.otf") as font:
+        # The fixture follows the rule: the middle of the underline is half its thickness lower.
+        assert (font.t_post.underline_position, font.t_post.underline_thickness) == (-50, 50)
+        assert _cff_values(font) == (0, -75, 50, 0)
+        result = get_operation("post.set-attrs")(
+            font, italic_angle=-9.5, underline_position=-120, underline_thickness=60
+        )
+        assert result.modified
+        assert font.t_cff_.is_modified
+        assert _cff_values(font) == (-9.5, -150, 60, 0)
+        assert "CFF UnderlinePosition" in [m.text for m in result.messages]
+        font.save(out)
+    with Font(out) as font:
+        assert _cff_values(font) == (-9.5, -150, 60, 0)
+        # The thickness alone moves the middle of the underline; the flag is 0 or 1.
+        get_operation("post.set-attrs")(font, underline_thickness=40, fixed_pitch=True)
+        assert font.t_post.underline_position == -120  # noqa: PLR2004
+        assert _cff_values(font) == (-9.5, -140, 40, 1)
+
+
+def test_post_set_attrs_leaves_a_cff_table_that_agrees(fonts_dir: Path) -> None:
+    with Font(fonts_dir / "SourceSans3-Regular.otf") as font:
+        result = get_operation("post.set-attrs")(font, underline_position=-50, italic_angle=0)
+        assert not result.modified
+        assert not font.t_cff_.is_modified
+
+
+def test_post_set_attrs_on_fonts_without_a_cff_table(fonts_dir: Path) -> None:
+    for name in ("IBMPlexSans-Regular.ttf", "SourceSans3VF-Upright.otf"):
+        with Font(fonts_dir / name) as font:
+            result = get_operation("post.set-attrs")(font, underline_thickness=77)
+            assert result.modified
+            assert font.t_post.underline_thickness == 77  # noqa: PLR2004

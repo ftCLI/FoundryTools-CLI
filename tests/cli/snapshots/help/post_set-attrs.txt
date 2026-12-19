@@ -2,6 +2,10 @@ Usage: cli post set-attrs [OPTIONS] INPUT_PATH
 
   Sets miscellaneous attributes of the ``post`` table.
 
+  In a font with a ``CFF`` table, the values of the ``CFF`` table that say the same follow:
+  ``ItalicAngle``, ``UnderlineThickness``, ``isFixedPitch`` and ``UnderlinePosition``, which is the
+  middle of the underline where the one of ``post`` is its top.
+
 Options:
   --italic-angle FLOAT            Sets the `italicAngle` value.
   --ul-position INTEGER           Sets the `underlinePosition` value.

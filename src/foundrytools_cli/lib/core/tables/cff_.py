@@ -5,6 +5,7 @@ from typing import Any
 
 from fontTools.cffLib import PrivateDict, TopDict
 from fontTools.misc.psCharStrings import SimpleT2Decompiler
+from fontTools.misc.roundTools import otRound
 from fontTools.pens.recordingPen import RecordingPen
 from fontTools.pens.roundingPen import RoundingPen
 from fontTools.pens.t2CharStringPen import T2CharStringPen
@@ -60,6 +61,15 @@ def _version_number(value: str) -> int | float | None:
     if number != number or number in (float("inf"), float("-inf")) or number < 0:
         return None
     return int(number) if number.is_integer() and "." not in value else number
+
+
+def cff_underline_position(post_underline_position: float, underline_thickness: float) -> int:
+    """
+    Returns the ``UnderlinePosition`` of a ``CFF`` table for an underline that the ``post`` table
+    places at ``post_underline_position``: ``post`` gives the top of the underline, ``CFF`` its
+    middle, half the thickness lower.
+    """
+    return otRound(post_underline_position - underline_thickness / 2)
 
 
 class CFFTable(DefaultTbl):
@@ -414,6 +424,48 @@ class CFFTable(DefaultTbl):
                     "instead (cff del-names)"
                 )
         return new_font_name, names
+
+    def set_post_values(
+        self,
+        italic_angle: float | None = None,
+        underline_position: int | None = None,
+        underline_thickness: int | None = None,
+        fixed_pitch: bool | None = None,
+    ) -> dict[str, tuple[Any, Any]]:
+        """
+        Sets the values of ``topDictIndex[0]`` that say the same as the ``post`` table, given as
+        the ``post`` table has them: ``ItalicAngle``, ``UnderlinePosition``,
+        ``UnderlineThickness`` and ``isFixedPitch``. A value of ``None`` is left as it is.
+
+        The underline position of ``post`` is the top of the underline, the one of ``CFF`` is
+        its middle: half the thickness lower. Pass the thickness with the position; without it,
+        the one of the table is used.
+
+        :return: The values that changed, as ``(old, new)`` by their ``CFF`` name.
+        :rtype: dict[str, tuple[Any, Any]]
+        """
+        top_dict = self.top_dict
+        new_values: dict[str, Any] = {}
+        if italic_angle is not None:
+            angle = float(italic_angle)
+            new_values["ItalicAngle"] = int(angle) if angle.is_integer() else angle
+        if underline_thickness is not None:
+            new_values["UnderlineThickness"] = underline_thickness
+        if underline_position is not None:
+            thickness = new_values.get("UnderlineThickness", top_dict.UnderlineThickness)
+            new_values["UnderlinePosition"] = cff_underline_position(underline_position, thickness)
+        if fixed_pitch is not None:
+            new_values["isFixedPitch"] = int(bool(fixed_pitch))
+
+        changed: dict[str, tuple[Any, Any]] = {}
+        for attr, value in new_values.items():
+            old_value = getattr(top_dict, attr, None)
+            if old_value != value:
+                setattr(top_dict, attr, value)
+                changed[attr] = (old_value, value)
+        if changed:
+            self.mark_modified()
+        return changed
 
     def has_hints(self) -> bool:
         """
