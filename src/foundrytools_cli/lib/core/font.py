@@ -696,7 +696,15 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
 
         out_dir = output_dir or file.parent
         extension = extension or self.get_file_ext()
-        file_name = file.stem + extension
+        stem = file.stem
+        # A web font named after its outlines ('font.ttf.woff2', as ft2wf names it) gets back its
+        # own name as a desktop font: 'font.ttf', not 'font.ttf.ttf'.
+        if suffix == "" and extension in (const.OTF_EXTENSION, const.TTF_EXTENSION):
+            for ext in (const.OTF_EXTENSION, const.TTF_EXTENSION):
+                if stem.lower().endswith(ext):
+                    stem = stem[: -len(ext)]
+                    break
+        file_name = stem + extension
 
         # Clean up the file name by removing the extensions used as file name suffix as added by
         # possible previous conversions. This is necessary to avoid adding the suffix multiple

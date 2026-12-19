@@ -13,6 +13,8 @@
   overlap removal (`-V`), and overlaps are removed by pathops with `--correct-contours`, as in the
   `qu2cu` mode.
 - `converter ttf2otf --simplify` is no longer marked as experimental in its help.
+- `converter wf2ft` gives back a web font named by `ft2wf` its own name: `font.ttf.woff2` becomes
+  `font.ttf`, no longer `font.ttf.ttf` (`Font.get_file_path`).
 
 ## 3.5.0
 
