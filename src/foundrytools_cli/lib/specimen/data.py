@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import math
 import os
+import shutil
+import tempfile
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
@@ -443,10 +445,19 @@ def languages(path: Path) -> dict[str, list[str]]:
         hyperglot.language.LANGUAGE_CACHE_FILE = str(cache)  # type: ignore[attr-defined]
     except OSError:
         pass
-    try:
-        result = FontChecker(str(path)).get_supported_languages()
-    except Exception:  # noqa: BLE001  # pylint: disable=broad-exception-caught
-        return {}
+    # Hyperglot keeps the file open, and HarfBuzz maps it in memory without letting it go: on
+    # Windows the font could no longer be saved while the process lives. It reads a copy.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        copy = Path(tmp) / f"font{path.suffix}"
+        try:
+            shutil.copyfile(path, copy)
+            checker = FontChecker(str(copy))
+            try:
+                result = checker.get_supported_languages()
+            finally:
+                checker.font.close()
+        except Exception:  # noqa: BLE001  # pylint: disable=broad-exception-caught
+            return {}
     out: dict[str, list[str]] = {}
     for script, langs in sorted(result.items()):
         names = sorted({lang.name for lang in langs.values() if not lang.is_historical})

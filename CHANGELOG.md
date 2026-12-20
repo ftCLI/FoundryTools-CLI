@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- `lib.specimen`: Hyperglot reads a temporary copy of the font to find its languages. It kept the
+  font file open, and HarfBuzz mapped it in memory, so that on Windows a program that had made a
+  specimen (FontThings) could no longer save over that font (`[Errno 22] Invalid argument`).
+
 ## 3.8.1
 
 ### Bug fixes

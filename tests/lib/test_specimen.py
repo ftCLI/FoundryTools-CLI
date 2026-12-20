@@ -3,6 +3,7 @@
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fontTools.ttLib import TTFont
@@ -10,6 +11,7 @@ from fontTools.ttLib import TTFont
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.specimen import WebSpecimenOptions, build_web_specimen, specimen_groups
 from foundrytools_cli.lib.specimen.data import (
+    languages,
     layout_features,
     mark_anchors,
     outlines,
@@ -186,3 +188,24 @@ def test_languages_with_hyperglot() -> None:
 
     found = languages(PLEX[0])
     assert "English" in found.get("Latin", [])
+
+
+def test_languages_read_a_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("hyperglot")
+    from hyperglot import checker  # pylint: disable=import-outside-toplevel
+
+    font = tmp_path / PLEX[0].name
+    font.write_bytes(PLEX[0].read_bytes())
+    seen: list[str] = []
+    real = checker.FontChecker
+
+    def spy(fontpath: str) -> Any:
+        seen.append(fontpath)
+        return real(fontpath)
+
+    monkeypatch.setattr(checker, "FontChecker", spy)
+    found = languages(font)
+    assert found and "Latin" in found
+    # Hyperglot never opens the font itself (HarfBuzz maps the file it reads, and Windows
+    # would then refuse to save over it), and its copy is gone.
+    assert seen and Path(seen[0]) != font and not Path(seen[0]).exists()
