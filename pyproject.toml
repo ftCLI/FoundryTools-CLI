@@ -55,6 +55,12 @@ security = [
 ]
 
 [project.optional-dependencies]
+# `utils build-specimen`: the languages (Hyperglot, Apache 2.0) and the PDF
+# specimen (Typst, Apache 2.0).
+specimen = [
+    "hyperglot>=0.8.2",
+    "typst>=0.15.2",
+]
 docs = [
     "sphinx-click>=6.2.0",
     "sphinx-rtd-theme>=3.0.2",
@@ -81,6 +87,7 @@ module = [
     "defcon.*",
     "dehinter.*",
     "fontTools.*",
+    "hyperglot.*",
     "pathops.*",
     "ttfautohint.*",
     "ufo2ft.*",

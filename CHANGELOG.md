@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- `utils build-specimen`: a web specimen of each family, or of each font with `--per-font`: a folder
+  with `index.html` and the fonts in WOFF2, ready to publish (by default `specimen/` next to the
+  fonts, `-out` for another folder). The page has a type tester (editable text, size, leading,
+  tracking, the axes and the named instances, the OpenType features), the styles, a waterfall,
+  paragraphs, the glyphs by Unicode block, a sample of each feature, the languages and the
+  information of the name table, in light and dark. A click on a glyph opens the glyph view: its
+  points (corner, smooth, off-curve, start and direction), components, anchors, metrics and, in a
+  variable font, a slider on the axis; the glyphs without Unicode are drawn from their outlines.
+  `-t` sets the sample text, `-ngv` leaves out the outlines (a lighter page), `--subset` keeps in
+  the web fonts only what the page shows, `--obfuscate-names` hides the names as `ft2wf` does.
+- The `specimen` extra (`pip install "foundrytools-cli[specimen]"`) adds Hyperglot, which finds the
+  languages of the fonts (without it the page has no languages section), and Typst, for the PDF
+  specimen to come.
+- `lib.specimen`: `specimen_data()` (the names, styles, axes, characters, features with samples,
+  outlines with points, components and anchors, and languages of a family or a font, as JSON),
+  `build_web_specimen()` with `WebSpecimenOptions`, and `specimen_groups()`.
+
 ## 3.7.0
 
 ### New features
