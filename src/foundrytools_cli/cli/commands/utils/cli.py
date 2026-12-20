@@ -7,6 +7,7 @@ import click
 from foundrytools_cli.cli.utils import choice_to_int_callback, make_options
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.specimen.data import DEFAULT_SAMPLE_TEXT
 
 
 def recursive_flag() -> Callable:
@@ -164,3 +165,119 @@ def align_timestamps(input_path: Path, recursive: bool = False, dry_run: bool = 
     from foundrytools_cli.cli.commands.utils.sync_timestamps import main as task
 
     task(input_path, recursive=recursive, dry_run=dry_run)
+
+
+@cli.command("build-specimen", no_args_is_help=True)
+@click.argument("input_path", type=click.Path(exists=True, resolve_path=True, path_type=Path))
+@click.option(
+    "-pf",
+    "--per-font",
+    is_flag=True,
+    help="""
+    Make one specimen per font instead of one per family. A family specimen shows the characters,
+    features and outlines of its upright variable font, else of its upright font closest to weight
+    400; a font specimen shows those of its font.
+    """,
+)
+@click.option(
+    "-out",
+    "--output-dir",
+    type=click.Path(path_type=Path, file_okay=False, writable=True),
+    help="""
+    The folder of the specimens, one subfolder each (named after the family, or the font with
+    ``--per-font``). By default, a ``specimen`` folder next to the fonts.
+    """,
+)
+@click.option(
+    "-t",
+    "--sample-text",
+    default=DEFAULT_SAMPLE_TEXT,
+    show_default=True,
+    help="The sentence of the type tester, the styles and the waterfall.",
+)
+@click.option(
+    "-ngv",
+    "--no-glyph-view",
+    is_flag=True,
+    help="""
+    Leave out the outlines of the glyphs: no glyph view (points, components, anchors) and no glyphs
+    without Unicode. The page is about four times lighter.
+    """,
+)
+@click.option(
+    "--subset",
+    is_flag=True,
+    help="""
+    Keep in the web fonts only the characters that the page shows and the glyphs their features
+    reach. Text typed outside them falls back to the system font.
+    """,
+)
+@click.option(
+    "--obfuscate-names",
+    is_flag=True,
+    help="""
+    Remove the names that identify the web fonts (as ``converter ft2wf --obfuscate-names``), so
+    that a font saved from the page cannot be installed with its name.
+    """,
+)
+@recursive_flag()
+def build_specimen(  # pylint: disable=too-many-arguments
+    input_path: Path,
+    per_font: bool = False,
+    output_dir: Path | None = None,
+    sample_text: str = DEFAULT_SAMPLE_TEXT,
+    no_glyph_view: bool = False,
+    subset: bool = False,
+    obfuscate_names: bool = False,
+    recursive: bool = False,
+) -> None:
+    """
+    Make a web specimen of each family (or font): a folder with ``index.html`` and the fonts in
+    WOFF2, ready to publish.
+
+    The page has a type tester (editable text, size, leading, tracking, the axes and the named
+    instances, the OpenType features), the styles, a waterfall, paragraphs, the glyphs by Unicode
+    block with a glyph view (points, components, anchors, metrics), a sample of each feature, the
+    languages and the information of the name table. The languages need Hyperglot:
+    ``pip install foundrytools-cli[specimen]``.
+    """
+    from foundrytools_cli.cli.utils.logger import log_exception, logger
+    from foundrytools_cli.lib import FontFinder
+    from foundrytools_cli.lib.specimen import (
+        WebSpecimenOptions,
+        build_web_specimen,
+        hyperglot_available,
+        specimen_groups,
+    )
+
+    finder = FontFinder(input_path)
+    finder.options.recursive = recursive
+    fonts = finder.find_fonts()
+    try:
+        if not fonts:
+            logger.warning(f"No fonts found in {input_path}")
+            return
+        base = output_dir or (input_path if input_path.is_dir() else input_path.parent) / "specimen"
+        options = WebSpecimenOptions(
+            sample_text=sample_text,
+            glyph_view=not no_glyph_view,
+            subset=subset,
+            obfuscate_names=obfuscate_names,
+        )
+        if not hyperglot_available():
+            logger.info("No languages section: install foundrytools-cli[specimen] to add it")
+            options.languages = False
+        # The web fonts of earlier specimens are not fonts to show.
+        sources = [f for f in fonts if f.file is None or not f.file.is_relative_to(base)]
+        for name, members in specimen_groups(sources, per_font=per_font):
+            files = [font.file for font in members if font.file is not None]
+            logger.info(f"{name}: {len(files)} font{'s' if len(files) != 1 else ''}")
+            try:
+                build_web_specimen(
+                    files, base / name, options, on_log=lambda level, msg: logger.log(level, msg)
+                )
+            except Exception as e:  # noqa: BLE001  # pylint: disable=broad-exception-caught
+                log_exception(e)
+    finally:
+        for font in fonts:
+            font.close()

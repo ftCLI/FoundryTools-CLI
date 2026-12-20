@@ -41,6 +41,13 @@ with [pip](https://pip.pypa.io/):
 python -m pip install foundrytools-cli
 ```
 
+The `specimen` extra adds what `ftcli utils build-specimen` needs to list the languages of a font
+([Hyperglot](https://github.com/rosettatype/hyperglot)):
+
+```
+python -m pip install "foundrytools-cli[specimen]"
+```
+
 ### Editable mode
 
 If you would like to contribute to the development, you can clone the repository from GitHub,
