@@ -4,9 +4,9 @@
 
 ### New features
 
-- `utils build-specimen`: a web specimen of each family, or of each font with `--per-font`: a
-  folder with `index.html` and the fonts in WOFF2, ready to publish (by default `specimen/` next to
-  the fonts, `-out` for another folder). The page has a type tester (editable text, size, leading,
+- `utils build-specimen`: a web specimen of each family, or of each font with `--per-font`: a folder
+  with `index.html` and the fonts in WOFF2, ready to publish (by default `specimen/` next to the
+  fonts, `-out` for another folder). The page has a type tester (editable text, size, leading,
   tracking, the axes and the named instances, the OpenType features), the styles, a waterfall,
   paragraphs, the glyphs by Unicode block, a sample of each feature, the languages and the
   information of the name table, in light and dark. A click on a glyph opens the glyph view: its
