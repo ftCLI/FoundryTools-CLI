@@ -5,8 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Specimen</title>
 <style>
-:root { --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --soft: #f6f8fa; --accent: #0969da; --accent-fg: #ffffff; }
-[data-theme="dark"] { --bg: #0d1117; --fg: #f0f6fc; --muted: #9198a1; --line: #3d444d; --soft: #151b23; --accent: #4493f8; --accent-fg: #0d1117; }
+:root {
+  /* The colors of GitHub's Primer (@primer/primitives), light and dark. */
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --soft: #f6f8fa; --accent: #0969da; --accent-fg: #ffffff;
+  --focus: #0969da; --anchor: #bf3989;
+  --btn: #f6f8fa; --btn-hover: #eff2f5; --btn-pressed: #e6eaef; --btn-shadow: 0 1px 0 0 #1f23280a;
+  --track: #e6eaef; --track-hover: #e0e6eb; --knob: #ffffff; --on: #0969da; --on-hover: #0860ca;
+}
+[data-theme="dark"] {
+  --bg: #0d1117; --fg: #f0f6fc; --muted: #9198a1; --line: #3d444d; --soft: #151b23; --accent: #4493f8; --accent-fg: #0d1117;
+  --focus: #1f6feb; --anchor: #db61a2;
+  --btn: #212830; --btn-hover: #262c36; --btn-pressed: #2a313c; --btn-shadow: none;
+  --track: #010409; --track-hover: #2a313c; --knob: #262c36; --on: #1f6feb; --on-hover: #2a7aef;
+}
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 64px; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -18,9 +29,12 @@ header.top .name { font-weight: 600; font-size: 16px; margin-right: auto; }
 header.top nav { display: flex; gap: 20px; }
 header.top nav a { text-decoration: none; color: var(--muted); }
 header.top nav a:hover { color: var(--fg); }
-.btn { border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 999px; height: 32px; padding: 0 14px; font: inherit; cursor: pointer; }
-.btn:hover { background: var(--soft); }
-.btn.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+/* Primer's Button (medium, default) and its pressed state for a toggle that is on. */
+.btn, .chip { border: 1px solid var(--line); background: var(--btn); color: var(--fg); border-radius: 6px; height: 32px; padding: 0 12px; font: inherit; font-weight: 500; cursor: pointer; box-shadow: var(--btn-shadow); }
+.btn:hover, .chip:hover { background: var(--btn-hover); }
+.btn:active, .chip:active, .chip.on { background: var(--btn-pressed); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+input[type=range]:focus-visible, .switch:focus-visible { outline-offset: 2px; }
 section { padding: 64px 0; border-bottom: 1px solid var(--line); }
 section > .wrap > h2 { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--muted); margin: 0 0 24px; display: flex; gap: 12px; align-items: baseline; }
 section > .wrap > h2 small { font-weight: 400; }
@@ -34,11 +48,12 @@ section > .wrap > h2 small { font-weight: 400; }
 input[type=range] { accent-color: var(--accent); width: 120px; }
 select { height: 32px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; padding: 0 8px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
-.chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-.chip code { font-family: ui-monospace, monospace; opacity: .8; margin-right: 6px; }
+/* A feature of the tester: Primer's small Button, pressed when the feature is on. */
+.chip { height: 28px; padding: 0 8px; font-size: 12px; display: inline-flex; align-items: center; }
+.chip code { font-family: ui-monospace, monospace; color: var(--muted); margin-right: 6px; }
+.chip.on code { color: var(--fg); }
 .tester { outline: none; overflow-wrap: anywhere; min-height: 1em; }
-.tester:focus { box-shadow: inset 0 -2px 0 var(--accent); }
+.tester:focus-visible { outline-offset: 8px; border-radius: 6px; }
 .axes { display: flex; flex-wrap: wrap; gap: 16px 28px; margin-bottom: 16px; }
 .s-styles .row { display: grid; grid-template-columns: 180px 1fr; gap: 24px; align-items: baseline; padding: 14px 0; border-top: 1px solid var(--line); cursor: pointer; }
 .s-styles .row:hover .s { color: var(--accent); }
@@ -57,13 +72,13 @@ select { height: 32px; border: 1px solid var(--line); border-radius: 6px; backgr
 .grid span:hover, .grid span.cur { background: var(--accent); color: var(--accent-fg); }
 .block-title { margin: 24px 0 8px; color: var(--muted); font-size: 12px; }
 .block-title:first-child { margin-top: 0; }
-.inspector { position: sticky; top: 80px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.inspector { position: sticky; top: 80px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .inspector .big { font-size: 200px; line-height: 1.25; text-align: center; background: var(--soft); border-bottom: 1px solid var(--line); }
 .inspector dl { margin: 0; padding: 16px; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; }
 .inspector dt { color: var(--muted); }
 .inspector dd { margin: 0; font-family: ui-monospace, monospace; font-size: 12px; align-self: center; }
 .features { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
-.feat { border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+.feat { border: 1px solid var(--line); border-radius: 6px; padding: 16px; }
 .feat header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .feat header b { font-weight: 600; }
 .feat header code { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); }
@@ -71,15 +86,18 @@ select { height: 32px; border: 1px solid var(--line); border-radius: 6px; backgr
 .cf { font-family: var(--cf); font-variation-settings: var(--cfv); }
 .feat .sample { font-size: 32px; line-height: 1.3; overflow-wrap: anywhere; }
 .feat .desc { color: var(--muted); font-size: 12px; margin-top: 8px; }
-.switch { appearance: none; width: 32px; height: 18px; border-radius: 9px; background: var(--line); position: relative; cursor: pointer; margin: 0; }
-.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); transition: left .15s; }
-.switch:checked { background: var(--accent); }
-.switch:checked::after { left: 16px; }
+/* Primer's ToggleSwitch (small): a 48 x 24 track, grey off and blue on, with its knob. */
+.switch { appearance: none; flex: none; width: 48px; height: 24px; border: 1px solid var(--line); border-radius: 6px; background: var(--track); position: relative; cursor: pointer; margin: 0; transition: background-color 80ms; }
+.switch:hover { background: var(--track-hover); }
+.switch::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 50%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 5px; background: var(--knob); transition: transform 80ms; }
+.switch:checked { background: var(--on); border-color: var(--on); }
+.switch:checked:hover { background: var(--on-hover); border-color: var(--on-hover); }
+.switch:checked::after { transform: translateX(100%); border-color: var(--on); }
 .s-languages .script { margin-bottom: 24px; }
 .s-languages .script h3 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
 .s-languages .script p { margin: 0; color: var(--muted); line-height: 1.7; }
 .s-languages input { height: 32px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); padding: 0 10px; font: inherit; width: 260px; margin-bottom: 24px; }
-mark { background: var(--accent); color: var(--accent-fg); border-radius: 3px; padding: 0 2px; }
+mark { background: var(--accent); color: var(--accent-fg); border-radius: 6px; padding: 0 2px; }
 .info dl { display: grid; grid-template-columns: 200px 1fr; gap: 10px 24px; margin: 0; }
 .info dt { color: var(--muted); }
 .info dd { margin: 0; }
@@ -111,7 +129,7 @@ footer { padding: 32px 0 48px; color: var(--muted); font-size: 12px; }
 .gv .legend i { display: inline-block; width: 9px; height: 9px; border: 1.5px solid var(--accent); margin-right: 6px; vertical-align: -1px; background: var(--bg); }
 .gv .legend i.r { border-radius: 50%; }
 .gv .legend i.o { border-radius: 50%; border-color: var(--muted); width: 7px; height: 7px; }
-.gv .legend i.a { border: 0; background: none; color: #bf3989; width: auto; height: auto; font-style: normal; }
+.gv .legend i.a { border: 0; background: none; color: var(--anchor); width: auto; height: auto; font-style: normal; }
 @media (max-width: 800px) { .cols, .features { grid-template-columns: 1fr; } .glyphs { grid-template-columns: 1fr; } .inspector { display: none; } header.top nav { display: none; } .s-styles .row { grid-template-columns: 1fr; gap: 4px; } }
 </style>
 </head>
@@ -168,7 +186,7 @@ if (S.sections.includes("tester")) {
   const w = section("tester");
   const styleSel = $("select", { onchange: (e) => { state.font = D.fonts[+e.target.value]; state.axes = {}; paint(); } }, ...D.fonts.map((f, i) => $("option", { value: i, text: f.style })));
   styleSel.value = D.fonts.indexOf(state.font);
-  const featChips = $("div", { class: "chips" }, ...D.features.slice(0, 14).map((f) => { const b = $("button", { class: "chip" + (f.default_on ? " on" : ""), type: "button", title: f.desc || "" }, $("code", { text: f.tag }), f.label || f.name); b.addEventListener("click", () => { const on = !b.classList.contains("on"); b.classList.toggle("on", on); state.feats[f.tag] = on; paint(); }); return b; }));
+  const featChips = $("div", { class: "chips" }, ...D.features.slice(0, 14).map((f) => { const b = $("button", { class: "chip" + (f.default_on ? " on" : ""), type: "button", title: f.desc || "" }, $("code", { text: f.tag }), f.label || f.name); b.setAttribute("aria-pressed", String(!!f.default_on)); b.addEventListener("click", () => { const on = !b.classList.contains("on"); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); state.feats[f.tag] = on; paint(); }); return b; }));
   w.append($("div", { class: "controls" }, $("label", { class: "ctl" }, "Style", styleSel), slider("Size", 12, 200, 1, "size", " px"), slider("Leading", 0.8, 2, 0.05, "leading", ""), slider("Tracking", -100, 300, 5, "tracking", "")), axesBox, D.features.length ? featChips : null, $("div", { style: "height:24px" }), tester);
   w.styleSel = styleSel; window.__styleSel = styleSel;
   paint();
@@ -356,7 +374,7 @@ if (D.outlines) {
       }
     };
     points(cc, false); points(c, true);
-    if (opts.anchors) for (const [n, x, y] of g.a) { const k = 6 * u; line(x - k, y - k, x + k, y + k, "#bf3989"); line(x - k, y + k, x + k, y - k, "#bf3989"); label(x + 9 * u, y + 6 * u, n.split(" · ")[0], "#bf3989"); }
+    if (opts.anchors) for (const [n, x, y] of g.a) { const k = 6 * u; const an = css.getPropertyValue("--anchor"); line(x - k, y - k, x + k, y + k, an); line(x - k, y + k, x + k, y - k, an); label(x + 9 * u, y + 6 * u, n.split(" · ")[0], an); }
     canvas.replaceChildren(svg, $("div", { class: "legend" }, $("span", {}, $("i"), "Corner"), $("span", {}, $("i", { class: "r" }), "Smooth"), $("span", {}, $("i", { class: "o" }), "Off-curve"), $("span", {}, $("i", { class: "a", text: "×" }), " Anchor")));
     // Side
     const pts = c.flat(), on = pts.filter((p) => p[2]).length;

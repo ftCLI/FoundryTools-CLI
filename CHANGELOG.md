@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- `utils build-specimen`: the controls of the web page follow GitHub's Primer, as its colors already
+  did: buttons with corners of 6 px and their hover and pressed states, the features of the tester
+  as small buttons pressed when on, Primer's small ToggleSwitch, boxes with corners of 6 px, a 2 px
+  focus outline for the keyboard, and the anchors of the glyph view in Primer's pink (light and
+  dark).
+
 ## 3.8.2
 
 ### Bug fixes
