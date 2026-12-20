@@ -1,27 +1,17 @@
-import os
 import platform
 from pathlib import Path
 
-from fontTools.misc.timeTools import epoch_diff, timestampToString
+from fontTools.misc.timeTools import timestampToString
 
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.lib import FontFinder
-from foundrytools_cli.lib.constants import T_HEAD
-
-# Placeholder for `setctime`, and `import_error`
-SETCTIME = None
-IMPORT_ERROR = None
-
-# Conditionally import win32_setctime if running on Windows
-if platform.system() == "Windows":
-    try:
-        from win32_setctime import setctime
-
-        SETCTIME = setctime
-    except (ImportError, Exception) as exc:
-        SETCTIME = None
-        IMPORT_ERROR = exc
-
+from foundrytools_cli.lib.files import (
+    file_timestamps,
+    folder_timestamps,
+    head_timestamps,
+    set_created_timestamp,
+    set_modified_timestamp,
+)
 
 __all__ = ["main"]
 
@@ -34,40 +24,15 @@ def _get_file_timestamps(input_path: Path, recursive: bool = True) -> dict[Path,
     for font in finder.generate_fonts():
         with font:
             if font.file:
-                head = font.ttfont[T_HEAD]
-                font_timestamps[font.file] = (head.created, head.modified)
+                font_timestamps[font.file] = head_timestamps(font)
 
     return font_timestamps
 
 
-def _get_folder_timestamps(
-    folders: set[Path],
-    files_timestamps: dict[Path, tuple[int, int]],
-) -> dict[Path, tuple[int, int]]:
-    folder_timestamps = {
-        folder: (
-            min(
-                files_timestamps[file][0]
-                for file in files_timestamps
-                if file.is_relative_to(folder)
-            ),
-            max(
-                files_timestamps[file][1]
-                for file in files_timestamps
-                if file.is_relative_to(folder)
-            ),
-        )
-        for folder in folders
-    }
-
-    return folder_timestamps
-
-
 def _log_planned_timestamps(path: Path, timestamps: tuple[int, int]) -> None:
     """Log the current and the new modified timestamp (and created timestamp on Windows)."""
-    current_mtime = int(path.stat().st_mtime) - epoch_diff
-    if platform.system() == "Windows":
-        current_ctime = int(path.stat().st_ctime) - epoch_diff
+    current_ctime, current_mtime = file_timestamps(path)
+    if current_ctime is not None:
         logger.info(
             f"Dry run: created timestamp  : {timestampToString(current_ctime)} -> "
             f"{timestampToString(timestamps[0])}"
@@ -94,22 +59,18 @@ def _set_timestamps(path_timestamps: dict[Path, tuple[int, int]], dry_run: bool 
 
 
 def _set_windows_ctime(path: Path, timestamp: int) -> None:
-    if SETCTIME is None:
-        raise ImportError(
-            "Unable to set file creation time on Windows. Please install the "
-            "win32_setctime package."
-        ) from IMPORT_ERROR
-
     try:
-        SETCTIME(path, timestamp + epoch_diff)
+        set_created_timestamp(path, timestamp)
         logger.info(f"created timestamp  : {timestampToString(timestamp)}")
+    except ImportError:
+        raise
     except Exception as e:
         logger.error(f"Error setting file creation time: {e}")
 
 
 def _set_mtime_and_atime(path: Path, timestamp: int) -> None:
     try:
-        os.utime(path, (timestamp + epoch_diff, timestamp + epoch_diff))
+        set_modified_timestamp(path, timestamp)
         logger.info(f"modified timestamp : {timestampToString(timestamp)}")
         logger.info(f"access timestamp   : {timestampToString(timestamp)}")
     except Exception as e:
@@ -123,13 +84,10 @@ def main(input_path: Path, recursive: bool = False, dry_run: bool = False) -> No
     """
 
     logger.info("Collecting file and folder timestamps...")
-    file_timestamps = _get_file_timestamps(input_path, recursive=recursive)
-    if not file_timestamps:
+    file_times = _get_file_timestamps(input_path, recursive=recursive)
+    if not file_times:
         logger.error("No valid font files found.")
         return
 
-    folders = {file.parent for file in file_timestamps}
-    folder_timestamps = _get_folder_timestamps(folders, file_timestamps)
-
-    _set_timestamps(file_timestamps, dry_run=dry_run)
-    _set_timestamps(folder_timestamps, dry_run=dry_run)
+    _set_timestamps(file_times, dry_run=dry_run)
+    _set_timestamps(folder_timestamps(file_times), dry_run=dry_run)

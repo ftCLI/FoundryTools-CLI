@@ -1,73 +1,16 @@
 from pathlib import Path
 
-from pathvalidate import sanitize_filename, sanitize_filepath
-
-from foundrytools_cli.cli.commands.utils.simulated_files import SimulatedFiles
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.lib import Font
-from foundrytools_cli.lib.constants import T_HEAD, T_NAME
+from foundrytools_cli.lib.files import SimulatedFiles, organized_dir, remove_empty_dirs
 
 __all__ = ["main"]
 
 
-def _determine_output_directory(
-    base_dir: Path,
-    font: Font,
-    sort_by_manufacturer: bool,
-    sort_by_font_revision: bool,
-    sort_by_extension: bool,
-) -> Path:
-    """
-    Determines the output directory for the font file based on sorting options.
-
-    Args:
-        base_dir (Path): The base directory where the font file will be saved.
-        font (Font): The font object containing metadata.
-        sort_by_manufacturer (bool): Whether to sort by manufacturer.
-        sort_by_font_revision (bool): Whether to sort by font revision.
-        sort_by_extension (bool): Whether to sort by file extension.
-
-    Returns:
-        Path: The sanitized output directory path.
-    """
-    family_name = sanitize_filename(font.ttfont[T_NAME].getBestFamilyName() or "Unknown family")
-    manufacturer_name = sanitize_filename(font.ttfont[T_NAME].getDebugName(8) or "")
-    font_revision = sanitize_filename(f"v{font.ttfont[T_HEAD].fontRevision:.3f}")
-    extension = font.get_file_ext().replace(".", "")
-
-    out_dir = base_dir
-
-    if sort_by_manufacturer and manufacturer_name:
-        out_dir = out_dir.joinpath(manufacturer_name)
-
-    if sort_by_font_revision and font_revision:
-        out_dir = out_dir.joinpath(f"{family_name} {font_revision}")
-    else:
-        out_dir = out_dir.joinpath(family_name)
-
-    if sort_by_extension:
-        out_dir = out_dir.joinpath(extension)
-
-    return sanitize_filepath(out_dir, platform="auto")
-
-
 def _remove_empty_directories(directory: Path, stop_at: Path | None = None) -> None:
-    """
-    Removes empty directories recursively.
-
-    Args:
-        directory (Path): The directory to start removing from.
-        stop_at (Path): The directory to stop at (never removed). Defaults to None, which
-            means no boundary. Callers should pass the input directory so cleanup never
-            climbs above it.
-    """
-    stop = stop_at.resolve() if stop_at is not None else None
-    while directory.is_dir() and (stop is None or directory.resolve() != stop):
-        if any(directory.iterdir()):
-            break
-        directory.rmdir()
-        logger.opt(colors=True).success(f"{directory} <magenta>--></> <red>Deleted</>")
-        directory = directory.parent
+    """Removes empty directories recursively, never ``stop_at`` nor above it, and logs them."""
+    for removed in remove_empty_dirs(directory, stop_at=stop_at):
+        logger.opt(colors=True).success(f"{removed} <magenta>--></> <red>Deleted</>")
 
 
 def main(
@@ -104,12 +47,12 @@ def main(
     # The folders are created in the input folder, or in the folder of the input file.
     base_dir = in_path if in_path.is_dir() else in_path.parent
     with font:
-        out_dir = _determine_output_directory(
-            base_dir=base_dir,
-            font=font,
-            sort_by_manufacturer=sort_by_manufacturer,
-            sort_by_font_revision=sort_by_font_revision,
-            sort_by_extension=sort_by_extension,
+        out_dir = organized_dir(
+            font,
+            base_dir,
+            by_manufacturer=sort_by_manufacturer,
+            by_font_revision=sort_by_font_revision,
+            by_extension=sort_by_extension,
         )
         if not dry_run:
             out_dir.mkdir(parents=True, exist_ok=True)

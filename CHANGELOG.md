@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- `lib.files`: what `utils font-renamer`, `font-organizer` and `sync-timestamps` do, without
+  logging, so that the new names, folders and dates can be shown before any file is moved:
+  `file_stem()`, `renamed_file()`, `organized_dir()`, `organized_file()` (rename and organize in one
+  move), `plan_moves()` (which moves of a batch can be done, in their order: `Move` with
+  `MoveStatus` move / same / exists), `move_file()`, `remove_empty_dirs()`, `head_timestamps()`,
+  `file_timestamps()`, `folder_timestamps()`, `set_created_timestamp()`, `set_modified_timestamp()`,
+  `set_file_timestamps()`, `lwfn_name()` (the 5:3:3 rule) and `SimulatedFiles`. The three commands
+  run on it; their output is unchanged.
+
+### Bug fixes
+
+- `utils font-renamer`: a dot in the name taken by `-s 2`, `-s 3` or `-s 5` no longer cuts the file
+  name (`Font1.5-Regular` gave `Font1.ttf`, now `Font1.5-Regular.ttf`).
+
 ## 3.6.0
 
 ### New features
