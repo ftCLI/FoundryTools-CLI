@@ -76,10 +76,10 @@ jobs:
           cache-dependency-glob: "uv.lock"
 
       - name: Install dependencies
-        run: uv sync --locked --group dev
+        run: uv sync --locked --group dev --extra specimen
 
       - name: Pytest
-        run: uv run --locked --group dev pytest
+        run: uv run --locked --group dev --extra specimen pytest
 
   bandit:
     name: Bandit
