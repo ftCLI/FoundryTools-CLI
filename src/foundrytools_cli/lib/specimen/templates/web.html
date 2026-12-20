@@ -160,7 +160,7 @@ M.append($("section", { class: "hero" }, $("div", { class: "wrap" }, hero, meta)
 
 // Tester
 const tester = $("div", { class: "tester", contenteditable: "true", spellcheck: "false", text: S.sample });
-function paint() { const f = state.font; setCurrent(); tester.style.fontFamily = face(f); tester.style.fontSize = state.size + "px"; tester.style.lineHeight = state.leading; tester.style.letterSpacing = state.tracking / 1000 + "em"; tester.style.fontVariationSettings = fvs(f, state.axes); tester.style.fontFeatureSettings = ffs(state.feats); drawAxes(); }
+function paint() { const f = state.font; setCurrent(); if (window.__followStyle) window.__followStyle(); tester.style.fontFamily = face(f); tester.style.fontSize = state.size + "px"; tester.style.lineHeight = state.leading; tester.style.letterSpacing = state.tracking / 1000 + "em"; tester.style.fontVariationSettings = fvs(f, state.axes); tester.style.fontFeatureSettings = ffs(state.feats); drawAxes(); }
 const axesBox = $("div", { class: "axes" });
 function drawAxes() { axesBox.replaceChildren(); const f = state.font; for (const a of f.axes) { const out = $("output", { text: state.axes[a.tag] ?? a.def }); const r = $("input", { type: "range", min: a.min, max: a.max, step: a.tag === "wght" ? 1 : 0.1, value: state.axes[a.tag] ?? a.def, oninput: (e) => { state.axes[a.tag] = +e.target.value; out.textContent = Math.round(+e.target.value); tester.style.fontVariationSettings = fvs(f, state.axes); setCurrent(); } }); axesBox.append($("label", { class: "ctl" }, a.name, r, out)); } if (f.instances.length) { const sel = $("select", { onchange: (e) => { const i = f.instances[+e.target.value]; if (i) { state.axes = { ...i.coords }; paint(); } } }, $("option", { text: "Instance…", value: "" }), ...f.instances.map((i, n) => $("option", { value: n, text: i.name }))); axesBox.append($("label", { class: "ctl" }, sel)); } }
 function slider(label, min, max, step, key, unit) { const out = $("output", { text: state[key] + unit }); return $("label", { class: "ctl" }, label, $("input", { type: "range", min, max, step, value: state[key], oninput: (e) => { state[key] = +e.target.value; out.textContent = state[key] + unit; paint(); } }), out); }
@@ -235,12 +235,36 @@ if (S.sections.includes("info")) {
 
 
 // Glyph view
-const O = D.outlines;
-if (O) {
-  const byName = new Map(O.glyphs.map((g, i) => [g.n, i]));
-  const byCp = new Map(); O.glyphs.forEach((g, i) => g.u.forEach((u) => byCp.set(u, i)));
+if (D.outlines) {
+  // The outlines in the page are those of the reference font; those of another style are in a
+  // file of their own (its "outlines"), read when the style is chosen.
+  const refFont = D.fonts[D.reference || 0] || D.fonts[0];
+  const loaded = new Map([[refFont, D.outlines]]);
+  window.ftspecOutlines = (id, o) => { const f = D.fonts.find((x) => x.id === id); if (f) loaded.set(f, o); };
+  function outlinesOf(f, then) {
+    if (loaded.has(f)) return then(loaded.get(f));
+    if (!f.outlines) return then(D.outlines);
+    const el = $("script", { src: f.outlines });
+    el.onload = () => then(loaded.get(f) || D.outlines); el.onerror = () => then(D.outlines);
+    document.head.append(el);
+  }
+  let O, byName, byCp, shown = null, cur = 0, loc = null;
+  function use(o, f) {
+    const name = O ? O.glyphs[cur]?.n : null;
+    O = o; shown = f;
+    byName = new Map(O.glyphs.map((g, i) => [g.n, i]));
+    byCp = new Map(); O.glyphs.forEach((g, i) => g.u.forEach((u) => byCp.set(u, i)));
+    cur = byName.get(name) ?? 0;
+    loc = O.samples.length ? O.samples[O.samples.indexOf(400)] ?? O.samples[0] : null;
+  }
+  use(D.outlines, refFont);
+  // Show the outlines of the style chosen in the tester, then go on.
+  function follow(then) {
+    const f = state.font;
+    if (f === shown) return then();
+    outlinesOf(f, (o) => { if (state.font !== f) return; use(o, f); drawWithout(); then(); });
+  }
   const opts = { fill: true, nodes: true, handles: true, numbers: false, metrics: true, anchors: true };
-  let cur = 0, loc = O.samples.length ? O.samples[O.samples.indexOf(400)] ?? O.samples[0] : null;
   const NS = "http://www.w3.org/2000/svg";
   const S_ = (t, a = {}) => { const e = document.createElementNS(NS, t); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
   // Points of a glyph at the axis value: piecewise linear between the samples.
@@ -286,7 +310,7 @@ if (O) {
     const bb = bounds(own + comp);
     document.getElementById("gvName").textContent = g.n;
     document.getElementById("gvUni").textContent = g.u.map((u) => "U+" + u.toString(16).toUpperCase().padStart(4, "0")).join(" ") || "No Unicode";
-    document.getElementById("gvFont").textContent = O.axis ? `Variable · ${O.axis} ${Math.round(loc)}` : "";
+    document.getElementById("gvFont").textContent = [D.fonts.length > 1 ? shown.style : "", O.axis ? `Variable · ${O.axis} ${Math.round(loc)}` : ""].filter(Boolean).join(" · ");
     const top = Math.max(O.asc, O.cap, bb ? bb[3] : 0), bot = Math.min(O.desc, bb ? bb[1] : 0);
     const H = canvas.clientHeight || 700, Wpx = canvas.clientWidth || 900; const span = (top - bot) * 1.25; const sc = H / span; const vw = Wpx / sc;
     const cx = w / 2; const vb = [cx - vw / 2, -(top + (span - (top - bot)) / 2), vw, span];
@@ -331,7 +355,8 @@ if (O) {
     for (const [k, t] of [["fill", "Fill"], ["nodes", "Nodes"], ["handles", "Handles"], ["numbers", "Point numbers"], ["metrics", "Metrics"], ["anchors", "Anchors"]]) { const sw = $("input", { type: "checkbox", class: "switch" }); sw.checked = opts[k]; sw.addEventListener("change", () => { opts[k] = sw.checked; draw(); }); side.append($("label", { class: "opt" }, t, sw)); }
   }
   function go(i) { if (i == null || i < 0 || i >= O.glyphs.length) return; cur = i; draw(); }
-  window.openGlyph = (cp, name) => { const i = cp != null && byCp.has(cp) ? byCp.get(cp) : byName.get(name); if (i == null) return; cur = i; gv.classList.add("open"); document.body.style.overflow = "hidden"; draw(); };
+  const show = (i) => { if (i == null) return; cur = i; const v = O.axis ? state.axes[O.axis] : null; if (v != null) loc = Math.min(Math.max(v, O.samples[0]), O.samples[O.samples.length - 1]); gv.classList.add("open"); document.body.style.overflow = "hidden"; draw(); };
+  window.openGlyph = (cp, name) => follow(() => show(cp != null && byCp.has(cp) ? byCp.get(cp) : byName.get(name)));
   const close = () => { gv.classList.remove("open"); document.body.style.overflow = ""; };
   document.getElementById("gvClose").addEventListener("click", close);
   document.getElementById("gvPrev").addEventListener("click", () => go(cur - 1));
@@ -341,13 +366,19 @@ if (O) {
   // Grid: a click opens the view; the glyphs without Unicode are drawn from their outlines.
   document.querySelectorAll(".grid span").forEach((c) => c.addEventListener("click", () => window.openGlyph(c.textContent.codePointAt(0))));
   const left = document.querySelector(".glyphs > div");
-  const un = O.glyphs.map((g, i) => [g, i]).filter(([g]) => !g.u.length && (g.c.length || g.k.length));
-  if (left && un.length) {
-    left.append($("div", { class: "block-title", text: `Without Unicode · ${un.length}` }));
+  const without = $("div");
+  if (left) left.append(without);
+  function drawWithout() {
+    without.replaceChildren();
+    const un = O.glyphs.map((g, i) => [g, i]).filter(([g]) => !g.u.length && (g.c.length || g.k.length));
+    if (!left || !un.length) return;
+    without.append($("div", { class: "block-title", text: `Without Unicode · ${un.length}` }));
     const grid = $("div", { class: "grid" });
-    for (const [g, i] of un) { const d = fullPath(g); const H_ = O.asc - O.desc + 100; const s = S_("svg", { viewBox: `${g.w / 2 - H_ / 2} ${O.desc - 50} ${H_} ${H_}` }); s.append(S_("path", { d, transform: `translate(0 ${O.asc + O.desc}) scale(1 -1)`, fill: "currentColor" })); grid.append($("span", { class: "svg", title: g.n, onclick: () => { cur = i; gv.classList.add("open"); document.body.style.overflow = "hidden"; draw(); } }, s)); }
-    left.append(grid);
+    for (const [g, i] of un) { const d = fullPath(g); const H_ = O.asc - O.desc + 100; const s = S_("svg", { viewBox: `${g.w / 2 - H_ / 2} ${O.desc - 50} ${H_} ${H_}` }); s.append(S_("path", { d, transform: `translate(0 ${O.asc + O.desc}) scale(1 -1)`, fill: "currentColor" })); grid.append($("span", { class: "svg", title: g.n, onclick: () => show(i) }, s)); }
+    without.append(grid);
   }
+  drawWithout();
+  window.__followStyle = () => follow(() => { if (gv.classList.contains("open")) draw(); });
 }
 
 document.getElementById("foot").textContent = `Specimen generated by ${D.generator} on ${D.generated}.`;

@@ -115,8 +115,25 @@ def test_web_specimen(tmp_path: Path) -> None:
         assert woff2.flavor == "woff2"
     assert data["outlines"]["glyphs"]
     assert data["generator"].startswith("foundrytools-cli ")
+    # The outlines of the reference font are in the page, those of the other style in a file.
+    assert "outlines" not in data["fonts"][data["reference"]]
+    assert data["fonts"][1]["outlines"] == "outlines/f1.js"
+    script = (tmp_path / "plex" / "outlines" / "f1.js").read_text(encoding="utf-8")
+    assert script.startswith('ftspecOutlines("f1",{')
+    bold = json.loads(script[len('ftspecOutlines("f1",') : script.rindex(")")])
+    regular = {g["n"]: g for g in data["outlines"]["glyphs"]}
+    heavier = {g["n"]: g for g in bold["glyphs"]}
+    assert heavier["a"]["c"] and heavier["a"]["c"] != regular["a"]["c"]
     # The sources are untouched.
     assert TTFont(PLEX[0]).flavor is None
+
+
+def test_web_specimen_without_glyph_view_drops_old_outlines(tmp_path: Path) -> None:
+    build_web_specimen(PLEX, tmp_path, WebSpecimenOptions(languages=False))
+    assert (tmp_path / "outlines" / "f1.js").is_file()
+    page = build_web_specimen(PLEX, tmp_path, WebSpecimenOptions(languages=False, glyph_view=False))
+    assert not (tmp_path / "outlines").exists()
+    assert all("outlines" not in f for f in _embedded(page)["fonts"])
 
 
 def test_web_specimen_obfuscated_and_subset(tmp_path: Path) -> None:

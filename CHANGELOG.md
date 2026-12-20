@@ -6,7 +6,9 @@
 
 - `utils build-specimen`: the style chosen in the type tester of the web page (or with a click in
   Styles), and its axes, now set the whole page (name, waterfall, text, glyphs, features), not only
-  the tester. The glyph view still draws the outlines of the reference font.
+  the tester. The glyph view and the glyphs without Unicode follow it too: the outlines of each
+  style but the reference one are saved next to the page, in `outlines/`, and read when the style is
+  chosen.
 
 ## 3.8.0
 

@@ -29,6 +29,7 @@ from foundrytools_cli.lib.specimen.data import (
     DEFAULT_SAMPLE_TEXT,
     Json,
     hyperglot_available,
+    outlines,
     specimen_data,
 )
 
@@ -152,6 +153,38 @@ def _write_font(
     return f"fonts/{name}.woff2"
 
 
+def _write_outlines(
+    fonts: Sequence[TTFont],
+    data: Json,
+    output_dir: Path,
+    glyph_view: bool,
+    on_log: LogCallback | None,
+) -> None:
+    """
+    Save the outlines of each font but the reference one (whose outlines are in the page) in
+    ``outlines/f<n>.js``, which the page reads when that style is chosen: the glyph view then
+    shows the style, not the reference font. The files of an earlier specimen are removed.
+    """
+    folder = output_dir / "outlines"
+    if folder.is_dir():
+        for old in folder.glob("f*.js"):
+            if re.fullmatch(r"f\d+\.js", old.name):
+                old.unlink()
+    if not glyph_view or len(fonts) < 2:
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    _log(on_log, "INFO", "Reading the outlines...")
+    for i, (font, entry) in enumerate(zip(fonts, data["fonts"], strict=True)):
+        if i == data["reference"]:
+            continue
+        payload = json.dumps(outlines(font), ensure_ascii=False, separators=(",", ":"))
+        payload = payload.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+        (folder / f"f{i}.js").write_text(f'ftspecOutlines("f{i}",{payload});\n', encoding="utf-8")
+        entry["outlines"] = f"outlines/f{i}.js"
+
+
 def page_html(data: Json) -> str:
     """The page of a specimen, with its data embedded."""
     template = resources.files("foundrytools_cli.lib.specimen").joinpath("templates/web.html")
@@ -192,6 +225,7 @@ def build_web_specimen(
             glyph_view=options.glyph_view,
             with_languages=options.languages,
         )
+        _write_outlines(fonts, data, output_dir, options.glyph_view, on_log)
     finally:
         for font in fonts:
             font.close()
