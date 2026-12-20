@@ -109,6 +109,7 @@ def fix_vertical_metrics(  # noqa: C901
 
     families: dict[str, vm.FamilyMeasure] = {}
     warned: set[tuple[str, str]] = set()
+    described: set[str] = set()
 
     def warn_once(family: str, message: str) -> None:
         # Family-wide warnings are shown for the first font of the family only.
@@ -130,27 +131,20 @@ def fix_vertical_metrics(  # noqa: C901
             line_gap=line_gap,
             min_line_height=Fraction(min_line_height).limit_denominator(1000),
         )
-        m = result.metrics
-        logger.info(
-            f"typo {m.typo_ascender}/{m.typo_descender}/{m.typo_line_gap}, "
-            f"hhea {m.hhea_ascender}/{m.hhea_descender}/{m.hhea_line_gap}, "
-            f"win {m.win_ascent}/{m.win_descent}"
-        )
-        if result.os2_upgraded_from is not None:
-            logger.info(f"OS/2 table upgraded from version {result.os2_upgraded_from} to 4")
-        for name in result.fallbacks:
-            warn_once(family, f"no reference glyph for the {name}, the bounding box is used")
-        if result.mvar_tags:
-            logger.warning(
-                f"MVAR varies {', '.join(result.mvar_tags)}: these values may differ in instances"
-            )
-        low, high = vm.RECOMMENDED_LINE_HEIGHT
-        if result.line_height is not None and not low <= result.line_height <= high:
-            warn_once(
-                family,
-                f"line height is {float(result.line_height):.0%} of the em, "
-                f"{float(low):.0%}-{float(high):.0%} is recommended",
-            )
+        if family not in described:
+            # Where the family's extremes come from: once, with the first font of the family.
+            described.add(family)
+            found = vm.sources(families[family])
+            if found:
+                logger.info(f"{family}: {found}" if family else found)
+        logger.info(result.metrics.describe(result.current))
+        for note in vm.notes(result):
+            if note.family:
+                warn_once(family, note.text)
+            elif note.level == "warning":
+                logger.warning(note.text)
+            else:
+                logger.info(note.text)
         return result.modified
 
     runner = TaskRunner(input_path=input_path, task=task, **options)

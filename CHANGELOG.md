@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- `fix vertical-metrics` says where each value comes from, once per family: the glyph that gave
+  the ascender, the descender, the top and the bottom of the family, its file and, in a variable
+  font, its instance or location (`ascender Agrave in Font-Bold.ttf, ..., top Aring in
+  Font-VF.ttf (Black)`). The values of each font are followed by the old ones where they change
+  (`typo 1061/-212/0 (was 780/-220/300)`).
+- `lib.app.fix_vertical_metrics`: `preview()` tells what `run()` would do without changing the
+  font (new values, `current` values, `use_typo_metrics`, whether it would change); `notes()`
+  gives the messages of a result (OS/2 upgrade, missing reference glyphs, MVAR, line height out of
+  the recommended range), the family-wide ones marked; `FamilyMeasure` keeps the `Source` of each
+  extreme (`sources()` describes them); `VerticalMetrics.of(font)` reads the current values.
+
 ## 3.5.1
 
 ### New features

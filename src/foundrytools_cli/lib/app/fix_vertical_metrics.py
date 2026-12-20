@@ -3,7 +3,8 @@ Family-wide vertical metrics (``OS/2`` typo and win values, ``hhea`` ascent, des
 
 The calculation runs in two passes: :func:`measure` collects the extents of every font in a family
 (every instance of a variable font included), and :func:`run` writes the values computed from the
-merged measures into each font.
+merged measures into each font. :func:`preview` tells what :func:`run` would do, without changing
+the font, and :func:`notes` turns a result into the messages to show.
 
 Measures are kept as fractions of the em, so that fonts with different ``unitsPerEm`` values can be
 part of the same family.
@@ -14,6 +15,8 @@ import math
 from dataclasses import dataclass, field
 from enum import StrEnum
 from fractions import Fraction
+from pathlib import Path
+from typing import Literal
 
 from fontTools.misc.roundTools import otRound
 from fontTools.pens.boundsPen import BoundsPen
@@ -53,24 +56,69 @@ class Method(StrEnum):
 
 
 @dataclass(frozen=True)
+class Source:
+    """Where an extreme of a family was measured: the glyph, its font and, if variable, where."""
+
+    glyph: str
+    file: Path | None = None
+    location: tuple[tuple[str, float], ...] | None = None
+    """The axis values, for a variable font measured away from its default location."""
+    instance: str | None = None
+    """The name of the named instance at ``location``, if it is one."""
+
+    def describe(self) -> str:
+        """The glyph, its file and its instance or location: ``Agrave in Font-VF.ttf (Bold)``."""
+        text = self.glyph
+        if self.file is not None:
+            text += f" in {self.file.name}"
+        if self.instance:
+            text += f" ({self.instance})"
+        elif self.location:
+            text += " (" + ", ".join(f"{tag} {value:g}" for tag, value in self.location) + ")"
+        return text
+
+
+@dataclass(frozen=True)
 class FamilyMeasure:
     """
     Extents of a family, as fractions of the em. ``None`` means the reference glyph is missing in
-    every font measured.
+    every font measured. Each ``*_source`` tells which glyph, in which font, gave the value.
     """
 
     y_min: Fraction = Fraction(0)
     y_max: Fraction = Fraction(0)
     ascender: Fraction | None = None
     descender: Fraction | None = None
+    y_min_source: Source | None = None
+    y_max_source: Source | None = None
+    ascender_source: Source | None = None
+    descender_source: Source | None = None
 
     def merge(self, other: "FamilyMeasure") -> "FamilyMeasure":
         """Return the measure that covers both ``self`` and ``other``."""
+        y_min, y_min_source = _pick(
+            min, (self.y_min, self.y_min_source), (other.y_min, other.y_min_source)
+        )
+        y_max, y_max_source = _pick(
+            max, (self.y_max, self.y_max_source), (other.y_max, other.y_max_source)
+        )
+        ascender, ascender_source = _pick(
+            max, (self.ascender, self.ascender_source), (other.ascender, other.ascender_source)
+        )
+        descender, descender_source = _pick(
+            min,
+            (self.descender, self.descender_source),
+            (other.descender, other.descender_source),
+        )
         return FamilyMeasure(
-            y_min=min(self.y_min, other.y_min),
-            y_max=max(self.y_max, other.y_max),
-            ascender=_max_or_none(self.ascender, other.ascender),
-            descender=_min_or_none(self.descender, other.descender),
+            y_min=y_min if y_min is not None else Fraction(0),
+            y_max=y_max if y_max is not None else Fraction(0),
+            ascender=ascender,
+            descender=descender,
+            y_min_source=y_min_source,
+            y_max_source=y_max_source,
+            ascender_source=ascender_source,
+            descender_source=descender_source,
         )
 
 
@@ -87,27 +135,79 @@ class VerticalMetrics:
     win_ascent: int
     win_descent: int
 
+    @classmethod
+    def of(cls, font: Font) -> "VerticalMetrics":
+        """The values a font has now."""
+        os_2 = font.t_os_2
+        hhea = font.t_hhea
+        return cls(
+            typo_ascender=os_2.typo_ascender,
+            typo_descender=os_2.typo_descender,
+            typo_line_gap=os_2.typo_line_gap,
+            hhea_ascender=hhea.ascent,
+            hhea_descender=hhea.descent,
+            hhea_line_gap=hhea.line_gap,
+            win_ascent=os_2.win_ascent,
+            win_descent=os_2.win_descent,
+        )
+
+    def describe(self, before: "VerticalMetrics | None" = None) -> str:
+        """
+        The values as the log shows them, ``typo 1061/-212/0, hhea 1061/-212/0, win 1119/245``;
+        with ``before``, each group that differs is followed by its old values (``was ...``).
+        """
+        groups = [
+            ("typo", ("typo_ascender", "typo_descender", "typo_line_gap")),
+            ("hhea", ("hhea_ascender", "hhea_descender", "hhea_line_gap")),
+            ("win", ("win_ascent", "win_descent")),
+        ]
+        parts = []
+        for label, names in groups:
+            new = "/".join(str(getattr(self, name)) for name in names)
+            text = f"{label} {new}"
+            if before is not None:
+                old = "/".join(str(getattr(before, name)) for name in names)
+                if old != new:
+                    text += f" (was {old})"
+            parts.append(text)
+        return ", ".join(parts)
+
 
 @dataclass
 class Result:
-    """What :func:`run` did to a font, besides writing the metrics."""
+    """What :func:`run` did to a font, or what it would do (:func:`preview`)."""
 
     metrics: VerticalMetrics
     modified: bool
+    """:func:`run`: the font changed. :func:`preview`: :func:`run` would change it."""
     os2_upgraded_from: int | None = None
     mvar_tags: list[str] = field(default_factory=list)
     fallbacks: list[str] = field(default_factory=list)
     line_height: Fraction | None = None
+    current: VerticalMetrics | None = None
+    """The values the font had before."""
+    use_typo_metrics: bool = True
+    """Whether ``USE_TYPO_METRICS`` was on before."""
 
 
-def _max_or_none(a: Fraction | None, b: Fraction | None) -> Fraction | None:
-    values = [v for v in (a, b) if v is not None]
-    return max(values) if values else None
+@dataclass(frozen=True)
+class Note:
+    """A message about a result. ``family`` ones are the same for every font of the family."""
+
+    level: Literal["info", "warning"]
+    text: str
+    family: bool = False
 
 
-def _min_or_none(a: Fraction | None, b: Fraction | None) -> Fraction | None:
-    values = [v for v in (a, b) if v is not None]
-    return min(values) if values else None
+def _pick(  # type: ignore[no-untyped-def]
+    choose, a: tuple[Fraction | None, Source | None], b: tuple[Fraction | None, Source | None]
+) -> tuple[Fraction | None, Source | None]:
+    """The value chosen by ``choose`` (``min`` or ``max``) with its source; ``a`` wins a tie."""
+    if a[0] is None:
+        return b
+    if b[0] is None:
+        return a
+    return b if choose(a[0], b[0]) != a[0] else a
 
 
 def family_key(font: Font) -> str:
@@ -119,25 +219,29 @@ def family_key(font: Font) -> str:
     return name_table.getDebugName(16) or name_table.getDebugName(1) or ""
 
 
-def _locations(font: Font) -> list[dict[str, float] | None]:
+def _locations(font: Font) -> list[tuple[dict[str, float] | None, str | None]]:
     """
-    The locations to measure: the default one, plus, for a variable font, every named instance and
-    the corners of the design space (or each axis extreme alone, if there are many axes).
+    The locations to measure, each with the name of its named instance (or ``None``): the default
+    one, plus, for a variable font, every named instance and the corners of the design space (or
+    each axis extreme alone, if there are many axes).
     """
     if not font.is_variable:
-        return [None]
+        return [(None, None)]
 
     fvar = font.ttfont["fvar"]
+    name_table = font.ttfont["name"]
     axes = fvar.axes
-    locations: list[dict[str, float] | None] = [None]
-    locations.extend(dict(instance.coordinates) for instance in fvar.instances)
+    locations: list[tuple[dict[str, float] | None, str | None]] = [(None, None)]
+    for instance in fvar.instances:
+        name = name_table.getDebugName(instance.subfamilyNameID)
+        locations.append((dict(instance.coordinates), name))
     if len(axes) <= MAX_AXES_FOR_CORNERS:
         for corner in itertools.product(*[(a.minValue, a.maxValue) for a in axes]):
-            locations.append({a.axisTag: v for a, v in zip(axes, corner, strict=True)})
+            locations.append(({a.axisTag: v for a, v in zip(axes, corner, strict=True)}, None))
     else:
         for axis in axes:
             for value in (axis.minValue, axis.maxValue):
-                locations.append({axis.axisTag: value})
+                locations.append(({axis.axisTag: value}, None))
     return locations
 
 
@@ -147,6 +251,15 @@ def _bounds(glyph_set, glyph_name: str) -> tuple[float, float] | None:  # type: 
     if pen.bounds is None:
         return None
     return pen.bounds[1], pen.bounds[3]
+
+
+def _source(
+    font: Font, glyph: str | None, location: dict[str, float] | None, instance: str | None
+) -> Source | None:
+    if not glyph:
+        return None
+    where = tuple(location.items()) if location else None
+    return Source(glyph, font.file, where, instance)
 
 
 def measure(font: Font) -> FamilyMeasure:
@@ -166,29 +279,39 @@ def measure(font: Font) -> FamilyMeasure:
     descender_glyphs = {cmap[cp] for cp in DESCENDER_REFERENCE_CODEPOINTS if cp in cmap}
 
     result: FamilyMeasure | None = None
-    for location in _locations(font):
+    for location, instance in _locations(font):
         glyph_set = font.ttfont.getGlyphSet(location=location, normalized=False)
         y_min: float | None = None
         y_max: float | None = None
+        y_min_glyph = y_max_glyph = descender_glyph = ""
         ascender = descender = None
         for glyph_name in font.ttfont.getGlyphOrder():
             bounds = _bounds(glyph_set, glyph_name)
             if bounds is None:
                 continue
             low, high = bounds
-            y_min = low if y_min is None else min(y_min, low)
-            y_max = high if y_max is None else max(y_max, high)
+            if y_min is None or low < y_min:
+                y_min, y_min_glyph = low, glyph_name
+            if y_max is None or high > y_max:
+                y_max, y_max_glyph = high, glyph_name
             if glyph_name == ascender_glyph:
                 ascender = Fraction(otRound(high), upm)
             if glyph_name in descender_glyphs:
                 value = Fraction(otRound(low), upm)
-                descender = value if descender is None else min(descender, value)
+                if descender is None or value < descender:
+                    descender, descender_glyph = value, glyph_name
 
         current = FamilyMeasure(
             y_min=Fraction(math.floor(y_min or 0), upm),
             y_max=Fraction(math.ceil(y_max or 0), upm),
             ascender=ascender,
             descender=descender,
+            y_min_source=_source(font, y_min_glyph, location, instance),
+            y_max_source=_source(font, y_max_glyph, location, instance),
+            ascender_source=_source(
+                font, ascender_glyph if ascender is not None else None, location, instance
+            ),
+            descender_source=_source(font, descender_glyph, location, instance),
         )
         result = current if result is None else result.merge(current)
 
@@ -298,6 +421,43 @@ def mvar_tags(font: Font) -> list[str]:
     return sorted(tags.intersection(MVAR_TAGS))
 
 
+def preview(
+    font: Font,
+    family: FamilyMeasure,
+    method: Method = Method.GF,
+    ascender: int | None = None,
+    descender: int | None = None,
+    line_gap: int | None = None,
+    min_line_height: Fraction | None = DEFAULT_MIN_LINE_HEIGHT,
+) -> Result:
+    """
+    What :func:`run` would do to a font, without changing it: the new values next to the current
+    ones (``current``), and whether the font would change (``modified``).
+
+    The parameters are the ones of :func:`compute`.
+    """
+    metrics, fallbacks = compute(
+        font, family, method, ascender, descender, line_gap, min_line_height
+    )
+    os_2 = font.t_os_2
+    current = VerticalMetrics.of(font)
+    old_version = os_2.version < USE_TYPO_METRICS_MIN_OS2_VERSION
+    use_typo_metrics = not old_version and bool(os_2.fs_selection.use_typo_metrics)
+    upm = font.t_head.units_per_em
+    return Result(
+        metrics=metrics,
+        modified=metrics != current or not use_typo_metrics,
+        os2_upgraded_from=os_2.version if old_version else None,
+        mvar_tags=mvar_tags(font),
+        fallbacks=fallbacks,
+        line_height=Fraction(
+            metrics.typo_ascender - metrics.typo_descender + metrics.typo_line_gap, upm
+        ),
+        current=current,
+        use_typo_metrics=use_typo_metrics,
+    )
+
+
 def run(
     font: Font,
     family: FamilyMeasure,
@@ -316,15 +476,12 @@ def run(
 
     :return: What was done.
     """
-    metrics, fallbacks = compute(
-        font, family, method, ascender, descender, line_gap, min_line_height
-    )
+    result = preview(font, family, method, ascender, descender, line_gap, min_line_height)
+    metrics = result.metrics
 
     os_2 = font.t_os_2
     hhea = font.t_hhea
-    os2_upgraded_from = None
-    if os_2.version < USE_TYPO_METRICS_MIN_OS2_VERSION:
-        os2_upgraded_from = os_2.version
+    if result.os2_upgraded_from is not None:
         os_2.upgrade(USE_TYPO_METRICS_MIN_OS2_VERSION)
 
     os_2.typo_ascender = metrics.typo_ascender
@@ -337,15 +494,61 @@ def run(
     hhea.descent = metrics.hhea_descender
     hhea.line_gap = metrics.hhea_line_gap
 
-    upm = font.t_head.units_per_em
-    line_height = Fraction(
-        metrics.typo_ascender - metrics.typo_descender + metrics.typo_line_gap, upm
-    )
-    return Result(
-        metrics=metrics,
-        modified=os_2.is_modified or hhea.is_modified,
-        os2_upgraded_from=os2_upgraded_from,
-        mvar_tags=mvar_tags(font),
-        fallbacks=fallbacks,
-        line_height=line_height,
-    )
+    result.modified = os_2.is_modified or hhea.is_modified
+    return result
+
+
+def sources(family: FamilyMeasure) -> str:
+    """
+    Where the extremes of a family were measured, as the log shows them: ``ascender Agrave in
+    A.ttf, descender g in A.ttf, top Aringacute in B.ttf (Black), bottom Ccedilla in A.ttf``.
+    """
+    parts = [
+        f"{label} {source.describe()}"
+        for label, source in (
+            ("ascender", family.ascender_source),
+            ("descender", family.descender_source),
+            ("top", family.y_max_source),
+            ("bottom", family.y_min_source),
+        )
+        if source is not None
+    ]
+    return ", ".join(parts)
+
+
+def notes(result: Result) -> list[Note]:
+    """
+    The messages about a result of :func:`run` or :func:`preview`, besides the values: the ones
+    with ``family`` set are the same for every font of the family, and are shown once.
+    """
+    found: list[Note] = []
+    if result.os2_upgraded_from is not None:
+        found.append(
+            Note("info", f"OS/2 table upgraded from version {result.os2_upgraded_from} to 4")
+        )
+    for name in result.fallbacks:
+        found.append(
+            Note(
+                "warning",
+                f"no reference glyph for the {name}, the bounding box is used",
+                family=True,
+            )
+        )
+    if result.mvar_tags:
+        found.append(
+            Note(
+                "warning",
+                f"MVAR varies {', '.join(result.mvar_tags)}: these values may differ in instances",
+            )
+        )
+    low, high = RECOMMENDED_LINE_HEIGHT
+    if result.line_height is not None and not low <= result.line_height <= high:
+        found.append(
+            Note(
+                "warning",
+                f"line height is {float(result.line_height):.0%} of the em, "
+                f"{float(low):.0%}-{float(high):.0%} is recommended",
+                family=True,
+            )
+        )
+    return found

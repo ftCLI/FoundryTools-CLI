@@ -110,3 +110,70 @@ def test_min_line_height_ignored_by_other_methods(vf_path: Path) -> None:
     with Font(vf_path) as font:
         result = vm.run(font, vm.measure(font), method=vm.Method.BBOX)
         assert (result.metrics.typo_ascender, result.metrics.typo_descender) == (700, 0)
+
+
+def test_measure_sources(ttf_path: Path) -> None:
+    measure = _measure(ttf_path)
+    assert measure.ascender_source == vm.Source("uni1EAE", ttf_path)
+    assert measure.descender_source == vm.Source("g", ttf_path)
+    assert measure.y_max_source == vm.Source("Aringacute", ttf_path)
+    assert measure.y_min_source == vm.Source("kcommaaccent", ttf_path)
+    assert vm.sources(measure) == (
+        "ascender uni1EAE in test.ttf, descender g in test.ttf, "
+        "top Aringacute in test.ttf, bottom kcommaaccent in test.ttf"
+    )
+
+
+def test_merge_keeps_the_source_of_each_extreme(ttf_path: Path, vf_path: Path) -> None:
+    plex, test_vf = _measure(ttf_path), _measure(vf_path)
+    family = test_vf.merge(plex)
+    assert family.y_max_source == plex.y_max_source
+    assert family.ascender_source == plex.ascender_source  # TestVF has no reference glyph
+    assert plex.merge(plex).y_max_source == plex.y_max_source
+
+
+def test_source_of_a_variable_instance() -> None:
+    source = vm.Source("Aring", Path("Font-VF.ttf"), (("wght", 900.0),), "Black")
+    assert source.describe() == "Aring in Font-VF.ttf (Black)"
+    corner = vm.Source("Aring", Path("Font-VF.ttf"), (("wght", 900.0), ("wdth", 75.0)))
+    assert corner.describe() == "Aring in Font-VF.ttf (wght 900, wdth 75)"
+
+
+def test_preview_does_not_change_the_font(vf_path: Path) -> None:
+    with Font(vf_path) as font:
+        result = vm.preview(font, vm.measure(font))
+        assert result.modified
+        assert result.current == vm.VerticalMetrics(800, -200, 0, 800, -200, 0, 800, 200)
+        assert result.metrics == vm.VerticalMetrics(950, -250, 0, 950, -250, 0, 950, 250)
+        assert result.os2_upgraded_from == 3
+        assert not result.use_typo_metrics
+        assert font.t_os_2.version == 3
+        assert not font.t_os_2.is_modified and not font.t_hhea.is_modified
+        assert vm.run(font, vm.measure(font)).metrics == result.metrics
+
+
+def test_preview_of_a_font_already_fixed(ttf_path: Path) -> None:
+    with Font(ttf_path) as font:
+        vm.run(font, vm.measure(font))
+        result = vm.preview(font, vm.measure(font))
+        assert not result.modified
+        assert result.current == result.metrics
+
+
+def test_describe_shows_old_values_that_differ() -> None:
+    new = vm.VerticalMetrics(950, -250, 0, 950, -250, 0, 950, 250)
+    old = vm.VerticalMetrics(800, -200, 0, 950, -250, 0, 950, 250)
+    assert new.describe() == "typo 950/-250/0, hhea 950/-250/0, win 950/250"
+    assert new.describe(old) == "typo 950/-250/0 (was 800/-200/0), hhea 950/-250/0, win 950/250"
+
+
+def test_notes(vf_path: Path) -> None:
+    with Font(vf_path) as font:
+        result = vm.preview(font, vm.measure(font), min_line_height=None)
+    assert vm.notes(result) == [
+        vm.Note("info", "OS/2 table upgraded from version 3 to 4"),
+        vm.Note(
+            "warning", "no reference glyph for the ascender, the bounding box is used", family=True
+        ),
+        vm.Note("warning", "line height is 70% of the em, 120%-130% is recommended", family=True),
+    ]
