@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- `utils build-specimen`: the glyph view of the web page shows the points of the components of a
+  composite glyph too (in grey, where the components put them), with their count; before, a
+  composite glyph had no points.
+
 ## 3.8.1
 
 ### Bug fixes
