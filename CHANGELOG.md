@@ -10,6 +10,13 @@
   focus outline for the keyboard, and the anchors of the glyph view in Primer's pink (light and
   dark).
 
+### Bug fixes
+
+- `utils build-specimen -f pdf`: Typst writes the PDF in a temporary folder, and it takes the place
+  of the old one only once it is complete. A PDF open in another program (a viewer on Windows locks
+  it) is left as it was, and the error says so:
+  `Sohne.pdf is open in another program: close it and try again`, instead of Typst's `os error 32`.
+
 ## 3.8.2
 
 ### Bug fixes

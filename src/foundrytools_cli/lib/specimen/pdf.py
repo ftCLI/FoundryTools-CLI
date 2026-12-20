@@ -21,6 +21,7 @@ import bisect
 import datetime as dt
 import hashlib
 import json
+import os
 import shutil
 import tempfile
 from collections import defaultdict
@@ -775,6 +776,32 @@ def pdf_data(files: Sequence[Path], reference: TTFont, options: PdfSpecimenOptio
     return data
 
 
+# Windows: ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION.
+_LOCKED = {32, 33}
+
+
+def _replace(built: Path, output: Path) -> None:
+    """
+    Put the PDF built in the temporary folder in the place of ``output``, only once it is complete:
+    if anything fails, an earlier PDF stays as it was.
+
+    :raises PermissionError: When ``output`` is open in another program (a PDF viewer on Windows
+        locks the file it shows).
+    """
+    output.parent.mkdir(parents=True, exist_ok=True)
+    partial = output.with_name(f".{output.name}.part")
+    try:
+        shutil.copyfile(built, partial)
+        os.replace(partial, output)
+    except OSError as exc:
+        partial.unlink(missing_ok=True)
+        if isinstance(exc, PermissionError) or getattr(exc, "winerror", None) in _LOCKED:
+            raise PermissionError(
+                f"{output.name} is open in another program: close it and try again"
+            ) from exc
+        raise
+
+
 def build_pdf_specimen(
     files: Sequence[Path],
     output: Path,
@@ -791,6 +818,7 @@ def build_pdf_specimen(
     :param on_log: Receives the steps, as ``(level, message)``.
     :return: The path of the PDF.
     :raises ImportError: When Typst is not installed.
+    :raises PermissionError: When ``output`` is open in another program; it is left as it was.
     """
     options = options or PdfSpecimenOptions()
     if not files:
@@ -822,15 +850,15 @@ def build_pdf_specimen(
         for name in ("MonaSans-Regular.ttf", "MonaSans-SemiBold.ttf"):
             (build / name).write_bytes((package / "fonts" / name).read_bytes())
         _log(on_log, "INFO", "Typesetting the PDF...")
-        output.parent.mkdir(parents=True, exist_ok=True)
         typst.compile(
             str(build / "specimen.typ"),
-            output=str(output),
+            output=str(build / "specimen.pdf"),
             root=str(build),
             font_paths=[str(build)],
             ignore_system_fonts=True,
             sys_inputs={"data": "data.json"},
         )
+        _replace(build / "specimen.pdf", output)
     finally:
         shutil.rmtree(build, ignore_errors=True)
     _log(on_log, "SUCCESS", f"Specimen saved to {output}")
