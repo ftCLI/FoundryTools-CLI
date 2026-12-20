@@ -63,3 +63,15 @@ def test_family_warnings_shown_once(vf_path: Path, tmp_path: Path) -> None:
     text = "".join(messages)
     assert text.count("line height is 70% of the em") == 1
     assert text.count("no reference glyph for the ascender") == 1
+
+
+def test_log_shows_sources_and_old_values(ttf_path: Path, tmp_path: Path) -> None:
+    messages: list[str] = []
+    sink = logger.add(messages.append, level="INFO", format="{message}")
+    try:
+        _run(str(ttf_path), "-out", str(tmp_path / "out"))
+    finally:
+        logger.remove(sink)
+    text = "".join(messages)
+    assert "IBM Plex Sans: ascender uni1EAE in test.ttf, descender g in test.ttf" in text
+    assert "typo 1061/-212/0 (was 780/-220/300)" in text
