@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- `utils build-specimen`: the style chosen in the type tester of the web page (or with a click in
+  Styles), and its axes, now set the whole page (name, waterfall, text, glyphs, features), not only
+  the tester. The glyph view still draws the outlines of the reference font.
+
 ## 3.8.0
 
 ### New features
