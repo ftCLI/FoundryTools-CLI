@@ -15,7 +15,8 @@
   `-t` sets the sample text, `-ngv` leaves out the outlines (a lighter page), `--subset` keeps in
   the web fonts only what the page shows, `--obfuscate-names` hides the names as `ft2wf` does.
 - The `specimen` extra (`pip install "foundrytools-cli[specimen]"`) adds Hyperglot, which finds the
-  languages of the fonts; without it the page has no languages section.
+  languages of the fonts (without it the page has no languages section), and Typst, for the PDF
+  specimen to come.
 - `lib.specimen`: `specimen_data()` (the names, styles, axes, characters, features with samples,
   outlines with points, components and anchors, and languages of a family or a font, as JSON),
   `build_web_specimen()` with `WebSpecimenOptions`, and `specimen_groups()`.

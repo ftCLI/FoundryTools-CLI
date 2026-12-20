@@ -55,9 +55,11 @@ security = [
 ]
 
 [project.optional-dependencies]
-# The languages of `utils build-specimen` (Hyperglot, Apache 2.0).
+# `utils build-specimen`: the languages (Hyperglot, Apache 2.0) and the PDF
+# specimen (Typst, Apache 2.0).
 specimen = [
     "hyperglot>=0.8.2",
+    "typst>=0.15.2",
 ]
 docs = [
     "sphinx-click>=6.2.0",
