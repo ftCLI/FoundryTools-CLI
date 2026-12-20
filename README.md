@@ -42,8 +42,8 @@ python -m pip install foundrytools-cli
 ```
 
 The `specimen` extra adds what `ftcli utils build-specimen` needs to list the languages of a font
-([Hyperglot](https://github.com/rosettatype/hyperglot)) and, in a coming release, to write PDF
-specimens ([Typst](https://github.com/messense/typst-py)):
+([Hyperglot](https://github.com/rosettatype/hyperglot)) and to write PDF specimens
+([Typst](https://github.com/messense/typst-py)):
 
 ```
 python -m pip install "foundrytools-cli[specimen]"

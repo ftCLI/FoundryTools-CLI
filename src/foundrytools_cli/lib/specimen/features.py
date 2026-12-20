@@ -117,3 +117,43 @@ def feature_info(tag: str) -> tuple[str, str]:
     if tag.startswith("cv") and tag[2:].isdigit():
         return (f"Character Variant {int(tag[2:])}", FEATURES["cv01"][1])
     return (tag, "")
+
+
+#: OpenType language system tag -> its name (the common ones, for the ``locl`` samples).
+LANGSYS_NAMES = {
+    "dflt": "Default",
+    "AZE ": "Azerbaijani",
+    "CAT ": "Catalan",
+    "CRT ": "Crimean Tatar",
+    "KAZ ": "Kazakh",
+    "MOL ": "Moldavian",
+    "ROM ": "Romanian",
+    "TAT ": "Tatar",
+    "TRK ": "Turkish",
+    "NLD ": "Dutch",
+    "PLK ": "Polish",
+    "VIT ": "Vietnamese",
+    "SRB ": "Serbian",
+    "MKD ": "Macedonian",
+    "BGR ": "Bulgarian",
+    "ISM ": "Inari Sami",
+    "KSM ": "Kildin Sami",
+    "LSM ": "Lule Sami",
+    "NSM ": "Northern Sami",
+    "SKS ": "Skolt Sami",
+    "SSM ": "Southern Sami",
+    "GAG ": "Gagauz",
+    "CHU ": "Chuvash",
+    "BSH ": "Bashkir",
+    "NAV ": "Navajo",
+    "ESP ": "Spanish",
+    "DEU ": "German",
+    "FRA ": "French",
+    "ITA ": "Italian",
+    "PTG ": "Portuguese",
+    "ELL ": "Greek",
+    "IPPH": "IPA",
+    "APPH": "Americanist",
+    "GUA ": "Guarani",
+    "MAH ": "Marshallese",
+}

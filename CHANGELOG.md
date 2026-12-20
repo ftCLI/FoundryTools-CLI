@@ -14,12 +14,19 @@
   variable font, a slider on the axis; the glyphs without Unicode are drawn from their outlines.
   `-t` sets the sample text, `-ngv` leaves out the outlines (a lighter page), `--subset` keeps in
   the web fonts only what the page shows, `--obfuscate-names` hides the names as `ft2wf` does.
+- `utils build-specimen -f pdf` (or `-f web -f pdf` for both): a PDF specimen, a technical document
+  of the family or of the font, typeset with Typst: the styles, each in its own font, the glyph map,
+  the characters by Unicode block, the OpenType features (samples off and on, what each substitution
+  replaces, `locl` by language), the languages, the character sets (Adobe Latin 1-5, ISO 8859,
+  Windows and Mac encodings), the values of the tables and a drawing of the vertical metrics. The
+  labels are in Mona Sans, which ships with the package (SIL Open Font License).
 - The `specimen` extra (`pip install "foundrytools-cli[specimen]"`) adds Hyperglot, which finds the
-  languages of the fonts (without it the page has no languages section), and Typst, for the PDF
-  specimen to come.
+  languages of the fonts (without it the page has no languages section), and Typst, which writes the
+  PDF specimen.
 - `lib.specimen`: `specimen_data()` (the names, styles, axes, characters, features with samples,
   outlines with points, components and anchors, and languages of a family or a font, as JSON),
-  `build_web_specimen()` with `WebSpecimenOptions`, and `specimen_groups()`.
+  `build_web_specimen()` with `WebSpecimenOptions`, `build_pdf_specimen()` with
+  `PdfSpecimenOptions`, `typst_available()` and `specimen_groups()`.
 
 ## 3.7.0
 
