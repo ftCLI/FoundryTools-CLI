@@ -90,6 +90,7 @@ module = [
     "hyperglot.*",
     "pathops.*",
     "ttfautohint.*",
+    "typst.*",
     "ufo2ft.*",
     "win32_setctime.*",
 ]

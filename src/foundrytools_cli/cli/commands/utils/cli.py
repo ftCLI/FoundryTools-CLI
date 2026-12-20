@@ -170,6 +170,20 @@ def align_timestamps(input_path: Path, recursive: bool = False, dry_run: bool = 
 @cli.command("build-specimen", no_args_is_help=True)
 @click.argument("input_path", type=click.Path(exists=True, resolve_path=True, path_type=Path))
 @click.option(
+    "-f",
+    "--format",
+    "formats",
+    type=click.Choice(["web", "pdf"]),
+    multiple=True,
+    default=["web"],
+    show_default=True,
+    help="""
+    What to make: ``web`` (a page with the fonts in WOFF2) or ``pdf`` (a technical document,
+    needs Typst: ``pip install foundrytools-cli[specimen]``). Repeat it for both: ``-f web -f
+    pdf``.
+    """,
+)
+@click.option(
     "-pf",
     "--per-font",
     is_flag=True,
@@ -185,7 +199,8 @@ def align_timestamps(input_path: Path, recursive: bool = False, dry_run: bool = 
     type=click.Path(path_type=Path, file_okay=False, writable=True),
     help="""
     The folder of the specimens, one subfolder each (named after the family, or the font with
-    ``--per-font``). By default, a ``specimen`` folder next to the fonts.
+    ``--per-font``), with ``index.html`` and the PDF. By default, a ``specimen`` folder next to the
+    fonts.
     """,
 )
 @click.option(
@@ -193,15 +208,15 @@ def align_timestamps(input_path: Path, recursive: bool = False, dry_run: bool = 
     "--sample-text",
     default=DEFAULT_SAMPLE_TEXT,
     show_default=True,
-    help="The sentence of the type tester, the styles and the waterfall.",
+    help="The sentence of the type tester, the styles and the waterfall (in the PDF, the styles).",
 )
 @click.option(
     "-ngv",
     "--no-glyph-view",
     is_flag=True,
     help="""
-    Leave out the outlines of the glyphs: no glyph view (points, components, anchors) and no glyphs
-    without Unicode. The page is about four times lighter.
+    Leave out the outlines of the glyphs from the web page: no glyph view (points, components,
+    anchors) and no glyphs without Unicode. The page is about four times lighter.
     """,
 )
 @click.option(
@@ -223,6 +238,7 @@ def align_timestamps(input_path: Path, recursive: bool = False, dry_run: bool = 
 @recursive_flag()
 def build_specimen(  # pylint: disable=too-many-arguments
     input_path: Path,
+    formats: tuple[str, ...] = ("web",),
     per_font: bool = False,
     output_dir: Path | None = None,
     sample_text: str = DEFAULT_SAMPLE_TEXT,
@@ -232,23 +248,37 @@ def build_specimen(  # pylint: disable=too-many-arguments
     recursive: bool = False,
 ) -> None:
     """
-    Make a web specimen of each family (or font): a folder with ``index.html`` and the fonts in
-    WOFF2, ready to publish.
+    Make a specimen of each family (or font): a web page, a PDF, or both.
 
-    The page has a type tester (editable text, size, leading, tracking, the axes and the named
-    instances, the OpenType features), the styles, a waterfall, paragraphs, the glyphs by Unicode
-    block with a glyph view (points, components, anchors, metrics), a sample of each feature, the
-    languages and the information of the name table. The languages need Hyperglot:
-    ``pip install foundrytools-cli[specimen]``.
+    The web specimen is a folder with ``index.html`` and the fonts in WOFF2, ready to publish: a
+    type tester (editable text, size, leading, tracking, the axes and the named instances, the
+    OpenType features), the styles, a waterfall, paragraphs, the glyphs by Unicode block with a
+    glyph view (points, components, anchors, metrics), a sample of each feature, the languages and
+    the information of the name table.
+
+    The PDF specimen is a technical document: the styles, the glyph map, the characters by Unicode
+    block, the OpenType features with samples and substitutions, the languages, the character
+    sets, the values of the tables and the vertical metrics.
+
+    The languages and the PDF need ``pip install foundrytools-cli[specimen]`` (Hyperglot and
+    Typst).
     """
     from foundrytools_cli.cli.utils.logger import log_exception, logger
     from foundrytools_cli.lib import FontFinder
     from foundrytools_cli.lib.specimen import (
+        PdfSpecimenOptions,
         WebSpecimenOptions,
+        build_pdf_specimen,
         build_web_specimen,
         hyperglot_available,
         specimen_groups,
+        typst_available,
     )
+
+    if "pdf" in formats and not typst_available():
+        raise click.ClickException(
+            "The PDF specimen needs Typst: install foundrytools-cli[specimen]"
+        )
 
     finder = FontFinder(input_path)
     finder.options.recursive = recursive
@@ -264,18 +294,20 @@ def build_specimen(  # pylint: disable=too-many-arguments
             subset=subset,
             obfuscate_names=obfuscate_names,
         )
+        pdf_options = PdfSpecimenOptions(sample_text=sample_text)
         if not hyperglot_available():
             logger.info("No languages section: install foundrytools-cli[specimen] to add it")
-            options.languages = False
+            options.languages = pdf_options.languages = False
         # The web fonts of earlier specimens are not fonts to show.
         sources = [f for f in fonts if f.file is None or not f.file.is_relative_to(base)]
         for name, members in specimen_groups(sources, per_font=per_font):
             files = [font.file for font in members if font.file is not None]
             logger.info(f"{name}: {len(files)} font{'s' if len(files) != 1 else ''}")
             try:
-                build_web_specimen(
-                    files, base / name, options, on_log=lambda level, msg: logger.log(level, msg)
-                )
+                if "web" in formats:
+                    build_web_specimen(files, base / name, options, on_log=logger.log)
+                if "pdf" in formats:
+                    build_pdf_specimen(files, base / name / f"{name}.pdf", pdf_options, logger.log)
             except Exception as e:  # noqa: BLE001  # pylint: disable=broad-exception-caught
                 log_exception(e)
     finally:

@@ -3,6 +3,7 @@
 import shutil
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 
 from foundrytools_cli.__main__ import cli
@@ -61,3 +62,23 @@ def test_earlier_specimens_are_not_fonts(tmp_path: Path) -> None:
 def test_no_fonts(tmp_path: Path, log: list[str]) -> None:
     _run(str(tmp_path))
     assert any("No fonts found" in m for m in log)
+
+
+def test_pdf_needs_typst(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import foundrytools_cli.lib.specimen as specimen
+
+    monkeypatch.setattr(specimen, "typst_available", lambda: False)
+    folder = _folder(tmp_path)
+    result = CliRunner().invoke(cli, ["utils", "build-specimen", str(folder), "-f", "pdf"])
+    assert result.exit_code == 1
+    assert "foundrytools-cli[specimen]" in result.output
+    assert not (folder / "specimen").exists()
+
+
+def test_web_and_pdf(tmp_path: Path) -> None:
+    pytest.importorskip("typst")
+    folder = _folder(tmp_path)
+    _run(str(folder), "-f", "web", "-f", "pdf", "-ngv")
+    plex = folder / "specimen" / "IBM-Plex-Sans"
+    assert (plex / "index.html").is_file()
+    assert (plex / "IBM-Plex-Sans.pdf").read_bytes()[:5] == b"%PDF-"
