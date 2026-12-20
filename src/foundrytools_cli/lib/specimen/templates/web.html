@@ -300,6 +300,16 @@ if (D.outlines) {
     for (const [n, t] of g.k) { const cg = O.glyphs[byName.get(n)]; if (!cg || depth > 4) continue; const inner = fullPath(cg, depth + 1); d += transformPath(inner, t); }
     return d;
   }
+  // The points of the components of a glyph, where the components put them.
+  function componentContours(g, depth = 0) {
+    const out = [];
+    for (const [n, t] of g.k) {
+      const cg = O.glyphs[byName.get(n)]; if (!cg || depth > 4) continue;
+      const [a, b, c, dd, e, f] = t;
+      for (const ct of at(cg).c.concat(componentContours(cg, depth + 1))) out.push(ct.map((p) => [a * p[0] + c * p[1] + e, b * p[0] + dd * p[1] + f, p[2], p[3]]));
+    }
+    return out;
+  }
   function transformPath(d, t) { const [a, b, c, dd, e, f] = t; return d.replace(/(-?[\d.]+) (-?[\d.]+)/g, (_, x, y) => { x = +x; y = +y; return `${a * x + c * y + e} ${b * x + dd * y + f}`; }); }
   function bounds(d) { const n = d.match(/-?[\d.]+/g)?.map(Number) || []; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (let i = 0; i + 1 < n.length; i += 2) { x0 = Math.min(x0, n[i]); x1 = Math.max(x1, n[i]); y0 = Math.min(y0, n[i + 1]); y1 = Math.max(y1, n[i + 1]); } return isFinite(x0) ? [x0, y0, x1, y1] : null; }
   const fmt = (v) => Math.round(v);
@@ -327,27 +337,32 @@ if (D.outlines) {
     }
     if (comp) G.append(S_("path", { d: comp, fill: acc, "fill-opacity": opts.fill ? 0.18 : 0, stroke: acc, "stroke-width": 1.5 * u, "fill-rule": "nonzero" }));
     G.append(S_("path", { d: own, fill: fg, "fill-opacity": opts.fill ? 0.1 : 0, stroke: fg, "stroke-width": 1.5 * u }));
-    if (opts.handles) for (const ct of c) { const n = ct.length; ct.forEach((p, i) => { if (p[2]) return; for (const q of [ct[(i - 1 + n) % n], ct[(i + 1) % n]]) if (q[2]) line(p[0], p[1], q[0], q[1], muted); }); }
+    // The points of the components are drawn as the glyph's own, in grey and without numbers.
+    const cc = g.k.length ? componentContours(g) : [];
     let num = 0;
-    if (opts.nodes) for (const ct of c) {
-      const first = ct.findIndex((p) => p[2] && p[2] !== "move") >= 0 ? (ct[0][2] ? 0 : ct.findIndex((p) => p[2])) : 0;
-      ct.forEach((p, i) => {
-        const r = 4 * u;
-        if (!p[2]) { if (opts.handles) G.append(S_("circle", { cx: p[0], cy: p[1], r: 3 * u, fill: bg, stroke: muted, "stroke-width": 1.2 * u })); }
-        else if (p[3]) G.append(S_("circle", { cx: p[0], cy: p[1], r, fill: bg, stroke: acc, "stroke-width": 1.5 * u }));
-        else G.append(S_("rect", { x: p[0] - r, y: p[1] - r, width: 2 * r, height: 2 * r, fill: bg, stroke: acc, "stroke-width": 1.5 * u }));
-        if (i === first) { G.append(S_("circle", { cx: p[0], cy: p[1], r: 8 * u, fill: "none", stroke: acc, "stroke-width": 1.5 * u })); const q = ct[(i + 1) % ct.length]; const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; const ux = dx / l, uy = dy / l, tx = p[0] + ux * 16 * u, ty = p[1] + uy * 16 * u; G.append(S_("path", { d: `M${tx + ux * 7 * u} ${ty + uy * 7 * u}L${tx - uy * 4 * u} ${ty + ux * 4 * u}L${tx + uy * 4 * u} ${ty - ux * 4 * u}Z`, fill: acc })); }
-        if (opts.numbers) label(p[0] + 6 * u, p[1] + 6 * u, String(num), muted);
-        num++;
-      });
-    }
+    const points = (list, own) => {
+      const col = own ? acc : muted;
+      if (opts.handles) for (const ct of list) { const n = ct.length; ct.forEach((p, i) => { if (p[2]) return; for (const q of [ct[(i - 1 + n) % n], ct[(i + 1) % n]]) if (q[2]) line(p[0], p[1], q[0], q[1], muted); }); }
+      if (opts.nodes) for (const ct of list) {
+        const first = ct.findIndex((p) => p[2] && p[2] !== "move") >= 0 ? (ct[0][2] ? 0 : ct.findIndex((p) => p[2])) : 0;
+        ct.forEach((p, i) => {
+          const r = 4 * u;
+          if (!p[2]) { if (opts.handles) G.append(S_("circle", { cx: p[0], cy: p[1], r: 3 * u, fill: bg, stroke: muted, "stroke-width": 1.2 * u })); }
+          else if (p[3]) G.append(S_("circle", { cx: p[0], cy: p[1], r, fill: bg, stroke: col, "stroke-width": 1.5 * u }));
+          else G.append(S_("rect", { x: p[0] - r, y: p[1] - r, width: 2 * r, height: 2 * r, fill: bg, stroke: col, "stroke-width": 1.5 * u }));
+          if (i === first) { G.append(S_("circle", { cx: p[0], cy: p[1], r: 8 * u, fill: "none", stroke: col, "stroke-width": 1.5 * u })); const q = ct[(i + 1) % ct.length]; const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; const ux = dx / l, uy = dy / l, tx = p[0] + ux * 16 * u, ty = p[1] + uy * 16 * u; G.append(S_("path", { d: `M${tx + ux * 7 * u} ${ty + uy * 7 * u}L${tx - uy * 4 * u} ${ty + ux * 4 * u}L${tx + uy * 4 * u} ${ty - ux * 4 * u}Z`, fill: col })); }
+          if (own) { if (opts.numbers) label(p[0] + 6 * u, p[1] + 6 * u, String(num), muted); num++; }
+        });
+      }
+    };
+    points(cc, false); points(c, true);
     if (opts.anchors) for (const [n, x, y] of g.a) { const k = 6 * u; line(x - k, y - k, x + k, y + k, "#bf3989"); line(x - k, y + k, x + k, y - k, "#bf3989"); label(x + 9 * u, y + 6 * u, n.split(" · ")[0], "#bf3989"); }
     canvas.replaceChildren(svg, $("div", { class: "legend" }, $("span", {}, $("i"), "Corner"), $("span", {}, $("i", { class: "r" }), "Smooth"), $("span", {}, $("i", { class: "o" }), "Off-curve"), $("span", {}, $("i", { class: "a", text: "×" }), " Anchor")));
     // Side
     const pts = c.flat(), on = pts.filter((p) => p[2]).length;
     side.replaceChildren();
     const dl = (rows) => { const e = $("dl"); for (const [k, v] of rows) e.append($("dt", { text: k }), $("dd", {}, v)); return e; };
-    side.append($("h3", { text: "Glyph" }), dl([["Glyph ID", String(cur)], ["Advance width", String(fmt(w))], ["Left side bearing", bb ? String(fmt(bb[0])) : "–"], ["Right side bearing", bb ? String(fmt(w - bb[2])) : "–"], ["Bounds", bb ? bb.map(fmt).join(" ") : "Empty"], ["Contours", String(c.length) + (g.k.length ? ` + ${g.k.length} components` : "")], ["On-curve points", String(on)], ["Off-curve points", String(pts.length - on)], ["Outlines", O.flavor === "cff" ? "Cubic" : "Quadratic"]]));
+    side.append($("h3", { text: "Glyph" }), dl([["Glyph ID", String(cur)], ["Advance width", String(fmt(w))], ["Left side bearing", bb ? String(fmt(bb[0])) : "–"], ["Right side bearing", bb ? String(fmt(w - bb[2])) : "–"], ["Bounds", bb ? bb.map(fmt).join(" ") : "Empty"], ["Contours", String(c.length) + (g.k.length ? ` + ${g.k.length} components` : "")], ["On-curve points", String(on) + (cc.length ? ` + ${cc.flat().filter((p) => p[2]).length} in components` : "")], ["Off-curve points", String(pts.length - on) + (cc.length ? ` + ${cc.flat().filter((p) => !p[2]).length} in components` : "")], ["Outlines", O.flavor === "cff" ? "Cubic" : "Quadratic"]]));
     if (g.k.length) { side.append($("h3", { text: "Components" })); for (const [n, t] of g.k) side.append($("div", {}, $("span", { class: "link", text: n, onclick: () => go(byName.get(n)) }), $("span", { style: "color:var(--muted);font-size:12px", text: `  ${fmt(t[4])}, ${fmt(t[5])}` }))); }
     if (g.a.length) { side.append($("h3", { text: "Anchors" }), dl(g.a.map(([n, x, y]) => [n, `${fmt(x)}, ${fmt(y)}`]))); }
     if (O.axis) { const out = $("output", { text: Math.round(loc) }); const r = $("input", { type: "range", min: O.samples[0], max: O.samples[O.samples.length - 1], step: 1, value: loc, oninput: (e) => { loc = +e.target.value; draw(); } }); r.style.width = "100%"; side.append($("h3", { text: "Variation" }), $("label", { class: "opt" }, `Weight (${O.axis})`, out), r); }

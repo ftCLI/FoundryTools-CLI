@@ -9,6 +9,9 @@
   the tester. The glyph view and the glyphs without Unicode follow it too: the outlines of each
   style but the reference one are saved next to the page, in `outlines/`, and read when the style is
   chosen.
+- `utils build-specimen`: the glyph view of the web page shows the points of the components of a
+  composite glyph too (in grey, where the components put them), with their count; before, a
+  composite glyph had no points.
 
 ## 3.8.0
 
