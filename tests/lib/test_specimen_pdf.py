@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from foundrytools_cli.lib.specimen import PdfSpecimenOptions, build_pdf_specimen
-from foundrytools_cli.lib.specimen.pdf import _ranges, _write_fonts, charsets, pdf_data
+from foundrytools_cli.lib.specimen.pdf import _ranges, _replace, _write_fonts, charsets, pdf_data
 
 FONTS = Path(__file__).parents[1] / "fixtures" / "fonts"
 PLEX = [FONTS / "IBMPlexSans-Regular.ttf", FONTS / "IBMPlexSans-Bold.ttf"]
@@ -65,3 +65,36 @@ def test_pdf_specimen(tmp_path: Path) -> None:
 def test_pdf_specimen_needs_a_font(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         build_pdf_specimen([], tmp_path / "x.pdf")
+
+
+@pytest.mark.parametrize("winerror", [None, 32])
+def test_replace_keeps_a_locked_pdf(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, winerror: int | None
+) -> None:
+    built = tmp_path / "build.pdf"
+    built.write_bytes(b"%PDF- new")
+    output = tmp_path / "out" / "Sohne.pdf"
+    output.parent.mkdir()
+    output.write_bytes(b"%PDF- old")
+
+    def locked(src: str, dst: str) -> None:
+        if winerror is None:
+            raise OSError(13, "Permission denied")  # a PermissionError
+        exc = OSError(22, "The process cannot access the file")
+        exc.winerror = winerror  # type: ignore[attr-defined]
+        raise exc
+
+    monkeypatch.setattr("foundrytools_cli.lib.specimen.pdf.os.replace", locked)
+    with pytest.raises(PermissionError, match="Sohne.pdf is open in another program"):
+        _replace(built, output)
+    assert output.read_bytes() == b"%PDF- old"
+    assert sorted(p.name for p in output.parent.iterdir()) == ["Sohne.pdf"]
+
+
+def test_replace(tmp_path: Path) -> None:
+    built = tmp_path / "build.pdf"
+    built.write_bytes(b"%PDF- new")
+    output = tmp_path / "out" / "Sohne.pdf"
+    _replace(built, output)
+    assert output.read_bytes() == b"%PDF- new"
+    assert sorted(p.name for p in output.parent.iterdir()) == ["Sohne.pdf"]
