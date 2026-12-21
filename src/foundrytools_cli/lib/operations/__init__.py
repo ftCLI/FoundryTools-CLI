@@ -47,7 +47,7 @@ __all__ = [
 ]
 
 # The modules that define operations, imported the first time the catalog is read.
-_MODULES = ("fix", "font", "hhea", "name", "os_2", "otf", "post", "ttf")
+_MODULES = ("cmap", "fix", "font", "hhea", "name", "os_2", "otf", "post", "ttf")
 _REGISTRY: dict[str, "Operation"] = {}
 
 

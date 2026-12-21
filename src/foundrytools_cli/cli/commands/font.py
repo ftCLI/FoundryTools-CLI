@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import click
 
@@ -8,89 +8,9 @@ from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.operations import command_from
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib.core.font import Font
-from foundrytools_cli.lib.core.glyphs import has_stored_glyph_names
 from foundrytools_cli.lib.operations import all_operations
 
 cli = click.Group(help="Font level utilities.")
-
-
-@cli.command("correct-contours", cls=BaseCommand)
-@click.option(
-    "-ma",
-    "--min-area",
-    type=click.IntRange(min=0),
-    default=25,
-    show_default=True,
-    help="""
-        All subpaths with a bounding box less than this value, in square units, will be removed
-        (the default is the same as afdko.checkoutlinesufo). Set to 0 to disable this feature.
-        """,
-)
-@click.option(
-    "--keep-hinting",
-    "remove_hinting",
-    is_flag=True,
-    flag_value=False,
-    default=True,
-    help="Keep hinting for unmodified glyphs, default is to drop hinting",
-)
-@click.option(
-    "--ignore-errors",
-    is_flag=True,
-    help="""
-        Ignore errors while correcting contours, thus keeping the tricky glyphs unchanged.
-        """,
-)
-@click.option(
-    "--keep-unused-subroutines",
-    "remove_unused_subroutines",
-    is_flag=True,
-    flag_value=False,
-    default=True,
-    help="""
-        Keep unused subroutines in CFF table after removing overlaps, default is to remove them
-        if any glyphs are modified.
-        """,
-)
-def correct_contours(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Correct contours of the given fonts by removing overlaps, correcting the direction of the
-    contours, and removing tiny paths.
-
-    Fixing procedure:
-
-    * Remove overlaps in the contours of the glyphs.
-    * Correct the direction of the contours.
-    * Remove tiny paths.
-    """
-
-    def task(
-        font: Font,
-        min_area: int = 25,
-        remove_hinting: bool = True,
-        ignore_errors: bool = False,
-        remove_unused_subroutines: bool = True,
-    ) -> bool:
-        logger.info("Correcting contours...")
-        modified_glyphs = font.correct_contours(
-            min_area=min_area,
-            remove_hinting=remove_hinting,
-            ignore_errors=ignore_errors,
-            remove_unused_subroutines=remove_unused_subroutines,
-        )
-
-        if not modified_glyphs:
-            logger.info("No glyphs were modified")
-            return False
-
-        logger.opt(colors=True).info(
-            f"{len(modified_glyphs)} glyphs were modified: <lc>{', '.join(modified_glyphs)}</lc>"
-        )
-        return True
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.filter.filter_out_variable = True
-    runner.run()
 
 
 @cli.command("del-table", cls=BaseCommand)
@@ -127,89 +47,6 @@ def del_table(input_path: Path, **options: dict[str, Any]) -> None:
             logger.warning(f"Table '{table_tag}' not found in the font.")
             return False
         return font.del_table(table_tag=table_tag)
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.run()
-
-
-@cli.command("rebuild", cls=BaseCommand)
-def rebuild(input_path: Path, **options: dict[str, Any]) -> None:
-    """Rebuild the font by saving it as XML to a temporary stream and then loading it back."""
-
-    def task(font: Font) -> bool:
-        logger.info("Rebuilding font...")
-        font.rebuild()
-        return True
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.run()
-
-
-@cli.command("set-production-names", cls=BaseCommand)
-@click.option(
-    "--store-names",
-    is_flag=True,
-    help="""
-    Set the post table of TrueType fonts that do not store glyph names (format 3) to format 2, so
-    that the production names are saved. Without it, those fonts are skipped.
-    """,
-)
-def set_production_names(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Set the production names of glyphs in a font file.
-
-    Names come from the cmap first (the lowest codepoint of each glyph), then from the base glyph
-    of suffixed names (``uni00E9.sc`` becomes ``eacute.sc``), from the glyph name itself and from
-    the components of ligatures. A glyph whose production name is already used keeps its name.
-    """
-
-    def task(font: Font, store_names: bool = False) -> bool:
-        if not store_names and not has_stored_glyph_names(font):
-            logger.warning(
-                "The font does not store glyph names (TrueType font with a format 3 post table): "
-                "use --store-names to set the post table to format 2"
-            )
-            return False
-
-        renamed_glyphs = font.set_production_names(store_names=store_names)
-
-        if renamed_glyphs:
-            logger.info("Renamed glyphs:")
-            for old_name, new_name in renamed_glyphs:
-                logger.opt(colors=True).info(f"  {old_name} -> <lc>{new_name}</lc>")
-
-        return font.is_modified
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.run()
-
-
-@cli.command("sort-glyphs", cls=BaseCommand)
-@click.option(
-    "-by",
-    "--sort-by",
-    type=click.Choice(["unicode", "alphabetical", "cannedDesign"]),
-    default="unicode",
-    show_default=True,
-    help="""
-    The method to sort the glyphs.
-
-    \b
-    * unicode: Sort the glyphs based on their Unicode values.
-    * alphabetical: Sort the glyphs alphabetically.
-    * cannedDesign: Sort glyphs into a design process friendly order.
-    """,
-)
-def sort_glyphs(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Sort the glyphs in a font file.
-    """
-
-    def task(
-        font: Font,
-        sort_by: Literal["unicode", "alphabetical", "cannedDesign"] = "unicode",
-    ) -> bool:
-        return font.sort_glyphs(sort_by=sort_by)
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()

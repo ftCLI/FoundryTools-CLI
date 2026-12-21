@@ -2,6 +2,9 @@ Usage: cli font rebuild [OPTIONS] INPUT_PATH
 
   Rebuild the font by saving it as XML to a temporary stream and then loading it back.
 
+  Every table is compiled again, while a font that is only opened and saved keeps the tables it did
+  not read as they are.
+
 Options:
   -r, --recursive                 Recursively find font files both in input directory and its
                                   subdirectories.
