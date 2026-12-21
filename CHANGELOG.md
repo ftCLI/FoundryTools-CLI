@@ -9,6 +9,10 @@
   as small buttons pressed when on, Primer's small ToggleSwitch, boxes with corners of 6 px, a 2 px
   focus outline for the keyboard, and the anchors of the glyph view in Primer's pink (light and
   dark).
+- `utils build-specimen`: the glyph view follows Primer too: previous, next and close are
+  IconButtons with Octicons (close is invisible, as in Primer's Dialog), the style is a Label, "No
+  Unicode" is muted text, and the switches say On or Off next to them, as do the switches of the
+  features, which said "On" also when off.
 
 ### Bug fixes
 
