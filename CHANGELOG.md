@@ -21,8 +21,8 @@
   glyph with the raw result of skia, where a cubic curve may be quadratic and a contour may start
   elsewhere: glyphs that came out the same were listed and rewritten, and in a CFF font that also
   dropped the hints and the unused subroutines. The corrected glyph is now compared as the font
-  stores it, with integer coordinates, whatever point its contours start at; and since rounding
-  can make a new tiny overlap, the rounded glyph is corrected again, three times at most.
+  stores it, with integer coordinates, whatever point its contours start at; and since rounding can
+  make a new tiny overlap, the rounded glyph is corrected again, three times at most.
 
 ## 3.8.3
 
