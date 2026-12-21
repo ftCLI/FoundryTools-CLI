@@ -24,6 +24,7 @@
   dropped the hints and the unused subroutines. The corrected glyph is now compared as the font
   stores it, with integer coordinates, whatever point its contours start at; and since rounding can
   make a new tiny overlap, the rounded glyph is corrected again, three times at most.
+
 - `utils build-specimen`: the links of the web page to other sites (today the license, from name ID
   14\) open in a new tab (in FontThings, in the browser), instead of in the page itself, where an app
   that shows it in a frame (FontThings' preview) got a site that refuses to be framed. Only `http`
