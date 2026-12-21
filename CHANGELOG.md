@@ -16,6 +16,7 @@
 
 - `font rebuild` keeps a WOFF or WOFF2 font compressed: it was saved as a plain TTF or OTF under the
   web font's name.
+
 - `font correct-contours` (and the contour correction of `otf2ttf` and `ttf2otf -m tx`) changes only
   the glyphs whose outline really changes, and a second run finds nothing to do. It compared the
   glyph with the raw result of skia, where a cubic curve may be quadratic and a contour may start
@@ -23,10 +24,26 @@
   dropped the hints and the unused subroutines. The corrected glyph is now compared as the font
   stores it, with integer coordinates, whatever point its contours start at; and since rounding can
   make a new tiny overlap, the rounded glyph is corrected again, three times at most.
+
 - `utils build-specimen`: the links of the web page to other sites (today the license, from name ID
   14\) open in a new tab (in FontThings, in the browser), instead of in the page itself, where an app
   that shows it in a frame (FontThings' preview) got a site that refuses to be framed. Only `http`
   and `https` addresses become links.
+
+- Output file names. A font whose file name ends with a number (`Font#2.ttf`, as `-no-ow` names
+  copies) was saved in place as `Font.ttf`, overwriting another font; the organizer also moved it to
+  `Font.ttf`. A dot in a file name was taken as the start of the extension whenever a suffix was
+  added: `ft2wf` and the conversions of web fonts turned `MyFont-v1.002 Regular.ttf` into
+  `MyFont-v1.ttf.woff2`, `--suffix` turned `Font 1.5 Regular.ttf` into `Font 1_x.ttf`, and
+  `ttc2sfnt` cut a PostScript name at its dot (`Plex-1.5Regular` into `Plex-1.ttf`). The extensions
+  of earlier conversions were removed anywhere in the name (`My.ttfamily` became `Myamily`), now
+  only at its end. A file saved in place keeps the case of its extension (`FONT.TTF`, which became a
+  second file `FONT.ttf` on Linux).
+
+- Two fonts of one run that would be saved to the same file, with `-out` from different folders or
+  with names that differ only by case (one file on Windows and macOS), no longer overwrite each
+  other even with `-ow`: the second gets a number (`A#1.ttf`) and a warning says so. The names come
+  from `lib.utils.output_files` instead of fontTools' `makeOutputFileName`.
 
 ## 3.8.3
 

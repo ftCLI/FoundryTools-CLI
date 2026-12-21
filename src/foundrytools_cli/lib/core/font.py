@@ -4,7 +4,6 @@ from pathlib import Path
 from types import TracebackType
 from typing import Literal, TypeVar
 
-from fontTools.misc.cliTools import makeOutputFileName
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.scaleUpem import scale_upem
 
@@ -30,6 +29,7 @@ from foundrytools_cli.lib.core.tables import (
     PostTable,
 )
 from foundrytools_cli.lib.core.tables.default import DefaultTbl
+from foundrytools_cli.lib.utils.output_files import output_file
 
 _R = TypeVar("_R")
 
@@ -699,38 +699,35 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
 
         out_dir = output_dir or file.parent
         extension = extension or self.get_file_ext()
+        # The name is taken as it is: a dot in it ("Font 1.5 Regular") does not start an extension.
         stem = file.stem
-        # A web font named after its outlines ('font.ttf.woff2', as ft2wf names it) gets back its
-        # own name as a desktop font: 'font.ttf', not 'font.ttf.ttf'.
-        if suffix == "" and extension in (const.OTF_EXTENSION, const.TTF_EXTENSION):
-            for ext in (const.OTF_EXTENSION, const.TTF_EXTENSION):
-                if stem.lower().endswith(ext):
-                    stem = stem[: -len(ext)]
-                    break
-        file_name = stem + extension
-
-        # Clean up the file name by removing the extensions used as file name suffix as added by
-        # possible previous conversions. This is necessary to avoid adding the suffix multiple
-        # times, like in the case of a file name like 'font.woff2.ttf.woff2'. It may happen when
-        # converting a WOFF2 font to TTF and then to WOFF2 again.
+        # The extensions that earlier conversions put at the end of the name are removed, so that
+        # they are not added twice: a web font named after its outlines ('font.ttf.woff2', as
+        # ft2wf names it) becomes 'font.ttf' as a desktop font, not 'font.ttf.ttf', and
+        # 'font.woff2.ttf' becomes 'font.ttf.woff2' again as a web font. Without a suffix only
+        # an extension of the outlines is removed, and only when the new extension is one too
+        # ('font.ttf.woff2' saved as a web font keeps its name).
+        web = (const.WOFF2_EXTENSION, const.WOFF_EXTENSION)
+        outlines = (const.OTF_EXTENSION, const.TTF_EXTENSION)
+        removable: tuple[str, ...] = ()
         if suffix != "":
-            for ext in [
-                const.OTF_EXTENSION,
-                const.TTF_EXTENSION,
-                const.WOFF2_EXTENSION,
-                const.WOFF_EXTENSION,
-            ]:
-                file_name = file_name.replace(ext, "")
+            removable = outlines + web
+        elif extension in outlines:
+            removable = outlines
+        while ext := next((e for e in removable if stem.lower().endswith(e)), None):
+            stem = stem[: -len(ext)]
+            if suffix == "":
+                break
 
-        out_file = Path(
-            makeOutputFileName(
-                input=file_name,
-                outputDir=out_dir,
-                extension=extension,
-                overWrite=overwrite,
-                suffix=suffix,
-            )
-        )
+        out_file = output_file(stem, out_dir, extension, suffix=suffix, overwrite=overwrite)
+        # Saved in place, a file keeps its name when only the case of its extension differs
+        # ('FONT.TTF'), instead of becoming another file on Linux.
+        if (
+            overwrite
+            and out_file.parent == file.parent
+            and out_file.name.lower() == file.name.lower()
+        ):
+            out_file = file
         return out_file
 
     def to_woff(self) -> None:

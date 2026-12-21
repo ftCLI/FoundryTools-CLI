@@ -30,6 +30,14 @@ foundrytools\_cli.lib.utils.misc module
    :undoc-members:
    :show-inheritance:
 
+foundrytools\_cli.lib.utils.output\_files module
+-----------------------------------------------
+
+.. automodule:: foundrytools_cli.lib.utils.output_files
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 foundrytools\_cli.lib.utils.path\_tools module
 ----------------------------------------------
 
