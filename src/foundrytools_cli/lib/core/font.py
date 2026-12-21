@@ -630,6 +630,9 @@ class Font:  # pylint: disable=too-many-public-methods, too-many-instance-attrib
         buf.seek(0)
         ttfont = TTFont(recalcBBoxes=recalc_bboxes, recalcTimestamp=recalc_timestamp)
         ttfont.importXML(buf)
+        # A web font stays a web font: the XML doesn't keep the flavor.
+        ttfont.flavor = self.ttfont.flavor
+        ttfont.flavorData = self.ttfont.flavorData
         self._replace_ttfont(ttfont, modified=True)
         buf.close()
 

@@ -12,6 +12,11 @@
   one per line; the help of `font rebuild` says why it can fix what opening and saving a font
   does not.
 
+### Fixes
+
+- `font rebuild` keeps a WOFF or WOFF2 font compressed: it was saved as a plain TTF or OTF
+  under the web font's name.
+
 ## 3.8.3
 
 ### Changes

@@ -80,3 +80,13 @@ def test_recipe_with_the_new_operations(fonts_dir: Path) -> None:
         results = recipe.run(font)
         assert all(not step.result.failed for step in results if step.result is not None)
         assert font.is_modified
+
+
+def test_rebuild_keeps_the_web_font_flavor(fonts_dir: Path, tmp_path: Path) -> None:
+    ttfont = TTFont(fonts_dir / "IBMPlexSans-Regular.ttf")
+    ttfont.flavor = "woff2"
+    ttfont.save(tmp_path / "web.woff2")
+    with Font(tmp_path / "web.woff2") as font:
+        assert get_operation("font.rebuild")(font).modified
+        font.save(tmp_path / "rebuilt.woff2")
+    assert TTFont(tmp_path / "rebuilt.woff2").flavor == "woff2"
