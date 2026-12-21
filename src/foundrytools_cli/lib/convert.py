@@ -13,7 +13,6 @@ from collections.abc import Callable, Iterable, Sequence
 from io import BytesIO
 from pathlib import Path
 
-from fontTools.misc.cliTools import makeOutputFileName
 from fontTools.ttLib import TTCollection, TTFont
 from fontTools.ttLib.sfnt import SFNTReader, SFNTWriter
 from fontTools.ttLib.tables._f_v_a_r import NamedInstance
@@ -39,6 +38,7 @@ from foundrytools_cli.lib.utils.css_builder import (
     VariableInstance,
     WebFontEntry,
 )
+from foundrytools_cli.lib.utils.output_files import claim_output, collect_outputs, output_file
 
 __all__ = [
     "LogCallback",
@@ -87,15 +87,17 @@ def converted_file_path(
     :param extension: The extension of the converted outlines (``".otf"`` or ``".ttf"``).
     :param output_dir: The output folder; ``None`` uses the folder of the input file.
     :param overwrite: Overwrite an existing file; if ``False``, a number is added to the name.
-    :return: The output file.
+    :return: The output file. Inside :func:`foundrytools_cli.lib.batch.run_batch` it is reserved
+        for this font: call this only right before saving it.
     """
     flavor = font.ttfont.flavor
-    return font.get_file_path(
+    out_file = font.get_file_path(
         output_dir=output_dir,
         overwrite=overwrite,
         extension=font.get_file_ext() if flavor is not None else extension,
         suffix=extension if flavor is not None else "",
     )
+    return claim_output(out_file, overwrite=overwrite)
 
 
 def _finish_otf(
@@ -404,6 +406,7 @@ def sfnt_to_web(
         out_file = font.get_file_path(
             file=source_file, output_dir=output_dir, overwrite=overwrite, suffix=suffix
         )
+        out_file = claim_output(out_file, overwrite=overwrite)
         out_file.parent.mkdir(parents=True, exist_ok=True)
         font.save(out_file, reorder_tables=reorder_tables)
         _log(on_log, "SUCCESS", f"File saved to {out_file}")
@@ -480,9 +483,10 @@ def export_instances(
             on_error(e)
             continue
 
-        out_file = Path(
-            makeOutputFileName(sanitize_filename(file_name), output_dir, overWrite=overwrite)
-        )
+        extension = static_font.get_file_ext()
+        stem = str(sanitize_filename(file_name)).removesuffix(extension)
+        out_file = output_file(stem, Path(output_dir), extension, overwrite=overwrite)
+        out_file = claim_output(out_file, overwrite=overwrite)
         out_file.parent.mkdir(parents=True, exist_ok=True)
         static_font.ttfont.recalcBBoxes = recalc_bboxes
         static_font.ttfont.recalcTimestamp = recalc_timestamp
@@ -519,32 +523,26 @@ def extract_collection(
     :return: The files written.
     """
     written: list[Path] = []
-    for ttfont in collection.fonts:
-        try:
-            ttfont.recalcBBoxes = recalc_bboxes
-            ttfont.recalcTimestamp = recalc_timestamp
-            font = Font(ttfont)
-            font.ensure_postscript_name()
-            file_stem = sanitize_filename(font.t_name.get_debug_name(6))
-            file_ext = font.get_file_ext()
-            out_file = Path(
-                makeOutputFileName(
-                    file_stem, outputDir=output_dir, overWrite=overwrite, extension=file_ext
-                )
-            )
-            if out_file in written:
-                # Another font of this collection has the same name: do not overwrite it.
-                out_file = Path(
-                    makeOutputFileName(
-                        file_stem, outputDir=output_dir, overWrite=False, extension=file_ext
-                    )
-                )
-            out_file.parent.mkdir(parents=True, exist_ok=True)
-            font.save(out_file, reorder_tables=reorder_tables)
-            written.append(out_file)
-            _log(on_log, "SUCCESS", f"File saved to {out_file}")
-        except Exception as e:  # pylint: disable=broad-except
-            if on_error is None:
-                raise
-            on_error(e)
+    # Two fonts of the collection with the same name do not overwrite each other: the second one
+    # gets a number, also with ``overwrite``.
+    with collect_outputs():
+        for ttfont in collection.fonts:
+            try:
+                ttfont.recalcBBoxes = recalc_bboxes
+                ttfont.recalcTimestamp = recalc_timestamp
+                font = Font(ttfont)
+                font.ensure_postscript_name()
+                # The PostScript name is the whole stem: a dot in it is not an extension.
+                file_stem = str(sanitize_filename(font.t_name.get_debug_name(6)))
+                file_ext = font.get_file_ext()
+                out_file = output_file(file_stem, output_dir, file_ext, overwrite=overwrite)
+                out_file = claim_output(out_file, overwrite=overwrite)
+                out_file.parent.mkdir(parents=True, exist_ok=True)
+                font.save(out_file, reorder_tables=reorder_tables)
+                written.append(out_file)
+                _log(on_log, "SUCCESS", f"File saved to {out_file}")
+            except Exception as e:  # pylint: disable=broad-except
+                if on_error is None:
+                    raise
+                on_error(e)
     return written

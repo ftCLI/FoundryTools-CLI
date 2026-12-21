@@ -139,6 +139,7 @@ class TaskRunner:
                 on_start=self._on_start,
                 on_result=self._on_result,
                 reraise=(click.exceptions.Exit,),
+                on_output_conflict=self._on_output_conflict,
             )
             found = len(batch.results)
             if not found and self.filtered_out:
@@ -211,6 +212,12 @@ class TaskRunner:
         for tag, lines in self._changes.items():
             for line in lines:
                 log(f"  {tag:<4}  {line}")
+
+    @staticmethod
+    def _on_output_conflict(wanted: Path, used: Path) -> None:
+        logger.warning(
+            f"{wanted} was already saved by another font of this run: saving to {used.name} instead"
+        )
 
     def _on_result(self, _font: Font, result: FontResult) -> None:
         if result.status is FontStatus.FAILED and result.error is not None:

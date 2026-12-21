@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from foundrytools_cli.lib.core.font import Font
+from foundrytools_cli.lib.utils.output_files import claim_output, collect_outputs
 
 __all__ = [
     "BatchResult",
@@ -154,13 +155,15 @@ def output_path(font: Font, options: SaveOptions) -> Path:
 def save_font(font: Font, options: SaveOptions) -> Path:
     """
     Save a font with ``options`` and return the output file; a missing output folder is created.
-    In a dry run nothing is written and the file that would be written is returned.
+    In a dry run nothing is written and the file that would be written is returned. Inside
+    :func:`run_batch`, a file that another font of the batch was saved to gets a number (see
+    :func:`foundrytools_cli.lib.utils.output_files.claim_output`), also with ``overwrite``.
 
     :param font: The font.
     :param options: The save options.
     :return: The output file.
     """
-    out_file = output_path(font, options)
+    out_file = claim_output(output_path(font, options), overwrite=options.overwrite)
     if not options.dry_run:
         out_file.parent.mkdir(parents=True, exist_ok=True)
         font.save(out_file, reorder_tables=options.reorder_tables)
@@ -226,6 +229,7 @@ def run_batch(
     on_start: Callable[[Font], None] | None = None,
     on_result: Callable[[Font, FontResult], None] | None = None,
     reraise: tuple[type[BaseException], ...] = (),
+    on_output_conflict: Callable[[Path, Path], None] | None = None,
 ) -> BatchResult:
     """
     Run a task on each font with :func:`process_font`, closing each font after it.
@@ -242,9 +246,28 @@ def run_batch(
     :param on_start: Called with each font before the task.
     :param on_result: Called with each font and its result, before the font is closed.
     :param reraise: Exception types that are raised instead of being stored in the results.
+    :param on_output_conflict: Receives the file a font would be saved to and the one it is saved
+        to instead, because another font of the batch was saved there (two fonts of different
+        folders with ``output_dir``, or names that differ only by case).
     :return: The results.
     """
     batch = BatchResult()
+    with collect_outputs(on_output_conflict):
+        _run(fonts, batch, task, save_options, policy, task_options, on_start, on_result, reraise)
+    return batch
+
+
+def _run(
+    fonts: Iterable[Font],
+    batch: BatchResult,
+    task: Callable[..., Any],
+    save_options: SaveOptions | None,
+    policy: SavePolicy,
+    task_options: dict[str, Any] | None,
+    on_start: Callable[[Font], None] | None,
+    on_result: Callable[[Font, FontResult], None] | None,
+    reraise: tuple[type[BaseException], ...],
+) -> None:
     for font in fonts:
         try:
             if on_start is not None:
@@ -262,4 +285,3 @@ def run_batch(
                 on_result(font, result)
         finally:
             font.close()
-    return batch
