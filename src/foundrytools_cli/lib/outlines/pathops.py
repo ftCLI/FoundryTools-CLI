@@ -6,6 +6,8 @@ import pathops
 from fontTools.cffLib import CFFFontSet
 from fontTools.misc.psCharStrings import T2CharString
 from fontTools.misc.roundTools import noRound, otRound
+from fontTools.pens.basePen import BasePen, decomposeQuadraticSegment
+from fontTools.pens.recordingPen import RecordingPen
 from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
@@ -75,22 +77,13 @@ def _tt_glyph_from_skia_path(path: pathops.Path) -> _g_l_y_f.Glyph:
     return glyph
 
 
-def _t2_charstring_from_skia_path(
-    path: pathops.Path,
-    charstring: T2CharString,
-) -> T2CharString:
+def _t2_width(charstring: T2CharString) -> float | None:
     # https://github.com/fonttools/fonttools/commit/40b525c1e3cc20b4b64004b8e3224a67adc2adf1
     # The width argument of `T2CharStringPen()` is inserted directly into the CharString
     # program, so it must be relative to Private.nominalWidthX.
     if charstring.width == charstring.private.defaultWidthX:
-        width = None
-    else:
-        width = charstring.width - charstring.private.nominalWidthX
-
-    t2_pen = T2CharStringPen(width=width, glyphSet=None)
-    path.draw(t2_pen)
-    charstring = t2_pen.getCharString(charstring.private, charstring.globalSubrs)
-    return charstring
+        return None
+    return charstring.width - charstring.private.nominalWidthX
 
 
 def _round_path(path: pathops.Path, rounder: Callable[[float], float] = otRound) -> pathops.Path:
@@ -135,6 +128,149 @@ def _remove_tiny_paths(path: pathops.Path, min_area: float) -> pathops.Path:
     return cleaned_path
 
 
+#: How many times a corrected glyph, once rounded to the integer coordinates the font stores, is
+#: simplified again: rounding can make a new tiny overlap, which the next run would correct.
+_ROUNDING_PASSES = 3
+
+_Segment = tuple[str, tuple[tuple[float, float], ...]]
+
+
+def _canonical_contour(
+    start: tuple[float, float], segments: list[_Segment]
+) -> tuple[_Segment, ...] | None:
+    """A closed contour, from whichever of its points it starts: its smallest rotation."""
+    last = segments[-1][1][-1] if segments else start
+    if segments and segments[-1][0] == "lineTo" and last == start:
+        # The line back to the start, drawn or implied, is the same line.
+        segments = segments[:-1]
+        last = segments[-1][1][-1] if segments else start
+    if last != start:
+        segments = [*segments, ("lineTo", (start,))]
+    if not segments:
+        return None
+    return min(tuple(segments[i:] + segments[:i]) for i in range(len(segments)))
+
+
+def _quadratic_segments(points: list[tuple[float, float]]) -> list[_Segment]:
+    """The on-curve points between two off-curve points may be implied or drawn: drawn."""
+    return [
+        ("qCurveTo", (tuple(control), tuple(on_curve)))
+        for control, on_curve in decomposeQuadraticSegment(points)
+    ]
+
+
+def _outline_key(value: list[tuple[str, tuple]]) -> list[tuple[_Segment, ...]] | None:
+    """
+    The contours of a drawing (the ``value`` of a ``RecordingPen``) in a form that doesn't depend
+    on the point each contour starts at, nor on the order of the contours: two drawings with the
+    same key are the same outline. The direction of the contours counts. ``None`` for a drawing
+    with components.
+    """
+    contours: list[tuple[_Segment, ...]] = []
+    start: tuple[float, float] | None = None
+    segments: list[_Segment] = []
+    for op, args in [*value, ("closePath", ())]:
+        if op == "addComponent":
+            return None
+        if op in ("moveTo", "closePath", "endPath") or (op == "qCurveTo" and args[-1] is None):
+            contour = _canonical_contour(start, segments) if start is not None else None
+            if contour is not None:
+                contours.append(contour)
+            start, segments = (tuple(args[0]) if op == "moveTo" else None), []
+        if op == "qCurveTo" and args[-1] is None:
+            # A contour of off-curve points only: it starts between the last and the first.
+            off = [tuple(pt) for pt in args[:-1]]
+            start = ((off[-1][0] + off[0][0]) / 2, (off[-1][1] + off[0][1]) / 2)
+            segments = _quadratic_segments([*off, start])
+        elif op == "qCurveTo" and len(args) > 2:
+            segments.extend(_quadratic_segments(list(args)))
+        elif op not in ("moveTo", "closePath", "endPath"):
+            segments.append((op, tuple(tuple(pt) for pt in args)))
+    return sorted(contours)
+
+
+def _recording(draw: Callable[[RecordingPen], None]) -> list[tuple[str, tuple]]:
+    pen = RecordingPen()
+    draw(pen)
+    return pen.value
+
+
+def _corrected_outline(
+    path: pathops.Path,
+    before: list[tuple[str, tuple]],
+    glyph_name: str,
+    clockwise: bool,
+    min_area: float,
+    build: Callable[[pathops.Path], list[tuple[str, tuple]]],
+) -> list[tuple[str, tuple]] | None:
+    """
+    The outline a glyph gets: its path without overlaps and tiny contours, as the font stores it
+    (``build``: integer coordinates, the curves of the table), or ``None`` if that is the outline
+    it has (``before``), drawn from another point maybe. Rounding can make a new tiny overlap:
+    the stored outline is corrected again, a few times at most, until a new run would leave it
+    as it is.
+    """
+    simplified = simplify_path(path, glyph_name, clockwise=clockwise)
+    if min_area > 0:
+        simplified = _remove_tiny_paths(simplified, min_area=min_area)
+    stored = build(simplified)
+    if _outline_key(stored) == _outline_key(before):
+        return None
+    for _ in range(_ROUNDING_PASSES):
+        again = pathops.Path()
+        pen = again.getPen()
+        for op, args in stored:
+            getattr(pen, op)(*args)
+        try:
+            again = simplify_path(again, glyph_name, clockwise=clockwise)
+        except CorrectContoursError:
+            break
+        if min_area > 0:
+            again = _remove_tiny_paths(again, min_area=min_area)
+        restored = build(again)
+        if _outline_key(restored) == _outline_key(stored):
+            break
+        stored = restored
+    return stored if _outline_key(stored) != _outline_key(before) else None
+
+
+class _CharStringOutline(BasePen):  # type: ignore[misc]
+    """
+    A path as a CFF charstring stores it, without compiling one: the coordinates rounded and the
+    quadratic curves made cubic, as ``T2CharStringPen`` does.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(glyphSet=None)
+        self.value: list[tuple[str, tuple]] = []
+
+    def _moveTo(self, pt: tuple[float, float]) -> None:
+        self.value.append(("moveTo", (_rounded(pt),)))
+
+    def _lineTo(self, pt: tuple[float, float]) -> None:
+        self.value.append(("lineTo", (_rounded(pt),)))
+
+    def _curveToOne(
+        self, pt1: tuple[float, float], pt2: tuple[float, float], pt3: tuple[float, float]
+    ) -> None:
+        self.value.append(("curveTo", (_rounded(pt1), _rounded(pt2), _rounded(pt3))))
+
+    def _closePath(self) -> None:
+        self.value.append(("closePath", ()))
+
+    def _endPath(self) -> None:
+        self.value.append(("endPath", ()))
+
+
+def _rounded(pt: tuple[float, float]) -> tuple[int, int]:
+    return otRound(pt[0]), otRound(pt[1])
+
+
+def _draw_recording(value: list[tuple[str, tuple]], pen: object) -> None:
+    for op, args in value:
+        getattr(pen, op)(*args)
+
+
 def _correct_tt_glyph_contours(
     glyph_name: str,
     glyph_set: _TTGlyphMapping,
@@ -150,12 +286,19 @@ def _correct_tt_glyph_contours(
             glyph.isComposite() and _ttf_components_overlap(glyph=glyph, glyph_set=glyph_set)
         ):
             path = _skia_path_from_glyph(glyph_name, glyph_set)
-            path_2 = simplify_path(path, glyph_name, clockwise=True)
-            if min_area > 0:
-                path_2 = _remove_tiny_paths(path_2, min_area=min_area)
 
-            if not _same_path(path_1=path, path_2=path_2):
-                glyf_table[glyph_name] = glyph = _tt_glyph_from_skia_path(path_2)
+            def build(simplified: pathops.Path) -> list[tuple[str, tuple]]:
+                new_glyph = _tt_glyph_from_skia_path(simplified)
+                return _recording(lambda pen: new_glyph.draw(pen, glyf_table))
+
+            before = _recording(glyph_set[glyph_name].draw)
+            stored = _corrected_outline(path, before, glyph_name, True, min_area, build)
+            if stored is not None:
+                tt_pen = TTGlyphPen(glyphSet=None)
+                _draw_recording(stored, tt_pen)
+                glyph = tt_pen.glyph()
+                glyph.recalcBounds(glyfTable=None)
+                glyf_table[glyph_name] = glyph
                 width, lsb = hmtx_table[glyph_name]
                 if lsb != glyph.xMin:
                     hmtx_table[glyph_name] = (width, glyph.xMin)
@@ -177,15 +320,24 @@ def _correct_charstring_contours(
     min_area: float = 25,
 ) -> bool:
     try:
-        path = _skia_path_from_glyph(glyph_name, glyph_set)
-        path_2 = simplify_path(path, glyph_name, clockwise=False)
+        charstrings = cff_font_set[0].CharStrings
+        charstring = charstrings[glyph_name]
+        before = _recording(glyph_set[glyph_name].draw)
+        path = pathops.Path()
+        _draw_recording(before, path.getPen())
 
-        if min_area > 0:
-            path_2 = _remove_tiny_paths(path_2, min_area=min_area)
+        def build(simplified: pathops.Path) -> list[tuple[str, tuple]]:
+            pen = _CharStringOutline()
+            simplified.draw(pen)
+            return pen.value
 
-        if not _same_path(path_1=path, path_2=path_2):
-            charstrings = cff_font_set[0].CharStrings
-            charstrings[glyph_name] = _t2_charstring_from_skia_path(path_2, charstrings[glyph_name])
+        stored = _corrected_outline(path, before, glyph_name, False, min_area, build)
+        if stored is not None:
+            t2_pen = T2CharStringPen(width=_t2_width(charstring), glyphSet=None)
+            _draw_recording(stored, t2_pen)
+            charstrings[glyph_name] = t2_pen.getCharString(
+                charstring.private, charstring.globalSubrs
+            )
             return True
 
         return False

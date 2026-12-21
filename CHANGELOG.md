@@ -16,6 +16,13 @@
 
 - `font rebuild` keeps a WOFF or WOFF2 font compressed: it was saved as a plain TTF or OTF under the
   web font's name.
+- `font correct-contours` (and the contour correction of `otf2ttf` and `ttf2otf -m tx`) changes only
+  the glyphs whose outline really changes, and a second run finds nothing to do. It compared the
+  glyph with the raw result of skia, where a cubic curve may be quadratic and a contour may start
+  elsewhere: glyphs that came out the same were listed and rewritten, and in a CFF font that also
+  dropped the hints and the unused subroutines. The corrected glyph is now compared as the font
+  stores it, with integer coordinates, whatever point its contours start at; and since rounding
+  can make a new tiny overlap, the rounded glyph is corrected again, three times at most.
 
 ## 3.8.3
 
