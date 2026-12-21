@@ -9,8 +9,8 @@
   them (`font.correct-contours`, `font.set-production-names`, `font.sort-glyphs`, `font.rebuild`,
   `cmap.rebuild`, `cmap.drop-mac`). Their options and output are unchanged, but for these details:
   `font correct-contours` lists the modified glyphs sorted by name, and the steps in its help are
-  one per line; the help of `font rebuild` says why it can fix what opening and saving a font
-  does not.
+  one per line; the help of `font rebuild` says why it can fix what opening and saving a font does
+  not.
 
 ### Fixes
 
