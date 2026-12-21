@@ -5,7 +5,7 @@ from pathlib import Path
 
 from foundrytools_cli.lib.app.fix_unhinted_gasp import has_instructions
 from foundrytools_cli.lib.core.font import Font
-from foundrytools_cli.lib.core.glyphs import match_glyph_names
+from foundrytools_cli.lib.core.glyphs import has_stored_glyph_names, match_glyph_names
 from foundrytools_cli.lib.operations import Operation, OperationResult, Param, register
 
 # The description of each operation is the docstring of the function that runs it.
@@ -102,6 +102,78 @@ _RENAME_GLYPH_PARAMS = (
         required=True,
         flags=("-new", "--new-name"),
         help="The new name of the glyph.",
+    ),
+)
+
+
+_CORRECT_CONTOURS_PARAMS = (
+    Param(
+        "min_area",
+        int,
+        default=25,
+        min=0,
+        flags=("-ma", "--min-area"),
+        help="""
+        All subpaths with a bounding box less than this value, in square units, will be removed
+        (the default is the same as afdko.checkoutlinesufo). Set to 0 to disable this feature.
+        """,
+    ),
+    Param(
+        "keep_hinting",
+        bool,
+        default=False,
+        flags=("--keep-hinting",),
+        help="Keep hinting for unmodified glyphs, default is to drop hinting",
+    ),
+    Param(
+        "ignore_errors",
+        bool,
+        default=False,
+        flags=("--ignore-errors",),
+        help="""
+        Ignore errors while correcting contours, thus keeping the tricky glyphs unchanged.
+        """,
+    ),
+    Param(
+        "keep_unused_subroutines",
+        bool,
+        default=False,
+        flags=("--keep-unused-subroutines",),
+        help="""
+        Keep unused subroutines in CFF table after removing overlaps, default is to remove them
+        if any glyphs are modified.
+        """,
+    ),
+)
+
+_SET_PRODUCTION_NAMES_PARAMS = (
+    Param(
+        "store_names",
+        bool,
+        default=False,
+        flags=("--store-names",),
+        help="""
+        Set the post table of TrueType fonts that do not store glyph names (format 3) to format 2,
+        so that the production names are saved. Without it, those fonts are skipped.
+        """,
+    ),
+)
+
+_SORT_GLYPHS_PARAMS = (
+    Param(
+        "sort_by",
+        str,
+        default="unicode",
+        choices=("unicode", "alphabetical", "cannedDesign"),
+        flags=("-by", "--sort-by"),
+        help="""
+        The method to sort the glyphs.
+
+        \b
+        * unicode: Sort the glyphs based on their Unicode values.
+        * alphabetical: Sort the glyphs alphabetically.
+        * cannedDesign: Sort glyphs into a design process friendly order.
+        """,
     ),
 )
 
@@ -294,6 +366,84 @@ def _rename_glyphs(font: Font, source_file: Path) -> OperationResult:
     return result
 
 
+def _correct_contours(
+    font: Font,
+    min_area: int,
+    keep_hinting: bool,
+    ignore_errors: bool,
+    keep_unused_subroutines: bool,
+) -> OperationResult:
+    """
+    Correct contours of the given fonts by removing overlaps, correcting the direction of the
+    contours, and removing tiny paths.
+
+    Fixing procedure:
+
+    * Remove overlaps in the contours of the glyphs.
+    * Correct the direction of the contours.
+    * Remove tiny paths.
+    """
+    result = OperationResult()
+    result.info("Correcting contours...")
+    modified_glyphs = font.correct_contours(
+        min_area=min_area,
+        remove_hinting=not keep_hinting,
+        ignore_errors=ignore_errors,
+        remove_unused_subroutines=not keep_unused_subroutines,
+    )
+    if not modified_glyphs:
+        result.info("No glyphs were modified")
+        return result
+    result.info(f"{len(modified_glyphs)} glyphs were modified", items=sorted(modified_glyphs))
+    result.modified = True
+    return result
+
+
+def _set_production_names(font: Font, store_names: bool) -> OperationResult:
+    """
+    Set the production names of glyphs in a font file.
+
+    Names come from the cmap first (the lowest codepoint of each glyph), then from the base glyph
+    of suffixed names (``uni00E9.sc`` becomes ``eacute.sc``), from the glyph name itself and from
+    the components of ligatures. A glyph whose production name is already used keeps its name.
+    """
+    result = OperationResult()
+    if not store_names and not has_stored_glyph_names(font):
+        result.warning(
+            "The font does not store glyph names (TrueType font with a format 3 post table): "
+            "use --store-names to set the post table to format 2"
+        )
+        return result
+    renamed_glyphs = font.set_production_names(store_names=store_names)
+    if renamed_glyphs:
+        result.info("Renamed glyphs:")
+        for old_name, new_name in renamed_glyphs:
+            result.info(f"  {old_name} -> {new_name}")
+    result.modified = font.is_modified
+    return result
+
+
+def _sort_glyphs(font: Font, sort_by: str) -> OperationResult:
+    """
+    Sort the glyphs in a font file.
+    """
+    return OperationResult(modified=font.sort_glyphs(sort_by=sort_by))  # type: ignore[arg-type]
+
+
+def _rebuild(font: Font) -> OperationResult:
+    """
+    Rebuild the font by saving it as XML to a temporary stream and then loading it back.
+
+    Every table is compiled again, while a font that is only opened and saved keeps the tables it
+    did not read as they are.
+    """
+    result = OperationResult()
+    result.info("Rebuilding font...")
+    font.rebuild()
+    result.modified = True
+    return result
+
+
 register(
     Operation(
         id="font.add-extremes", run=_add_extremes, params=_ADD_EXTREMES_PARAMS, static_only=True
@@ -320,3 +470,20 @@ register(
 )
 register(Operation(id="font.rename-glyph", run=_rename_glyph, params=_RENAME_GLYPH_PARAMS))
 register(Operation(id="font.rename-glyphs", run=_rename_glyphs, params=_RENAME_GLYPHS_PARAMS))
+register(
+    Operation(
+        id="font.correct-contours",
+        run=_correct_contours,
+        params=_CORRECT_CONTOURS_PARAMS,
+        static_only=True,
+    )
+)
+register(
+    Operation(
+        id="font.set-production-names",
+        run=_set_production_names,
+        params=_SET_PRODUCTION_NAMES_PARAMS,
+    )
+)
+register(Operation(id="font.sort-glyphs", run=_sort_glyphs, params=_SORT_GLYPHS_PARAMS))
+register(Operation(id="font.rebuild", run=_rebuild))

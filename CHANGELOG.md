@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- `font correct-contours`, `font set-production-names`, `font sort-glyphs`, `font rebuild`,
+  `cmap rebuild` and `cmap drop-mac` are in the operations catalog, so `ftcli run` recipes can use
+  them (`font.correct-contours`, `font.set-production-names`, `font.sort-glyphs`, `font.rebuild`,
+  `cmap.rebuild`, `cmap.drop-mac`). Their options and output are unchanged, but for these details:
+  `font correct-contours` lists the modified glyphs sorted by name, and the steps in its help are
+  one per line; the help of `font rebuild` says why it can fix what opening and saving a font does
+  not.
+
+### Fixes
+
+- `font rebuild` keeps a WOFF or WOFF2 font compressed: it was saved as a plain TTF or OTF under the
+  web font's name.
+
 ## 3.8.3
 
 ### Changes

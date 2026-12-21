@@ -5,9 +5,11 @@ import click
 
 from foundrytools_cli.cli.utils import BaseCommand
 from foundrytools_cli.cli.utils.logger import logger
+from foundrytools_cli.cli.utils.operations import command_from
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.app import cmap_check
+from foundrytools_cli.lib.operations import get_operation
 
 cli = click.Group(help="Utilities for editing the ``cmap`` table.")
 
@@ -58,58 +60,22 @@ def rebuild_cmap(input_path: Path, **options: dict[str, Any]) -> None:
         logger.warning("--remap-all is deprecated: use --from-glyph-names")
         options["from_glyph_names"] = True  # type: ignore[assignment]
 
+    operation = get_operation("cmap.rebuild")
+
     def task(font: Font, from_glyph_names: bool = False) -> bool:
-        if font.t_cmap.is_symbol_only():
-            logger.warning("Symbol fonts (cmap subtable 3, 0 only) are not supported")
-            return False
-
-        if from_glyph_names:
-            diff = font.t_cmap.diff_from_glyph_names()
-            _log_items("Mappings removed", [f"{_cp(cp)} {g}" for cp, g in diff.removed])
-            _log_items(
-                "Mappings changed",
-                [f"{_cp(cp)} {old} -> <lc>{new}</lc>" for cp, old, new in diff.changed],
-            )
-            _log_items(
-                "Mappings added", [f"{_cp(cp)} -> <lc>{g}</lc>" for cp, g in diff.added], "info"
-            )
-            font.t_cmap.rebuild_from_glyph_names()
-            return font.t_cmap.is_modified
-
-        to_add, duplicates = font.t_cmap.find_mappings_from_glyph_names()
-        _log_items(
-            "Remapped glyphs",
-            [f"{g} -> <lc>{_cp(cp)}</lc>" for cp, g in sorted(to_add.items())],
-            "info",
-        )
-        _log_items(
-            "Not mapped, codepoint already used",
-            [f"{g}: {_cp(cp)} is mapped to {mapped}" for cp, g, mapped in duplicates],
-        )
-        if not to_add:
-            return False
-        font.t_cmap.add_mappings(to_add)
-        return True
+        result = operation(font, from_glyph_names=from_glyph_names)
+        for message in result.messages:
+            if message.items:
+                _log_items(message.text, list(message.items), message.level.value.lower())
+            else:
+                logger.log(message.level.value, message.text)
+        return result.modified
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
     runner.run()
 
 
-@cli.command("drop-mac", cls=BaseCommand)
-def drop_mac_subtables(input_path: Path, **options: dict[str, Any]) -> None:
-    """
-    Remove the legacy Macintosh (platform 1) cmap subtables. Modern systems use the Unicode
-    subtables.
-    """
-
-    def task(font: Font) -> bool:
-        removed = font.t_cmap.remove_mac_subtables()
-        if removed:
-            logger.info(f"Removed {removed} Macintosh subtable(s)")
-        return bool(removed)
-
-    runner = TaskRunner(input_path=input_path, task=task, **options)
-    runner.run()
+cli.add_command(command_from(get_operation("cmap.drop-mac")))
 
 
 @cli.command("check", no_args_is_help=True)

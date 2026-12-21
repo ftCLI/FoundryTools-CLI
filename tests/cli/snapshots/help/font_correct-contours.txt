@@ -5,8 +5,11 @@ Usage: cli font correct-contours [OPTIONS] INPUT_PATH
 
   Fixing procedure:
 
-  * Remove overlaps in the contours of the glyphs. * Correct the direction of the contours. * Remove
-  tiny paths.
+  * Remove overlaps in the contours of the glyphs.
+
+  * Correct the direction of the contours.
+
+  * Remove tiny paths.
 
 Options:
   -ma, --min-area INTEGER RANGE   All subpaths with a bounding box less than this value, in square

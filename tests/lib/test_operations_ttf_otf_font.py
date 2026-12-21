@@ -37,11 +37,16 @@ def test_catalog() -> None:
     ]
     assert sorted(op.id for op in all_operations("font")) == [
         "font.add-extremes",
+        "font.correct-contours",
+        "font.rebuild",
         "font.remove-glyphs",
         "font.rename-glyph",
         "font.rename-glyphs",
+        "font.set-production-names",
         "font.simplify-contours",
+        "font.sort-glyphs",
     ]
+    assert sorted(op.id for op in all_operations("cmap")) == ["cmap.drop-mac", "cmap.rebuild"]
 
 
 def test_ttf_and_otf_commands_have_no_dry_run() -> None:
