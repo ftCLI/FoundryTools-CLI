@@ -12,6 +12,9 @@
 
 ### Bug fixes
 
+- `utils build-specimen`: the type tester of the web page offers every feature of the font, as the
+  features section does; it showed only the first 14, so that `smcp`, `sups`, `tnum` and others were
+  missing in a font with more.
 - `utils build-specimen -f pdf`: Typst writes the PDF in a temporary folder, and it takes the place
   of the old one only once it is complete. A PDF open in another program (a viewer on Windows locks
   it) is left as it was, and the error says so:
