@@ -256,7 +256,7 @@ if (S.sections.includes("languages") && langTotal) {
 // Info
 if (S.sections.includes("info")) {
   const w = section("info");
-  const rows = [["Family", D.family], ["Designer", D.designer], ["Manufacturer", D.manufacturer], ["Version", main.version], ["Formats", [...new Set(D.fonts.map((f) => f.format))].join(", ") + " · WOFF2 for the web"], ["Fonts", D.fonts.map((f) => f.file).join(", ")], ["Units per em", D.upm], ["Copyright", D.copyright], ["License", D.license_url ? $("a", { href: D.license_url, text: D.license_url }) : D.license]];
+  const rows = [["Family", D.family], ["Designer", D.designer], ["Manufacturer", D.manufacturer], ["Version", main.version], ["Formats", [...new Set(D.fonts.map((f) => f.format))].join(", ") + " · WOFF2 for the web"], ["Fonts", D.fonts.map((f) => f.file).join(", ")], ["Units per em", D.upm], ["Copyright", D.copyright], ["License", /^https?:\/\//i.test(D.license_url || "") ? $("a", { href: D.license_url, text: D.license_url, target: "_blank", rel: "noopener noreferrer" }) : D.license_url || D.license]];
   const dl = $("dl"); for (const [k, v] of rows) if (v) dl.append($("dt", { text: k }), $("dd", {}, v)); w.append(dl);
 }
 
