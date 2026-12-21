@@ -2,14 +2,6 @@
 
 ## Unreleased
 
-### Bug fixes
-
-- `utils build-specimen`: the license link of the web page opens in a new tab (in FontThings, in the
-  browser), instead of in the page itself, where an app that shows it in a frame (FontThings'
-  preview) got a site that refuses to be framed. Only `http` and `https` addresses become links.
-
-## Unreleased
-
 ### Changes
 
 - `font correct-contours`, `font set-production-names`, `font sort-glyphs`, `font rebuild`,
@@ -31,6 +23,9 @@
   dropped the hints and the unused subroutines. The corrected glyph is now compared as the font
   stores it, with integer coordinates, whatever point its contours start at; and since rounding can
   make a new tiny overlap, the rounded glyph is corrected again, three times at most.
+- `utils build-specimen`: the license link of the web page opens in a new tab (in FontThings, in the
+  browser), instead of in the page itself, where an app that shows it in a frame (FontThings'
+  preview) got a site that refuses to be framed. Only `http` and `https` addresses become links.
 
 ## 3.8.3
 
