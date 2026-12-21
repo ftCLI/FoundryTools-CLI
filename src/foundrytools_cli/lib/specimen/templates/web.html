@@ -186,7 +186,7 @@ if (S.sections.includes("tester")) {
   const w = section("tester");
   const styleSel = $("select", { onchange: (e) => { state.font = D.fonts[+e.target.value]; state.axes = {}; paint(); } }, ...D.fonts.map((f, i) => $("option", { value: i, text: f.style })));
   styleSel.value = D.fonts.indexOf(state.font);
-  const featChips = $("div", { class: "chips" }, ...D.features.slice(0, 14).map((f) => { const b = $("button", { class: "chip" + (f.default_on ? " on" : ""), type: "button", title: f.desc || "" }, $("code", { text: f.tag }), f.label || f.name); b.setAttribute("aria-pressed", String(!!f.default_on)); b.addEventListener("click", () => { const on = !b.classList.contains("on"); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); state.feats[f.tag] = on; paint(); }); return b; }));
+  const featChips = $("div", { class: "chips" }, ...D.features.map((f) => { const b = $("button", { class: "chip" + (f.default_on ? " on" : ""), type: "button", title: f.desc || "" }, $("code", { text: f.tag }), f.label || f.name); b.setAttribute("aria-pressed", String(!!f.default_on)); b.addEventListener("click", () => { const on = !b.classList.contains("on"); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); state.feats[f.tag] = on; paint(); }); return b; }));
   w.append($("div", { class: "controls" }, $("label", { class: "ctl" }, "Style", styleSel), slider("Size", 12, 200, 1, "size", " px"), slider("Leading", 0.8, 2, 0.05, "leading", ""), slider("Tracking", -100, 300, 5, "tracking", "")), axesBox, D.features.length ? featChips : null, $("div", { style: "height:24px" }), tester);
   w.styleSel = styleSel; window.__styleSel = styleSel;
   paint();
