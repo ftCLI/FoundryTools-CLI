@@ -155,7 +155,7 @@ const refFile = (D.fonts[D.reference || 0] || D.fonts[0]).file;
 if (Q.get("sections")) S.sections = Q.get("sections").split(",");
 if (Q.get("sample")) S.sample = Q.get("sample");
 if (Q.get("fonts")) D.fonts = D.fonts.filter((f) => Q.get("fonts").split("/").includes(f.file));
-const $ = (t, a = {}, ...kids) => { const e = document.createElement(t); for (const [k, v] of Object.entries(a)) { if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } for (const c of kids) if (c != null) e.append(c); return e; };
+const $ = (t, a = {}, ...kids) => { const e = document.createElement(t); for (const [k, v] of Object.entries(a)) { if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } if (t === "a" && /^https?:\/\//i.test(e.getAttribute("href") || "")) { e.target = "_blank"; e.rel = "noopener noreferrer"; } for (const c of kids) if (c != null) e.append(c); return e; };
 const css = []; D.fonts.forEach((f) => css.push(`@font-face{font-family:"${f.id}";src:url("${f.woff2}") format("woff2");font-display:block;}`));
 document.head.append($("style", { text: css.join("\n") }));
 const face = (f) => `"${f.id}", system-ui`;
@@ -256,7 +256,7 @@ if (S.sections.includes("languages") && langTotal) {
 // Info
 if (S.sections.includes("info")) {
   const w = section("info");
-  const rows = [["Family", D.family], ["Designer", D.designer], ["Manufacturer", D.manufacturer], ["Version", main.version], ["Formats", [...new Set(D.fonts.map((f) => f.format))].join(", ") + " · WOFF2 for the web"], ["Fonts", D.fonts.map((f) => f.file).join(", ")], ["Units per em", D.upm], ["Copyright", D.copyright], ["License", /^https?:\/\//i.test(D.license_url || "") ? $("a", { href: D.license_url, text: D.license_url, target: "_blank", rel: "noopener noreferrer" }) : D.license_url || D.license]];
+  const rows = [["Family", D.family], ["Designer", D.designer], ["Manufacturer", D.manufacturer], ["Version", main.version], ["Formats", [...new Set(D.fonts.map((f) => f.format))].join(", ") + " · WOFF2 for the web"], ["Fonts", D.fonts.map((f) => f.file).join(", ")], ["Units per em", D.upm], ["Copyright", D.copyright], ["License", /^https?:\/\//i.test(D.license_url || "") ? $("a", { href: D.license_url, text: D.license_url }) : D.license_url || D.license]];
   const dl = $("dl"); for (const [k, v] of rows) if (v) dl.append($("dt", { text: k }), $("dd", {}, v)); w.append(dl);
 }
 
