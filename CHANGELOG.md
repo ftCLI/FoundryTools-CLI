@@ -4,9 +4,12 @@
 
 ### Fixes
 
-- `assistant`: recalculating the styles from a name recognizes the style words written as separate
-  words (`Extra Bold`, `Extra Light`, `Semi-Condensed`). Only their last part was found, so
-  `My Font Extra Bold` became Bold (700) and `My Font Extra Light` became Light (300).
+- `assistant`: recalculating the styles from a name reads the whole style, never a part of it, and
+  gives the same result however the style is written (`ExtraBold`, `Extra Bold`, `extra-bold`,
+  `EXTRABOLD`). `My Font Extra Bold` became Bold (700) and `My Font Extra Light` Light (300).
+  `Demi` is read as `Semi`, and `Ultra` as `Extra` for the weights. When the name doesn't say the
+  weight or the width without doubt (`Extra Black`, which is not in the default mapping, or
+  `Light Bold`), the value of the font is used, as in 1.x.
 
 ## 3.9.0
 

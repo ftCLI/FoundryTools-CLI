@@ -1,7 +1,9 @@
 """Tests for the data model and naming logic of ``ftcli assistant``."""
 
 import csv
+import itertools
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -78,8 +80,22 @@ def make_row(
         ("myfont-extrabolditalic", "myfont", 800, None, True, False),
         ("MYFONT-BOLD", "MyFont", 700, None, False, False),
         ("My Font SemiBold It", "My Font", 600, None, True, False),
-        # Short words are not matched inside longer ones ("Ext" in "ExtraBlack").
-        ("MyFont-ExtraBlack", "MyFont", 900, None, False, False),
+        # A style that is not in the mapping is not read as a part of it.
+        ("MyFont-ExtraBlack", "MyFont", None, None, False, False),
+        ("My Font Semi Black Italic", "My Font", None, None, True, False),
+        ("My Font Ultra Compressed", "My Font", None, None, False, False),
+        ("My Font Highlight", "My Font", None, None, False, False),
+        # The synonyms of the OpenType specification.
+        ("MyFont-DemiBold", "MyFont", 600, None, False, False),
+        ("My Font Demi Bold", "My Font", 600, None, False, False),
+        ("My Font Ultra Light", "My Font", 275, None, False, False),
+        ("MyFont-UltraBold", "MyFont", 800, None, False, False),
+        ("MyFont-Ultra", "MyFont", 950, None, False, False),
+        # Two weights are no weight.
+        ("My Font Light Bold", "My Font", None, None, False, False),
+        # Words that are not styles don't hide the others.
+        ("My Font Alt Extended Bold", "My Font", 700, None, False, False),
+        ("my font highlight bold", "My Font", 700, None, False, False),
         # Style words in the family name are ignored.
         ("Blackletter-Bold", "Blackletter", 700, None, False, False),
         ("Highlight Light", "Highlight", 300, None, False, False),
@@ -93,6 +109,9 @@ def make_row(
         ("my_font_extra_bolditalic", "My Font", 800, None, True, False),
         ("My Font Extra Condensed Extra Bold", "My Font", 800, 2, False, False),
         ("My Font Ultra Condensed Light", "My Font", 300, 1, False, False),
+        ("MyFont-Ultra ExtraCondensed", "MyFont", 950, 2, False, False),
+        # The family name doesn't end inside a word.
+        ("My Font Semi Bold", "My Font S", 600, None, False, False),
         # The short words are not: this is not "Cn".
         ("My Font C N Bold", "My Font", 700, None, False, False),
     ],
@@ -107,6 +126,31 @@ def test_match_style_words(
         italic,
         oblique,
     )
+
+
+def spellings(words: list[str]) -> set[str]:
+    """The ways a style can be written: glued, or with its words separated."""
+    glued = " ".join(words)
+    split = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", glued)
+    forms = {glued, split, split.replace(" ", "-"), split.replace(" ", "_"), "".join(words)}
+    return forms | {f.lower() for f in forms} | {f.upper() for f in forms}
+
+
+@pytest.mark.parametrize("weight_first", [True, False])
+def test_match_style_words_every_spelling(weight_first: bool) -> None:
+    """Every weight and width of the mapping is recognized however it is written."""
+    wrong = []
+    for (weight, (_, wgt)), (width, (_, wdt)) in itertools.product(
+        MAPPING.weights.items(), MAPPING.widths.items()
+    ):
+        words = [wgt, wdt] if weight_first else [wdt, wgt]
+        if words in (["Ultra", "Condensed"], ["Ultra", "Expanded"]):
+            continue  # The same string as the widths UltraCondensed and UltraExpanded
+        for style in spellings([*words, "Italic"]):
+            match = match_style_words(f"My Font {style}", MAPPING, "My Font")
+            if (match.weight_class, match.width_class, match.italic) != (weight, width, True):
+                wrong.append(style)
+    assert wrong == []
 
 
 def test_match_style_words_mapping_with_separators() -> None:
