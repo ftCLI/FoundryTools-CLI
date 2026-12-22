@@ -85,6 +85,16 @@ def make_row(
         ("Highlight Light", "Highlight", 300, None, False, False),
         # The family name in the data differs from the one in the string.
         ("Highlight-Light", "Other Name", 300, None, False, False),
+        # Style words written as separate words.
+        ("My Font Extra Bold", "My Font", 800, None, False, False),
+        ("My Font Extra Light Italic", "My Font", 275, None, True, False),
+        ("My Font Semi Bold Italic", "My Font", 600, None, True, False),
+        ("MyFont-Semi-Bold", "MyFont", 600, None, False, False),
+        ("my_font_extra_bolditalic", "My Font", 800, None, True, False),
+        ("My Font Extra Condensed Extra Bold", "My Font", 800, 2, False, False),
+        ("My Font Ultra Condensed Light", "My Font", 300, 1, False, False),
+        # The short words are not: this is not "Cn".
+        ("My Font C N Bold", "My Font", 700, None, False, False),
     ],
 )
 def test_match_style_words(
@@ -97,6 +107,14 @@ def test_match_style_words(
         italic,
         oblique,
     )
+
+
+def test_match_style_words_mapping_with_separators() -> None:
+    """The words of the mapping may have separators too, whatever the string has."""
+    mapping = StylesMapping()
+    mapping.weights[800] = ("X Bold", "Extra-Bold")
+    for style in ("ExtraBold", "Extra Bold", "Extra-Bold", "XBold", "X Bold"):
+        assert match_style_words(f"MyFont {style}", mapping, "MyFont").weight_class == 800
 
 
 # Names ------------------------------------------------------------------------------------------

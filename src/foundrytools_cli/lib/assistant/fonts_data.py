@@ -16,7 +16,7 @@ from dataclasses import MISSING, asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
 
-from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping
+from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping, StyleWords
 from foundrytools_cli.lib.core.font import Font
 
 PROJECT_DIR_NAME = "ftCLI_files"
@@ -377,18 +377,27 @@ def _boundaries(segment: str) -> set[int]:
     return positions
 
 
-def _vocabulary(mapping: StylesMapping) -> list[tuple[str, str, int]]:
-    """Returns the style words as (normalized word, kind, value), longest first."""
-    vocabulary: list[tuple[str, str, int]] = []
-    for value, words in mapping.weights.items():
-        vocabulary.extend((w, "weight", value) for w in words)
-    for value, words in mapping.widths.items():
-        vocabulary.extend((w, "width", value) for w in words)
-    vocabulary.extend((w, "italic", 0) for w in mapping.italic)
-    vocabulary.extend((w, "oblique", 0) for w in mapping.oblique)
-    for index, words in enumerate(mapping.optical_sizes):
-        vocabulary.extend((w, "optical", index) for w in words)
-    vocabulary = [(w.replace(" ", "").lower(), k, v) for w, k, v in vocabulary if w.strip()]
+def _vocabulary(mapping: StylesMapping) -> list[tuple[str, str, int, bool]]:
+    """
+    Returns the style words as (normalized word, kind, value, can span), longest first.
+
+    A word that can span is also found when it is written as separate words (``Extra Bold``). The
+    short words can't, unless the mapping writes them so: ``Font C N`` is not condensed.
+    """
+    pairs: list[tuple[StyleWords, str, int]] = []
+    pairs.extend((words, "weight", value) for value, words in mapping.weights.items())
+    pairs.extend((words, "width", value) for value, words in mapping.widths.items())
+    pairs.append((mapping.italic, "italic", 0))
+    pairs.append((mapping.oblique, "oblique", 0))
+    pairs.extend((words, "optical", i) for i, words in enumerate(mapping.optical_sizes))
+
+    vocabulary: list[tuple[str, str, int, bool]] = []
+    for (short, long), kind, value in pairs:
+        for word, is_long in ((short, False), (long, True)):
+            normalized = _SEPARATORS.sub("", word).lower()
+            if normalized:
+                can_span = is_long or bool(_SEPARATORS.search(word.strip()))
+                vocabulary.append((normalized, kind, value, can_span))
     vocabulary.sort(key=lambda item: len(item[0]), reverse=True)
     return vocabulary
 
@@ -413,24 +422,33 @@ def match_style_words(string: str, mapping: StylesMapping, family_name: str = ""
     ``MyFont-ExtraBoldCondensedCaptionIt``.
 
     Words are matched as whole words, longest first, so that short words like ``Ext`` are not
-    found inside longer ones like ``ExtraBlack``.
+    found inside longer ones like ``ExtraBlack``. A word may also be written with separators
+    inside, as ``Extra Bold`` or ``Semi-Condensed``.
     """
     vocabulary = _vocabulary(mapping)
     match = StyleMatch()
     style = _strip_family_name(string, family_name) if family_name else string
+
+    # The segments are joined, keeping where each one ends and where words may start or end
+    text = ""
+    bounds: set[int] = set()
+    segment_ends: list[int] = []
     for segment in filter(None, _SEPARATORS.split(style)):
-        bounds = _boundaries(segment)
-        lower = segment.lower()
-        i = 0
-        while i < len(segment):
-            for word, kind, value in vocabulary:
-                end = i + len(word)
-                if end in bounds and lower.startswith(word, i):
-                    _record(match, kind, value)
-                    i = end
-                    break
-            else:
-                i = min((b for b in bounds if b > i), default=len(segment))
+        bounds.update(len(text) + position for position in _boundaries(segment))
+        text += segment.lower()
+        segment_ends.append(len(text))
+
+    i = 0
+    while i < len(text):
+        segment_end = min(end for end in segment_ends if end > i)
+        for word, kind, value, can_span in vocabulary:
+            end = i + len(word)
+            if end in bounds and text.startswith(word, i) and (can_span or end <= segment_end):
+                _record(match, kind, value)
+                i = end
+                break
+        else:
+            i = min(b for b in bounds if b > i)
     return match
 
 

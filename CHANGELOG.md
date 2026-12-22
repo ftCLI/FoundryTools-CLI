@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- `assistant`: recalculating the styles from a name recognizes the style words written as separate
+  words (`Extra Bold`, `Extra Light`, `Semi-Condensed`). Only their last part was found, so
+  `My Font Extra Bold` became Bold (700) and `My Font Extra Light` became Light (300).
+
 ## 3.9.0
 
 ### Changes
