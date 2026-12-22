@@ -4,12 +4,11 @@
 
 ### Fixes
 
-- `assistant`: recalculating the styles from a name reads the whole style, never a part of it, and
-  gives the same result however the style is written (`ExtraBold`, `Extra Bold`, `extra-bold`,
-  `EXTRABOLD`). `My Font Extra Bold` became Bold (700) and `My Font Extra Light` Light (300). `Demi`
-  is read as `Semi`, and `Ultra` as `Extra` for the weights. When the name doesn't say the weight or
-  the width without doubt (`Extra Black`, which is not in the default mapping, or `Light Bold`), the
-  value of the font is used, as in 1.x.
+- `assistant`: recalculating the styles from a name uses only the words of the styles mapping, as in
+  1.x. What is left of the name without the family name, whatever its case and separators
+  (`ExtraBold`, `Extra Bold`, `extra-bold`), must be made only of words of the mapping, or else the
+  values are those of the font. In a PostScript name the style is also what follows the dash. `My
+  Font Extra Bold` became Bold (700), and `Demi Bold`, which is not in the default mapping, too.
 
 ## 3.9.0
 

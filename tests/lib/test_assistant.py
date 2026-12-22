@@ -16,6 +16,7 @@ from foundrytools_cli.lib.assistant.fonts_data import (
     SOURCE_FILE_NAME,
     FontRow,
     FontsDataError,
+    StyleMatch,
     match_style_words,
     read_fonts_data,
     recalc_row,
@@ -80,27 +81,7 @@ def make_row(
         ("myfont-extrabolditalic", "myfont", 800, None, True, False),
         ("MYFONT-BOLD", "MyFont", 700, None, False, False),
         ("My Font SemiBold It", "My Font", 600, None, True, False),
-        # A style that is not in the mapping is not read as a part of it.
-        ("MyFont-ExtraBlack", "MyFont", None, None, False, False),
-        ("My Font Semi Black Italic", "My Font", None, None, True, False),
-        ("My Font Ultra Compressed", "My Font", None, None, False, False),
-        ("My Font Highlight", "My Font", None, None, False, False),
-        # The synonyms of the OpenType specification.
-        ("MyFont-DemiBold", "MyFont", 600, None, False, False),
-        ("My Font Demi Bold", "My Font", 600, None, False, False),
-        ("My Font Ultra Light", "My Font", 275, None, False, False),
-        ("MyFont-UltraBold", "MyFont", 800, None, False, False),
         ("MyFont-Ultra", "MyFont", 950, None, False, False),
-        # Two weights are no weight.
-        ("My Font Light Bold", "My Font", None, None, False, False),
-        # Words that are not styles don't hide the others.
-        ("My Font Alt Extended Bold", "My Font", 700, None, False, False),
-        ("my font highlight bold", "My Font", 700, None, False, False),
-        # Style words in the family name are ignored.
-        ("Blackletter-Bold", "Blackletter", 700, None, False, False),
-        ("Highlight Light", "Highlight", 300, None, False, False),
-        # The family name in the data differs from the one in the string.
-        ("Highlight-Light", "Other Name", 300, None, False, False),
         # Style words written as separate words.
         ("My Font Extra Bold", "My Font", 800, None, False, False),
         ("My Font Extra Light Italic", "My Font", 275, None, True, False),
@@ -108,12 +89,23 @@ def make_row(
         ("MyFont-Semi-Bold", "MyFont", 600, None, False, False),
         ("my_font_extra_bolditalic", "My Font", 800, None, True, False),
         ("My Font Extra Condensed Extra Bold", "My Font", 800, 2, False, False),
-        ("My Font Ultra Condensed Light", "My Font", 300, 1, False, False),
-        ("MyFont-Ultra ExtraCondensed", "MyFont", 950, 2, False, False),
-        # The family name doesn't end inside a word.
-        ("My Font Semi Bold", "My Font S", 600, None, False, False),
-        # The short words are not: this is not "Cn".
-        ("My Font C N Bold", "My Font", 700, None, False, False),
+        # Style words in the family name are ignored.
+        ("Blackletter-Bold", "Blackletter", 700, None, False, False),
+        ("Highlight Light", "Highlight", 300, None, False, False),
+        # Nothing is recognized when some of the style is not in the mapping.
+        ("MyFont-ExtraBlack", "MyFont", None, None, False, False),
+        ("MyFont-DemiBold", "MyFont", None, None, False, False),
+        ("My Font Alt Bold Italic", "My Font", None, None, False, False),
+        ("My Font Highlight", "My Font", None, None, False, False),
+        ("My Font Bold", "Other Name", None, None, False, False),
+        # The style of a PostScript name is what follows the dash.
+        ("Highlight-Light", "Other Name", 300, None, False, False),
+        ("MyFontPro-Semi-Bold", "My Font", 600, None, False, False),
+        ("MyFontPro-DemiBold", "My Font", None, None, False, False),
+        ("My Font Demi-Bold", "My Font", None, None, False, False),
+        # Two weights are no weight.
+        ("My Font Light Bold", "My Font", None, None, False, False),
+        ("My Font Ultra Light Condensed", "My Font", None, 3, False, False),
     ],
 )
 def test_match_style_words(
@@ -159,6 +151,28 @@ def test_match_style_words_mapping_with_separators() -> None:
     mapping.weights[800] = ("X Bold", "Extra-Bold")
     for style in ("ExtraBold", "Extra Bold", "Extra-Bold", "XBold", "X Bold"):
         assert match_style_words(f"MyFont {style}", mapping, "MyFont").weight_class == 800
+
+
+def test_match_style_words_custom_mapping() -> None:
+    """Only the mapping says what the styles are."""
+    mapping = StylesMapping(
+        weights={400: ("Nm", "Normale"), 600: ("DBd", "DemiBold"), 700: ("Nr", "Nero")},
+        widths={3: ("Str", "Stretto"), 5: ("Std", "Standard")},
+        italic=("Cors", "Corsivo"),
+    )
+    match = match_style_words("My Font Stretto Demi Bold Corsivo", mapping, "My Font")
+    assert (match.weight_class, match.width_class, match.italic) == (600, 3, True)
+    assert match_style_words("My Font Bold", mapping, "My Font") == StyleMatch()
+
+
+def test_match_style_words_word_inside_another() -> None:
+    """The longest word wins: with a width named Extra, Extra Bold is still a weight."""
+    mapping = StylesMapping()
+    mapping.widths[8] = ("Ex", "Extra")
+    match = match_style_words("My Font Extra Bold", mapping, "My Font")
+    assert (match.weight_class, match.width_class) == (800, None)
+    match = match_style_words("My Font Extra Light Extra", mapping, "My Font")
+    assert (match.weight_class, match.width_class) == (275, 8)
 
 
 # Names ------------------------------------------------------------------------------------------
@@ -415,6 +429,27 @@ def test_recalc_from_file_name(tmp_path: Path, fonts_dir: Path) -> None:
     assert (row.us_weight_class, row.us_width_class) == (700, 4)
     assert (row.wgt, row.weight, row.wdt, row.width) == ("Bd", "Bold", "SCn", "SemiCondensed")
     assert row.is_italic and row.slope == "Italic"
+
+
+@pytest.mark.parametrize(
+    ("file_name", "family", "weight"),
+    [
+        # The family name of the row was changed, that of the font is in the file name.
+        ("IBM Plex Sans SemiBold.ttf", "New Name", 600),
+        # The style is not in the mapping: the weight is that of the font.
+        ("IBMPlexSans-DemiBold.ttf", "IBM Plex Sans", 400),
+    ],
+)
+def test_recalc_family_and_unknown_style(
+    tmp_path: Path, fonts_dir: Path, file_name: str, family: str, weight: int
+) -> None:
+    path = tmp_path / file_name
+    shutil.copy(fonts_dir / "IBMPlexSans-Regular.ttf", path)
+    with Font(path) as font:
+        row = row_from_font(font, MAPPING, tmp_path)
+        row.family_name = family
+        recalc_row(row, font, MAPPING, SOURCE_FILE_NAME)
+    assert (row.family_name, row.us_weight_class) == (family, weight)
 
 
 # Commit -----------------------------------------------------------------------------------------
