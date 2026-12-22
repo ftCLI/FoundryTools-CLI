@@ -61,9 +61,12 @@ specimen = [
     "hyperglot>=0.8.2",
     "typst>=0.15.2",
 ]
+# Python 3.13 or later: older Sphinx versions keep docutils under 0.23.1, which has two known
+# vulnerabilities (CVE-2026-144963, CVE-2026-144966).
 docs = [
-    "sphinx-click>=6.2.0",
-    "sphinx-rtd-theme>=3.0.2",
+    "docutils>=0.23.1; python_version >= '3.13'",
+    "sphinx-click>=6.2.0; python_version >= '3.13'",
+    "sphinx-rtd-theme>=3.1.1; python_version >= '3.13'",
 ]
 
 [project.scripts]
