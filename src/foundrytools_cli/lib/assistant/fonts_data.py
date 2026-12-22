@@ -16,7 +16,7 @@ from dataclasses import MISSING, asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
 
-from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping
+from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping, StyleWords
 from foundrytools_cli.lib.core.font import Font
 
 PROJECT_DIR_NAME = "ftCLI_files"
@@ -342,69 +342,159 @@ class StyleMatch:
 
 _SEPARATORS = re.compile(r"[\s\-_.,]+")
 
+# The words that change the meaning of the weight or width after them: "Demi Bold" is not a bold.
+# Those of a group are the same word for the weights, as in the OpenType specification
+# (ExtraLight and UltraLight are both 200, SemiBold and DemiBold 600).
+_SEMI = ("semi", "demi")
+_EXTRA = ("extra", "ultra", "x")
+_MODIFIERS = frozenset((*_SEMI, *_EXTRA, "super", "hyper"))
+
+
+@dataclass(frozen=True)
+class _Word:
+    """A word of the styles mapping, or a modifier (``kind`` empty) that is not in it."""
+
+    text: str
+    kind: str = ""
+    value: int = 0
+    long: str = ""
+    can_span: bool = True
+
+
+@dataclass(frozen=True)
+class _Atom:
+    """A piece of a string that no style word can start or end inside of."""
+
+    text: str
+    segment: int
+
+
+def _is_single_case(segment: str) -> bool:
+    return segment.islower() or segment.isupper()
+
+
+def _after_family_name(string: str, family_name: str) -> str | None:
+    """
+    The part of a string that is not the family name, compared without case and separators. None
+    when the family name is not there, or ends inside a word (``Font S`` in ``Font Semi Bold``).
+    """
+    family = _SEPARATORS.sub("", family_name).lower()
+    # One lowercase character for each one of the string, so that the positions are the same
+    kept = [(i, c.lower()[:1]) for i, c in enumerate(string) if not _SEPARATORS.match(c)]
+    text = "".join(c for _, c in kept)
+    start = text.find(family) if family else -1
+    while start != -1:
+        first, last = kept[start][0], kept[start + len(family) - 1][0]
+        rest = string[last + 1 :]
+        segment = _SEPARATORS.split(string[: last + 1])[-1] + _SEPARATORS.split(rest)[0]
+        if not rest[:1].islower() or _is_single_case(segment):
+            return f"{string[:first]} {rest}"
+        start = text.find(family, start + 1)
+    return None
+
 
 def _strip_family_name(string: str, family_name: str) -> str:
     """
-    Removes the family name from a string, ignoring spaces, dashes and underscores. If the family
-    name is not found, the part after the first dash is kept (``Family-Style`` strings).
+    Removes the family name from a string. If it is not found, the part after the first dash is
+    kept when the string looks like a PostScript name (``Family-Style``, without spaces).
     """
-    norm_family = _SEPARATORS.sub("", family_name).lower()
-    kept = [(i, c) for i, c in enumerate(string) if not _SEPARATORS.match(c)]
-    norm_string = "".join(c for _, c in kept).lower()
-    if norm_family:
-        start = norm_string.find(norm_family)
-        if start != -1:
-            first = kept[start][0]
-            last = kept[start + len(norm_family) - 1][0]
-            return string[:first] + " " + string[last + 1 :]
-    if "-" in string:
+    style = _after_family_name(string, family_name)
+    if style is not None:
+        return style
+    if "-" in string and not re.search(r"\s", string):
         return string.split("-", 1)[1]
     return string
 
 
-def _boundaries(segment: str) -> set[int]:
+def _vocabulary(mapping: StylesMapping) -> dict[str, _Word]:
     """
-    Positions where a style word may start or end. In mixed-case segments (``ExtraBoldItalic``)
-    words must follow the camel case; in single-case segments (``extrabolditalic``) any position
-    is allowed.
+    The words that can be recognized, by their text in lowercase without separators.
+
+    The short words can't be written as separate words, unless the mapping writes them so:
+    ``Font C N`` is not condensed.
     """
-    if segment.islower() or segment.isupper() or not any(c.isalpha() for c in segment):
-        return set(range(len(segment) + 1))
-    positions = {0, len(segment)}
-    for i in range(1, len(segment)):
-        if segment[i].isupper() or (segment[i].isdigit() and not segment[i - 1].isdigit()):
-            positions.add(i)
-    return positions
+    pairs: list[tuple[StyleWords, str, int]] = []
+    pairs.extend((words, "weight", value) for value, words in mapping.weights.items())
+    pairs.extend((words, "width", value) for value, words in mapping.widths.items())
+    pairs.append((mapping.italic, "italic", 1))
+    pairs.append((mapping.oblique, "oblique", 1))
+    pairs.extend((words, "optical", i) for i, words in enumerate(mapping.optical_sizes))
 
-
-def _vocabulary(mapping: StylesMapping) -> list[tuple[str, str, int]]:
-    """Returns the style words as (normalized word, kind, value), longest first."""
-    vocabulary: list[tuple[str, str, int]] = []
-    for value, words in mapping.weights.items():
-        vocabulary.extend((w, "weight", value) for w in words)
-    for value, words in mapping.widths.items():
-        vocabulary.extend((w, "width", value) for w in words)
-    vocabulary.extend((w, "italic", 0) for w in mapping.italic)
-    vocabulary.extend((w, "oblique", 0) for w in mapping.oblique)
-    for index, words in enumerate(mapping.optical_sizes):
-        vocabulary.extend((w, "optical", index) for w in words)
-    vocabulary = [(w.replace(" ", "").lower(), k, v) for w, k, v in vocabulary if w.strip()]
-    vocabulary.sort(key=lambda item: len(item[0]), reverse=True)
+    vocabulary: dict[str, _Word] = {}
+    for (short, long), kind, value in pairs:
+        long_text = _SEPARATORS.sub("", long).lower()
+        for word in (long, short):
+            text = _SEPARATORS.sub("", word).lower()
+            can_span = word == long or bool(_SEPARATORS.search(word.strip()))
+            if text:
+                vocabulary.setdefault(text, _Word(text, kind, value, long_text, can_span))
+    for text in _MODIFIERS:
+        vocabulary.setdefault(text, _Word(text))
     return vocabulary
 
 
-def _record(match: StyleMatch, kind: str, value: int) -> None:
-    """Records a recognized word. The first weight and width found win."""
-    if kind == "weight" and match.weight_class is None:
-        match.weight_class = value
-    elif kind == "width" and match.width_class is None:
-        match.width_class = value
-    elif kind == "italic":
-        match.italic = True
-    elif kind == "oblique":
-        match.oblique = True
-    elif kind == "optical" and match.optical is None:
-        match.optical = value
+def _split_known(text: str, vocabulary: dict[str, _Word]) -> list[str]:
+    """
+    Splits a text without separators and camel case (``extrabolditalic``) into the fewest words of
+    the vocabulary. When some of it is not a known word nothing is: ``light`` in ``highlight`` is
+    not a weight.
+    """
+    best: list[list[str] | None] = [[]]
+    for end in range(1, len(text) + 1):
+        found = [
+            [*words, text[start:end]]
+            for start, words in enumerate(best)
+            if words is not None and text[start:end] in vocabulary
+        ]
+        best.append(min(found, key=len, default=None))
+    return best[-1] or [text]
+
+
+def _atoms(string: str, vocabulary: dict[str, _Word]) -> list[_Atom]:
+    """Splits a string at the separators, the camel case, the numbers and the known words."""
+    atoms: list[_Atom] = []
+    for index, segment in enumerate(filter(None, _SEPARATORS.split(string))):
+        if _is_single_case(segment):
+            pieces = re.findall(r"\d+|\D+", segment)
+        else:
+            pieces = re.findall(r"\d+|[^\W\d_][^\d]*?(?=[A-Z\d]|$)|.", segment)
+        for piece in pieces:
+            words = _split_known(piece.lower(), vocabulary)
+            atoms.extend(_Atom(word, index) for word in words)
+    return atoms
+
+
+def _read_words(atoms: list[_Atom], vocabulary: dict[str, _Word]) -> list[tuple[_Word | None, int]]:
+    """
+    Reads the atoms from left to right, each time the longest word they make, with the segment
+    each word starts in. None is an atom that is not a known word.
+    """
+    longest = max(map(len, vocabulary))
+    words: list[tuple[_Word | None, int]] = []
+    i = 0
+    while i < len(atoms):
+        found, found_end, text = None, i + 1, ""
+        for end in range(i, len(atoms)):
+            text += atoms[end].text
+            if len(text) > longest:
+                break
+            word = vocabulary.get(text)
+            if word and (word.can_span or atoms[end].segment == atoms[i].segment):
+                found, found_end = word, end + 1
+        words.append((found, atoms[i].segment))
+        i = found_end
+    return words
+
+
+def _modified_weight(modifier: str, base: _Word, vocabulary: dict[str, _Word]) -> int | None:
+    """The weight class of a modified weight the mapping has with a synonym of the modifier."""
+    for group in (_SEMI, _EXTRA):
+        if modifier in group:
+            for synonym in group:
+                word = vocabulary.get(synonym + base.long)
+                if word and word.kind == "weight":
+                    return word.value
+    return None
 
 
 def match_style_words(string: str, mapping: StylesMapping, family_name: str = "") -> StyleMatch:
@@ -412,26 +502,58 @@ def match_style_words(string: str, mapping: StylesMapping, family_name: str = ""
     Recognizes weight, width, slope and optical size words in a string such as
     ``MyFont-ExtraBoldCondensedCaptionIt``.
 
-    Words are matched as whole words, longest first, so that short words like ``Ext`` are not
-    found inside longer ones like ``ExtraBlack``.
+    The result doesn't depend on how the words are written: ``ExtraBold``, ``Extra Bold``,
+    ``extra-bold`` and ``EXTRABOLD`` are the same word. A value is returned only when the string
+    says it without doubt, never from a part of a longer style:
+
+    - a modifier belongs to the weight or width after it. ``DemiBold`` and ``UltraLight`` are the
+      ``SemiBold`` and ``ExtraLight`` of the mapping, and a style that is not in the mapping
+      (``ExtraBlack``) has no value, instead of that of ``Black``;
+    - two different values (``Light Bold``) are no value.
     """
     vocabulary = _vocabulary(mapping)
-    match = StyleMatch()
     style = _strip_family_name(string, family_name) if family_name else string
-    for segment in filter(None, _SEPARATORS.split(style)):
-        bounds = _boundaries(segment)
-        lower = segment.lower()
-        i = 0
-        while i < len(segment):
-            for word, kind, value in vocabulary:
-                end = i + len(word)
-                if end in bounds and lower.startswith(word, i):
-                    _record(match, kind, value)
-                    i = end
-                    break
-            else:
-                i = min((b for b in bounds if b > i), default=len(segment))
-    return match
+    words = _read_words(_atoms(style, vocabulary), vocabulary)
+
+    # None is a value that the string has, but that can't be told
+    values: dict[str, set[int | None]] = {}
+    modifiers = tuple(_MODIFIERS)
+    i = 0
+    while i < len(words):
+        word, segment = words[i]
+        i += 1
+        if word is None:
+            continue
+        if word.text in _MODIFIERS and i < len(words):
+            base, base_segment = words[i]
+            if base is None:
+                # In "Ultra Compressed" Ultra is not the weight
+                continue
+            # In "Ultra ExtraCondensed" it is, since the width has its own modifier, and in
+            # "Ultra Normal" too: a normal width has no degrees
+            is_modified = base.kind == "weight" or (base.kind == "width" and base.value != 5)
+            if is_modified and not base.long.startswith(modifiers):
+                value = None
+                # "Font X Bold" may be the bold of Font X
+                if base.kind == "weight" and (word.text != "x" or segment == base_segment):
+                    value = _modified_weight(word.text, base, vocabulary)
+                values.setdefault(base.kind, set()).add(value)
+                i += 1
+                continue
+        if word.kind:
+            values.setdefault(word.kind, set()).add(word.value)
+
+    def only(kind: str) -> int | None:
+        found = values.get(kind, set())
+        return next(iter(found)) if len(found) == 1 else None
+
+    return StyleMatch(
+        weight_class=only("weight"),
+        width_class=only("width"),
+        italic="italic" in values,
+        oblique="oblique" in values,
+        optical=only("optical"),
+    )
 
 
 def recalc_row(row: FontRow, font: Font, mapping: StylesMapping, source: int) -> FontRow:
