@@ -27,8 +27,9 @@ def run(
 
     This method calculates the italic angle of the font and updates the ``post`` and ``hhea``
     tables with the new values if they differ from the current values. If the font is a
-    PostScript font, the ``CFF`` table is also updated. The method also updates the italic and
-    oblique bits in the ``OS/2`` and `head` tables.
+    PostScript font, the ``CFF`` table is also updated. When the caret slope changes, the caret
+    offset is recalculated too (as ``hhea recalc-caret-offset`` does). The method also updates the
+    italic and oblique bits in the ``OS/2`` and `head` tables.
 
     :param font: The ``Font`` to process.
     :type font: Font
@@ -99,6 +100,19 @@ def run(
             "old": hhea_run_rise,
             "new": (calculated_run, calculated_rise),
             "pass": run_rise_check,
+        }
+
+        # The caret offset goes with the slope: calculated again only when the slope changed, so
+        # that the offset chosen by the designer of a font with a correct slope is kept. The
+        # angle is the one of the ``post`` table, already fixed.
+        old_offset = font.t_hhea.caret_offset
+        new_offset = old_offset if run_rise_check else font.t_hhea.calc_caret_offset()
+        if new_offset != old_offset:
+            font.t_hhea.caret_offset = new_offset
+        result["caret_offset"] = {
+            "old": old_offset,
+            "new": new_offset,
+            "pass": new_offset == old_offset,
         }
 
         if font.is_cff:

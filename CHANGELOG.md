@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- `fix italic-angle`: when it changes the caret slope it also recalculates the caret offset, as
+  `hhea recalc-caret-offset` does. The offset kept its old value (often 0) under a new slope. A font
+  whose slope is right keeps its offset.
+
 ## 3.9.1
 
 ### Fixes
