@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Changes
+
+- `assistant commit`: the length limits of the names are those of today's applications and
+  validators.
+  - nameID 1 is shortened over 31 characters (it was 27), the most Word reads on Windows.
+  - nameID 4 is shortened over 31 characters without counting Regular, Bold and Italic at its end:
+    `Inter Condensed ExtraLight Italic` is no longer cut to `Inter Condensed ExtraLight It`.
+  - nameID 6 is shortened over 63 characters (it was 29), the limit of the OpenType specification.
+    **A font whose PostScript name was shortened gets a longer one when it is written again.**
+- `assistant commit`: a font whose PostScript name would not be valid (over 63 characters also with
+  the short words, or a family name without any character it can have) is not written, and the error
+  says why. It was written with a warning.
+- `assistant commit` and `name build-postscript-name` write letters with accents as plain letters in
+  the PostScript name: `Café` gives `Cafe-Regular` (it gave `Caf-Regular`, or a name that is not
+  valid), `Łódź` gives `Lodz-Regular`. `--cff` does the same in the names of the `CFF` table, which
+  are ASCII: with `Łódź` the font could not be saved.
+- `assistant commit` warns when the PostScript name has plain letters in place of others, when it
+  leaves out characters that it can't have (brackets, Cyrillic), and when the nameID 16 and 17 of
+  two fonts have the same first 31 characters, all that the font menu of Word shows on Windows.
+- `name set-name -n 6` and `name build-postscript-name` refuse a PostScript name that is not valid
+  (1 to 63 printable ASCII characters, without spaces and without `[](){}<>/%`), and the font is not
+  changed. `name find-replace` warns when it leaves one.
+
 ### Fixes
 
 - `fix italic-angle`: when it changes the caret slope it also recalculates the caret offset, as

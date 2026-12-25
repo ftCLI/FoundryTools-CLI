@@ -5,15 +5,29 @@ Names are assembled from their parts (family, width, optical size, weight, slope
 or removing a style word never touches the family name.
 """
 
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from foundrytools_cli.lib.assistant.fonts_data import FontRow
+from foundrytools_cli.lib.utils.ps_names import (
+    MAX_POSTSCRIPT_NAME_LENGTH,
+    ascii_changes,
+    postscript_name_dropped,
+    postscript_name_error,
+    to_ascii,
+)
 
-MAX_FAMILY_NAME_LEN = 27
+# Word on Windows reads at most 31 characters of a font name (``lfFaceName`` of ``LOGFONT``).
+MAX_FAMILY_NAME_LEN = 31
+#: The words of the four linked styles at the end of the full name don't count.
 MAX_FULL_NAME_LEN = 31
-MAX_POSTSCRIPT_NAME_LEN = 29
+MAX_POSTSCRIPT_NAME_LEN = MAX_POSTSCRIPT_NAME_LENGTH
+#: Word on Windows shows only these first characters of nameID 16 and 17 in its font menu.
+MENU_NAME_LEN = 31
+
+_LINKED_STYLE_WORDS = re.compile(r" (?:Regular|Bold Italic|Bold|Italic)$")
 
 NAME_IDS = (1, 2, 3, 4, 5, 6, 16, 17, 21, 22)
 SHORTEN_WIDTH_IDS = (1, 4, 6, 16, 17)
@@ -108,8 +122,16 @@ def format_revision(font_revision: float) -> str:
 
 
 def postscript_safe(string: str) -> str:
-    """Keeps printable ASCII characters allowed in PostScript names, dropping spaces too."""
-    return "".join(c for c in string if 33 <= ord(c) <= 126 and c not in _PS_REMOVED)
+    """
+    Writes the letters with accents as plain ones, and keeps the printable ASCII characters allowed
+    in PostScript names, dropping spaces too.
+    """
+    return "".join(c for c in to_ascii(string) if 33 <= ord(c) <= 126 and c not in _PS_REMOVED)
+
+
+def full_name_len(string: str) -> int:
+    """The length of a full name without Regular, Bold, Italic or Bold Italic at its end."""
+    return len(_LINKED_STYLE_WORDS.sub("", string))
 
 
 def _join(*parts: str) -> str:
@@ -182,20 +204,62 @@ class _Builder:
         }
 
 
-def _shorten(build: Callable[[Short], str], short: Short, max_len: int, auto_shorten: bool) -> str:
+def _shorten(
+    build: Callable[[Short], str],
+    short: Short,
+    max_len: int,
+    auto_shorten: bool,
+    length: Callable[[str], int] = len,
+) -> str:
     """
     Builds a name; if it's too long and ``auto_shorten`` is on, uses the short slope, weight,
-    optical size and width words, one at a time, until it fits.
+    optical size and width words, one at a time, until it fits. A short word that doesn't make
+    the name shorter, as ``length`` measures it, is not used: "It" counts in a full name, "Italic"
+    doesn't.
     """
     string = build(short)
     if not auto_shorten:
         return string
     for kind in AUTO_SHORTEN_ORDER:
-        if len(string) <= max_len:
+        if length(string) <= max_len:
             break
-        short = short | {kind}
-        string = build(short)
+        shorter = build(short | {kind})
+        if length(shorter) < length(string):
+            short = short | {kind}
+            string = shorter
     return string
+
+
+def _name_warnings(names: dict[int, str], postscript_words: str, o: NamingOptions) -> list[str]:
+    """
+    Warns about the names that are too long, and about the characters of the words of the
+    PostScript name that it can't have. The names excluded by the options are not checked.
+    """
+    limits: dict[int, tuple[int, Callable[[str], int]]] = {
+        1: (MAX_FAMILY_NAME_LEN, len),
+        4: (MAX_FULL_NAME_LEN, full_name_len),
+        6: (MAX_POSTSCRIPT_NAME_LEN, len),
+    }
+    warnings = []
+    for name_id, (max_len, length) in limits.items():
+        value = names[name_id]
+        if name_id not in o.exclude_name_ids and length(value) > max_len:
+            warnings.append(
+                f"nameID {name_id} is {length(value)} characters long (maximum {max_len}): {value}"
+            )
+    if 6 in o.exclude_name_ids:
+        return warnings
+    changes = ascii_changes(postscript_words)
+    if changes:
+        changed = ", ".join(f"{char} as {plain}" for char, plain in changes)
+        warnings.append(f"nameID 6 has only plain letters ({changed}): {names[6]}")
+    dropped = postscript_name_dropped(to_ascii(postscript_words))
+    if dropped:
+        warnings.append(
+            "nameID 6 leaves out the characters a PostScript name can't have "
+            f"({' '.join(dropped)}): {names[6]}"
+        )
+    return warnings
 
 
 def build_names(  # pylint: disable=too-many-locals
@@ -211,7 +275,6 @@ def build_names(  # pylint: disable=too-many-locals
     """
     b = _Builder(row, options)
     o = options
-    warnings: list[str] = []
     none: Short = frozenset()
 
     # Style flags. The bold flag is set only for the bold member of linked styles.
@@ -240,7 +303,7 @@ def build_names(  # pylint: disable=too-many-locals
     def full_name(short: Short) -> str:
         return _join(b.ot_family(short), b.ot_subfamily(short))
 
-    name_4 = _shorten(full_name, o.short_words(4), MAX_FULL_NAME_LEN, o.auto_shorten)
+    name_4 = _shorten(full_name, o.short_words(4), MAX_FULL_NAME_LEN, o.auto_shorten, full_name_len)
 
     # nameID 6: PostScript name.
     def ps_name(short: Short) -> str:
@@ -250,15 +313,7 @@ def build_names(  # pylint: disable=too-many-locals
 
     name_6 = _shorten(ps_name, o.short_words(6), MAX_POSTSCRIPT_NAME_LEN, o.auto_shorten)
 
-    for name_id, value, max_len in (
-        (1, name_1, MAX_FAMILY_NAME_LEN),
-        (4, name_4, MAX_FULL_NAME_LEN),
-        (6, name_6, MAX_POSTSCRIPT_NAME_LEN),
-    ):
-        if name_id not in o.exclude_name_ids and len(value) > max_len:
-            warnings.append(
-                f"nameID {name_id} is {len(value)} characters long (maximum {max_len}): {value}"
-            )
+    warnings = _name_warnings({1: name_1, 4: name_4, 6: name_6}, full_name(o.short_words(6)), o)
 
     # Excluded names keep the values already in the font.
     if 4 in o.exclude_name_ids:
@@ -303,13 +358,57 @@ def build_names(  # pylint: disable=too-many-locals
         weight_class=row.us_weight_class,
         width_class=row.us_width_class,
         cff_font_name=name_6,
-        cff_full_name=name_4,
-        cff_family_name=b.ot_family(none),
-        cff_weight=row.weight,
+        cff_full_name=to_ascii(name_4),
+        cff_family_name=to_ascii(b.ot_family(none)),
+        cff_weight=to_ascii(row.weight),
         cff_version=revision,
         wws_consistent=wws_consistent,
         warnings=warnings,
     )
+
+
+def built_postscript_name_error(names: dict[int, str]) -> str | None:
+    """
+    Says why the PostScript name (nameID 6) built by :func:`build_names` can't be written:
+    it isn't valid, or no character of the family name can be in it.
+
+    :param names: The names, by name ID.
+    :return: The reason, or ``None`` when it's valid or not among the names.
+    """
+    if 6 not in names:
+        return None
+    if not names[6] or names[6].startswith("-"):
+        return "nameID 6: a PostScript name can't have any of the characters of the family name"
+    error = postscript_name_error(names[6])
+    return f"nameID 6: {error}" if error else None
+
+
+def find_similar_names(rows: Iterable[FontRow], options: NamingOptions) -> list[str]:
+    """
+    Finds rows whose typographic family and subfamily (nameID 16 and 17) differ only after the
+    first 31 characters: the font menu of Word on Windows shows them with the same name. Fonts
+    whose nameID 16 and 17 are the same as nameID 1 and 2 don't have them, and are left out.
+
+    :param rows: The rows to check, usually the selected ones.
+    :param options: The naming options.
+    :return: One message per group of names, listing the files involved.
+    """
+    by_start: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+    info = FontInfo(font_revision=1.0)
+    for row in rows:
+        names = build_names(row, info, options).names
+        if 16 not in names or 17 not in names:
+            continue
+        if (names[16], names[17]) == (names.get(1), names.get(2)):
+            continue
+        name = f"{names[16]} {names[17]}"
+        by_start[name[:MENU_NAME_LEN]][name].append(row.file_name)
+    return [
+        f"Same first {MENU_NAME_LEN} characters of nameID 16 and 17 '{start}' for: "
+        f"{', '.join(file for files in group.values() for file in files)}"
+        for start, group in by_start.items()
+        if len(group) > 1
+    ]
 
 
 def find_name_collisions(rows: Iterable[FontRow], options: NamingOptions) -> list[str]:
