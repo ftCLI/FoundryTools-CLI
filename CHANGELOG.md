@@ -19,8 +19,8 @@
   valid), `Łódź` gives `Lodz-Regular`. `--cff` does the same in the names of the `CFF` table, which
   are ASCII: with `Łódź` the font could not be saved.
 - `assistant commit` warns when the PostScript name has plain letters in place of others, when it
-  leaves out characters that it can't have (brackets, Cyrillic), and when the nameID 16 and 17 of two fonts have
-  the same first 31 characters, all that the font menu of Word shows on Windows.
+  leaves out characters that it can't have (brackets, Cyrillic), and when the nameID 16 and 17 of
+  two fonts have the same first 31 characters, all that the font menu of Word shows on Windows.
 - `name set-name -n 6` and `name build-postscript-name` refuse a PostScript name that is not valid
   (1 to 63 printable ASCII characters, without spaces and without `[](){}<>/%`), and the font is not
   changed. `name find-replace` warns when it leaves one.
