@@ -11,6 +11,7 @@ from foundrytools_cli.lib.assistant.naming import (
     build_names,
     built_postscript_name_error,
 )
+from foundrytools_cli.lib.utils.ps_names import cff_string_error
 
 WINDOWS_ENGLISH = (3, 1, 0x409)
 CFF_NAME_ATTRS = ("FullName", "FamilyName", "Weight", "version")
@@ -68,6 +69,19 @@ def _cff_names(font: Font) -> tuple:
     )
 
 
+def _cff_names_error(name_set: NameSet) -> str | None:
+    """Says why the CFF names can't be written: they are ASCII, or the font can't be saved."""
+    for attr, value in (
+        ("FullName", name_set.cff_full_name),
+        ("FamilyName", name_set.cff_family_name),
+        ("Weight", name_set.cff_weight),
+    ):
+        error = cff_string_error(value) if value else None
+        if error:
+            return f"CFF {attr}: {error}"
+    return None
+
+
 def _set_cff_names(font: Font, name_set: NameSet) -> bool:
     before = _cff_names(font)
     font.t_cff_.table.cff.fontNames = [name_set.cff_font_name]
@@ -94,10 +108,13 @@ def run(font: Font, row: FontRow, options: NamingOptions) -> tuple[bool, NameSet
     :param row: The row of the fonts data.
     :param options: The naming options.
     :return: Whether the font was modified, and the values that were built.
-    :raises ValueError: If the PostScript name is not valid. The font is not changed.
+    :raises ValueError: If the PostScript name, or a name for the CFF table, is not valid. The font
+        is not changed.
     """
     name_set = build_names(row, get_font_info(font), options)
     error = built_postscript_name_error(name_set.names)
+    if error is None and options.cff and font.is_cff:
+        error = _cff_names_error(name_set)
     if error:
         raise ValueError(error)
 

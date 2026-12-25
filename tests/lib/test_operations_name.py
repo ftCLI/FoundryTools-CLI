@@ -11,6 +11,7 @@ from foundrytools_cli.__main__ import cli
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.operations import OperationError, Param, all_operations, get_operation
 from foundrytools_cli.lib.operations.recipe import Recipe
+from foundrytools_cli.lib.utils.ps_names import to_ascii
 
 NAME_IDS = [
     "name.build-full-name",
@@ -121,7 +122,7 @@ def test_set_name_refuses_an_invalid_postscript_name(fonts_dir: Path, name: str)
         assert get_operation("name.set-name")(font, name_id=6, name_string="Good-Name").modified
 
 
-@pytest.mark.parametrize("family", ["Café", "A (b)", "A" * 60])
+@pytest.mark.parametrize("family", ["Жук", "A (b)", "A" * 60])
 def test_build_postscript_name_refuses_an_invalid_one(fonts_dir: Path, family: str) -> None:
     with Font(fonts_dir / "IBMPlexSans-Regular.ttf") as font:
         font.t_name.set_name(name_id=16, name_string=family)
@@ -129,6 +130,26 @@ def test_build_postscript_name_refuses_an_invalid_one(fonts_dir: Path, family: s
         with pytest.raises(ValueError, match="PostScript name has 1 to 63"):
             get_operation("name.build-postscript-name")(font)
         assert font.t_name.get_debug_name(6) == before
+
+
+def test_build_postscript_name_writes_plain_letters(fonts_dir: Path) -> None:
+    with Font(fonts_dir / "IBMPlexSans-Regular.ttf") as font:
+        font.t_name.set_name(name_id=16, name_string="Café Straße")
+        assert get_operation("name.build-postscript-name")(font).modified
+        assert font.t_name.get_debug_name(6) == "CafeStrasse-Regular"
+
+
+@pytest.mark.parametrize(
+    ("value", "plain"),
+    [
+        ("Café Ünø ñç", "Cafe Uno nc"),
+        ("Cafe\u0301", "Cafe"),
+        ("Łódź Straße Æsir ǿ", "Lodz Strasse AEsir o"),
+        ("Ж Ω", "Ж Ω"),
+    ],
+)
+def test_to_ascii(value: str, plain: str) -> None:
+    assert to_ascii(value) == plain
 
 
 def test_find_replace_warns_on_an_invalid_postscript_name(fonts_dir: Path) -> None:

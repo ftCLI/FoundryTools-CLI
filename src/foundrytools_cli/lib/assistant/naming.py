@@ -13,8 +13,10 @@ from dataclasses import dataclass, field
 from foundrytools_cli.lib.assistant.fonts_data import FontRow
 from foundrytools_cli.lib.utils.ps_names import (
     MAX_POSTSCRIPT_NAME_LENGTH,
+    ascii_changes,
     postscript_name_dropped,
     postscript_name_error,
+    to_ascii,
 )
 
 # Word on Windows reads at most 31 characters of a font name (``lfFaceName`` of ``LOGFONT``).
@@ -120,8 +122,11 @@ def format_revision(font_revision: float) -> str:
 
 
 def postscript_safe(string: str) -> str:
-    """Keeps printable ASCII characters allowed in PostScript names, dropping spaces too."""
-    return "".join(c for c in string if 33 <= ord(c) <= 126 and c not in _PS_REMOVED)
+    """
+    Writes the letters with accents as plain ones, and keeps the printable ASCII characters allowed
+    in PostScript names, dropping spaces too.
+    """
+    return "".join(c for c in to_ascii(string) if 33 <= ord(c) <= 126 and c not in _PS_REMOVED)
 
 
 def full_name_len(string: str) -> int:
@@ -242,8 +247,14 @@ def _name_warnings(names: dict[int, str], postscript_words: str, o: NamingOption
             warnings.append(
                 f"nameID {name_id} is {length(value)} characters long (maximum {max_len}): {value}"
             )
-    dropped = postscript_name_dropped(postscript_words)
-    if dropped and 6 not in o.exclude_name_ids:
+    if 6 in o.exclude_name_ids:
+        return warnings
+    changes = ascii_changes(postscript_words)
+    if changes:
+        changed = ", ".join(f"{char} as {plain}" for char, plain in changes)
+        warnings.append(f"nameID 6 has only plain letters ({changed}): {names[6]}")
+    dropped = postscript_name_dropped(to_ascii(postscript_words))
+    if dropped:
         warnings.append(
             "nameID 6 leaves out the characters a PostScript name can't have "
             f"({' '.join(dropped)}): {names[6]}"
@@ -347,9 +358,9 @@ def build_names(  # pylint: disable=too-many-locals
         weight_class=row.us_weight_class,
         width_class=row.us_width_class,
         cff_font_name=name_6,
-        cff_full_name=name_4,
-        cff_family_name=b.ot_family(none),
-        cff_weight=row.weight,
+        cff_full_name=to_ascii(name_4),
+        cff_family_name=to_ascii(b.ot_family(none)),
+        cff_weight=to_ascii(row.weight),
         cff_version=revision,
         wws_consistent=wws_consistent,
         warnings=warnings,

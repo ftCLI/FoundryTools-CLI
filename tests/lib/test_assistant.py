@@ -307,8 +307,9 @@ def test_postscript_name_over_63_characters() -> None:
 
 def test_postscript_name_characters() -> None:
     names = build_names(make_row(family="Café (Text) No. 1é"), INFO, NamingOptions())
-    assert names.names[6] == "CafTextNo1-Regular"
-    assert [w for w in names.warnings if "leaves out" in w and "(é ( ))" in w]
+    assert names.names[6] == "CafeTextNo1e-Regular"
+    assert any("plain letters (é as e)" in w for w in names.warnings)
+    assert any("leaves out" in w and "(( ))" in w for w in names.warnings)
     # Spaces and separators are left out without a warning, and an excluded name has none.
     assert build_names(make_row(family="A-B: C"), INFO, NamingOptions()).warnings == []
     options = NamingOptions(exclude_name_ids={6})
@@ -316,6 +317,22 @@ def test_postscript_name_characters() -> None:
     # Nothing of the family name is left.
     names = build_names(make_row(family="Ж"), INFO, NamingOptions())
     assert "family name" in str(built_postscript_name_error(names.names))
+
+
+def test_cff_names_have_plain_letters(fonts_dir: Path, tmp_path: Path) -> None:
+    with Font(fonts_dir / "IBMPlexSans-Regular.otf") as font:
+        row = row_from_font(font, MAPPING, fonts_dir)
+        row.family_name = "Łódź"
+        assistant_commit.run(font, row, NamingOptions(cff=True))
+        font.save(tmp_path / "font.otf")
+    with Font(tmp_path / "font.otf") as font:
+        assert font.t_name.get_debug_name(6) == "Lodz-Regular"
+        assert font.t_name.table.getName(4, 3, 1, 0x409).toUnicode() == "Łódź Regular"
+        assert font.t_cff_.top_dict.FullName == "Lodz Regular"
+        assert font.t_cff_.top_dict.FamilyName == "Lodz"
+        row.family_name = "Ж Sans"
+        with pytest.raises(ValueError, match="CFF FullName.*Ж"):
+            assistant_commit.run(font, row, NamingOptions(cff=True))
 
 
 def test_similar_names() -> None:
@@ -337,9 +354,9 @@ def test_explicit_shortenings() -> None:
 
 
 def test_postscript_name_is_valid() -> None:
-    assert postscript_safe("Café (Text) [x]/%") == "CafTextx"
+    assert postscript_safe("Café (Text) [x]/%") == "CafeTextx"
     row = make_row(family="Café Grotesk")
-    assert build_names(row, INFO, NamingOptions()).names[6] == "CafGrotesk-Regular"
+    assert build_names(row, INFO, NamingOptions()).names[6] == "CafeGrotesk-Regular"
 
 
 def test_unique_id_and_version() -> None:

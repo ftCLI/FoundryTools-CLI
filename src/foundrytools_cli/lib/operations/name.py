@@ -359,8 +359,9 @@ def _build_postscript_name(font: Font, platform_id: int | None) -> OperationResu
     """
     Builds the NameID 6 (PostScript Name). In CFF fonts, the CFF ``FontName`` gets the same value.
 
-    The font is not changed when the family and style names don't make a valid PostScript name: 1
-    to 63 printable ASCII characters, without ``[](){}<>/%``.
+    Letters with accents are written as plain ones (``é`` as ``e``). The font is not changed when
+    the family and style names don't make a valid PostScript name: 1 to 63 printable ASCII
+    characters, without ``[](){}<>/%``.
     """
     font.t_name.build_postscript_name(platform_id=platform_id)
     # fontbakery requires the CFF FontName to match the PostScript name.

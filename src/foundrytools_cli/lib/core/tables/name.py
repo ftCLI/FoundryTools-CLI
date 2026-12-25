@@ -12,7 +12,7 @@ from fontTools.ttLib.tables._n_a_m_e import (
 
 from foundrytools_cli.lib.constants import T_HEAD, T_NAME, T_OS_2, NameIds
 from foundrytools_cli.lib.core.tables.default import DefaultTbl, limit_changes
-from foundrytools_cli.lib.utils.ps_names import postscript_name_error
+from foundrytools_cli.lib.utils.ps_names import postscript_name_error, to_ascii
 
 
 def _encoded(record: NameRecord) -> bytes:
@@ -467,7 +467,8 @@ class NameTable(DefaultTbl):
 
     def build_postscript_name(self, platform_id: int | None = None) -> None:
         """
-        Build the NameID 6 (PostScript Name) record based on the PostScript name.
+        Build the NameID 6 (PostScript Name) record from the family and subfamily names. Letters
+        with accents are written as plain ones.
 
         :param platform_id: The platform ID of the name record. Defaults to None. If None, the
             NameRecord is added to the Windows platform, and to the Macintosh platform only if
@@ -479,7 +480,8 @@ class NameTable(DefaultTbl):
 
         family_name = self.get_best_family_name()
         subfamily_name = self.get_best_subfamily_name()
-        postscript_name = f"{family_name}-{subfamily_name}".replace(" ", "").replace(".", "_")
+        postscript_name = to_ascii(f"{family_name}-{subfamily_name}")
+        postscript_name = postscript_name.replace(" ", "").replace(".", "_")
         error = postscript_name_error(postscript_name)
         if error:
             raise ValueError(error)

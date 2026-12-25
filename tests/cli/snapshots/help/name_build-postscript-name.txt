@@ -2,8 +2,9 @@ Usage: cli name build-postscript-name [OPTIONS] INPUT_PATH
 
   Builds the NameID 6 (PostScript Name). In CFF fonts, the CFF ``FontName`` gets the same value.
 
-  The font is not changed when the family and style names don't make a valid PostScript name: 1 to
-  63 printable ASCII characters, without ``[](){}<>/%``.
+  Letters with accents are written as plain ones (``é`` as ``e``). The font is not changed when the
+  family and style names don't make a valid PostScript name: 1 to 63 printable ASCII characters,
+  without ``[](){}<>/%``.
 
 Options:
   -p, --platform-id [1|3]         Specify the platform ID to build the PostScript Name for. By
