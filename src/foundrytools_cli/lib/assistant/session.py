@@ -31,6 +31,7 @@ from foundrytools_cli.lib.assistant.naming import (
     NamingOptions,
     build_names,
     find_name_collisions,
+    find_similar_names,
 )
 from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping
 from foundrytools_cli.lib.core.font import Font
@@ -261,6 +262,15 @@ class AssistantProject:
         any.
         """
         return find_name_collisions((r for r in rows if r.selected), options)
+
+    @staticmethod
+    def find_similar_names(rows: Iterable[FontRow], options: NamingOptions) -> list[str]:
+        """
+        Return the selected rows whose nameID 16 and 17 have the same first 31 characters, all
+        that the font menu of Word on Windows shows: one message per group. They don't keep
+        ``commit`` from writing.
+        """
+        return find_similar_names((r for r in rows if r.selected), options)
 
     def preview(self, row: FontRow, options: NamingOptions) -> NameSet:
         """

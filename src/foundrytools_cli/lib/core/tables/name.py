@@ -12,6 +12,7 @@ from fontTools.ttLib.tables._n_a_m_e import (
 
 from foundrytools_cli.lib.constants import T_HEAD, T_NAME, T_OS_2, NameIds
 from foundrytools_cli.lib.core.tables.default import DefaultTbl, limit_changes
+from foundrytools_cli.lib.utils.ps_names import postscript_name_error
 
 
 def _encoded(record: NameRecord) -> bytes:
@@ -473,11 +474,15 @@ class NameTable(DefaultTbl):
             the font already has Macintosh NameRecords. If 1, the NameRecord is added to the
             Macintosh platform. If 3, the NameRecord is added to the Windows platform.
         :type platform_id: Optional[int]
+        :raises ValueError: If the family and subfamily names don't make a valid PostScript name.
         """
 
         family_name = self.get_best_family_name()
         subfamily_name = self.get_best_subfamily_name()
         postscript_name = f"{family_name}-{subfamily_name}".replace(" ", "").replace(".", "_")
+        error = postscript_name_error(postscript_name)
+        if error:
+            raise ValueError(error)
 
         self.set_name(
             name_id=NameIds.POSTSCRIPT_NAME, name_string=postscript_name, platform_id=platform_id

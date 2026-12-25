@@ -29,6 +29,8 @@ from foundrytools_cli.lib.assistant.naming import (
     FontInfo,
     NamingOptions,
     build_names,
+    built_postscript_name_error,
+    find_similar_names,
     postscript_safe,
 )
 from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping
@@ -265,12 +267,65 @@ def test_oblique_not_italic() -> None:
 def test_auto_shorten() -> None:
     row = make_row(family="A Very Long Family", weight=800, width=2, italic=True)
     names = build_names(row, INFO, NamingOptions())
-    assert len(names.names[1]) <= 27
-    assert len(names.names[4]) <= 31
-    assert len(names.names[6]) <= 29
-    names = build_names(row, INFO, NamingOptions(auto_shorten=False))
+    assert names.names[1] == "A Very Long Family XCn XBd"
+    assert names.names[4] == "A Very Long Family XCn XBd Italic"
+    # A PostScript name can have 63 characters.
     assert names.names[6] == "AVeryLongFamilyExtraCondensed-ExtraBoldItalic"
-    assert any("nameID 6" in w for w in names.warnings)
+    assert names.warnings == []
+    names = build_names(row, INFO, NamingOptions(auto_shorten=False))
+    assert names.names[1] == "A Very Long Family ExtraCondensed ExtraBold"
+    assert [w.split(" is ")[0] for w in names.warnings] == ["nameID 1", "nameID 4"]
+
+
+@pytest.mark.parametrize(
+    ("family", "weight", "expected"),
+    [
+        # 27 to 31 characters fit in nameID 1; Italic doesn't count in nameID 4.
+        ("Inter", 275, ("Inter Condensed ExtraLight", "Inter Condensed ExtraLight Italic")),
+        ("IBM Plex Sans", 500, ("IBM Plex Sans Condensed Medium",) * 2),
+        # The short slope would make nameID 4 longer, as it counts: only the weight is shortened.
+        ("IBM Plex Sans", 275, ("IBM Plex Sans Condensed XLt",) * 2),
+    ],
+)
+def test_length_limits(family: str, weight: int, expected: tuple[str, str]) -> None:
+    names = build_names(
+        make_row(family=family, weight=weight, width=3, italic=True), INFO, NamingOptions()
+    )
+    assert names.names[1] == expected[0]
+    assert names.names[4] == f"{expected[1].removesuffix(' Italic')} Italic"
+    assert names.warnings == []
+
+
+def test_postscript_name_over_63_characters() -> None:
+    names = build_names(make_row(family="A" * 55, weight=275), INFO, NamingOptions())
+    assert names.names[6] == "A" * 55 + "-XLt"
+    assert built_postscript_name_error(names.names) is None
+    names = build_names(make_row(family="A" * 62, weight=275), INFO, NamingOptions())
+    assert any("nameID 6 is 66 characters" in w for w in names.warnings)
+    assert "1 to 63" in str(built_postscript_name_error(names.names))
+
+
+def test_postscript_name_characters() -> None:
+    names = build_names(make_row(family="Café (Text) No. 1é"), INFO, NamingOptions())
+    assert names.names[6] == "CafTextNo1-Regular"
+    assert [w for w in names.warnings if "leaves out" in w and "(é ( ))" in w]
+    # Spaces and separators are left out without a warning, and an excluded name has none.
+    assert build_names(make_row(family="A-B: C"), INFO, NamingOptions()).warnings == []
+    options = NamingOptions(exclude_name_ids={6})
+    assert build_names(make_row(family="Café"), INFO, options).warnings == []
+    # Nothing of the family name is left.
+    names = build_names(make_row(family="Ж"), INFO, NamingOptions())
+    assert "family name" in str(built_postscript_name_error(names.names))
+
+
+def test_similar_names() -> None:
+    rows = [make_row(family="IBM Plex Sans", weight=w, width=2) for w in (800, 275, 400, 700)]
+    for i, row in enumerate(rows):
+        row.file_name = f"{i}.ttf"
+    # "IBM Plex Sans ExtraCondensed Ex", then "traBold" and "traLight".
+    (message,) = find_similar_names(rows, NamingOptions())
+    assert "'IBM Plex Sans ExtraCondensed Ex'" in message and "0.ttf, 1.ttf" in message
+    assert find_similar_names(rows, NamingOptions(shorten_width={16})) == []
 
 
 def test_explicit_shortenings() -> None:
@@ -453,6 +508,15 @@ def test_recalc_family_and_unknown_style(
 
 
 # Commit -----------------------------------------------------------------------------------------
+
+
+def test_commit_refuses_an_invalid_postscript_name(fonts_dir: Path) -> None:
+    with Font(fonts_dir / "IBMPlexSans-Regular.ttf") as font:
+        row = row_from_font(font, MAPPING, fonts_dir)
+        row.family_name = "A" * 70
+        with pytest.raises(ValueError, match="1 to 63"):
+            assistant_commit.run(font, row, NamingOptions())
+        assert not font.t_name.is_modified and not font.t_os_2.is_modified
 
 
 @pytest.mark.parametrize("fixture", ["ttf_path", "otf_path"])

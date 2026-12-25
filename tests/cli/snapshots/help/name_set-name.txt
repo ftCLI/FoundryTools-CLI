@@ -2,6 +2,9 @@ Usage: cli name set-name [OPTIONS] INPUT_PATH
 
   Set the string of the specified NameRecord in the ``name`` table.
 
+  The PostScript name (name ID 6) must have 1 to 63 printable ASCII characters, without spaces and
+  without ``[](){}<>/%``.
+
 Options:
   -s, --string TEXT               The string to set in the NameRecord  [required]
   -n, --name-id INTEGER RANGE     The name ID of the NameRecord to set  [x>=0; required]

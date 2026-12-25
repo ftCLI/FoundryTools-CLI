@@ -110,3 +110,31 @@ def test_recipe_with_name_steps(fonts_dir: Path, tmp_path: Path) -> None:
         assert font["name"].getName(13, 3, 1, 0x409) is None
         assert font["name"].getName(14, 3, 1, 0x409) is None
         assert font["name"].getDebugName(4).startswith("Recipe Sans")
+
+
+@pytest.mark.parametrize("name", ["Has Space", "Café-Regular", "A(b)-Regular", "A" * 64, ""])
+def test_set_name_refuses_an_invalid_postscript_name(fonts_dir: Path, name: str) -> None:
+    with Font(fonts_dir / "IBMPlexSans-Regular.ttf") as font:
+        with pytest.raises(ValueError, match="PostScript name has 1 to 63"):
+            get_operation("name.set-name")(font, name_id=6, name_string=name)
+        assert not font.t_name.is_modified
+        assert get_operation("name.set-name")(font, name_id=6, name_string="Good-Name").modified
+
+
+@pytest.mark.parametrize("family", ["Café", "A (b)", "A" * 60])
+def test_build_postscript_name_refuses_an_invalid_one(fonts_dir: Path, family: str) -> None:
+    with Font(fonts_dir / "IBMPlexSans-Regular.ttf") as font:
+        font.t_name.set_name(name_id=16, name_string=family)
+        before = font.t_name.get_debug_name(6)
+        with pytest.raises(ValueError, match="PostScript name has 1 to 63"):
+            get_operation("name.build-postscript-name")(font)
+        assert font.t_name.get_debug_name(6) == before
+
+
+def test_find_replace_warns_on_an_invalid_postscript_name(fonts_dir: Path) -> None:
+    for skip, warned in (((), True), ((6,), False)):
+        with Font(fonts_dir / "IBMPlexSans-Regular.ttf") as font:
+            result = get_operation("name.find-replace")(
+                font, old_string="Plex", new_string="Plex New", skip_name_ids=skip
+            )
+            assert any("PostScript name has" in str(m) for m in result.messages) is warned

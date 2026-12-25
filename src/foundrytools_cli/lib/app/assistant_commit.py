@@ -4,7 +4,13 @@ from fontTools.misc.timeTools import timestampToString
 
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.assistant.fonts_data import FontRow
-from foundrytools_cli.lib.assistant.naming import FontInfo, NameSet, NamingOptions, build_names
+from foundrytools_cli.lib.assistant.naming import (
+    FontInfo,
+    NameSet,
+    NamingOptions,
+    build_names,
+    built_postscript_name_error,
+)
 
 WINDOWS_ENGLISH = (3, 1, 0x409)
 CFF_NAME_ATTRS = ("FullName", "FamilyName", "Weight", "version")
@@ -88,8 +94,12 @@ def run(font: Font, row: FontRow, options: NamingOptions) -> tuple[bool, NameSet
     :param row: The row of the fonts data.
     :param options: The naming options.
     :return: Whether the font was modified, and the values that were built.
+    :raises ValueError: If the PostScript name is not valid. The font is not changed.
     """
     name_set = build_names(row, get_font_info(font), options)
+    error = built_postscript_name_error(name_set.names)
+    if error:
+        raise ValueError(error)
 
     _set_flags(font, name_set)
     font.t_os_2.weight_class = name_set.weight_class

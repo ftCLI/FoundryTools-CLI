@@ -1,7 +1,9 @@
 """The operations of the ``ftcli name`` commands."""
 
+from foundrytools_cli.lib.constants import NameIds
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationResult, Param, register
+from foundrytools_cli.lib.utils.ps_names import postscript_name_error
 
 # The description of each operation is the docstring of the function that runs it.
 
@@ -246,6 +248,13 @@ def _del_unused_names(font: Font) -> OperationResult:
     return _changed(font)
 
 
+def _invalid_postscript_names(font: Font) -> set[str]:
+    names = {
+        str(r.toUnicode()) for r in font.t_name.table.names if r.nameID == NameIds.POSTSCRIPT_NAME
+    }
+    return {name for name in names if postscript_name_error(name)}
+
+
 def _find_replace(  # noqa: PLR0913
     font: Font,
     old_string: str,
@@ -257,6 +266,7 @@ def _find_replace(  # noqa: PLR0913
     """
     Find and replace text in the specified NameRecords.
     """
+    invalid_before = _invalid_postscript_names(font)
     font.t_name.find_replace(
         old_string=old_string,
         new_string=new_string,
@@ -265,6 +275,12 @@ def _find_replace(  # noqa: PLR0913
         platform_id=platform_id,
     )
     result = _changed(font)
+    if result.modified:
+        for name in _invalid_postscript_names(font) - invalid_before:
+            result.warning(
+                f"{postscript_name_error(name)}. Use '-x 6' to leave name ID 6 out, then set it "
+                "with 'ftcli name set-name -n 6'"
+            )
     mismatch = font.postscript_name_mismatch() if result.modified else None
     if mismatch is not None:
         result.warning(
@@ -283,7 +299,13 @@ def _set_name(
 ) -> OperationResult:
     """
     Set the string of the specified NameRecord in the ``name`` table.
+
+    The PostScript name (name ID 6) must have 1 to 63 printable ASCII characters, without spaces
+    and without ``[](){}<>/%``.
     """
+    error = postscript_name_error(name_string) if name_id == NameIds.POSTSCRIPT_NAME else None
+    if error:
+        raise ValueError(error)
     font.t_name.set_name(
         name_id=name_id,
         name_string=name_string,
@@ -336,6 +358,9 @@ def _build_version_string(font: Font, platform_id: int | None) -> OperationResul
 def _build_postscript_name(font: Font, platform_id: int | None) -> OperationResult:
     """
     Builds the NameID 6 (PostScript Name). In CFF fonts, the CFF ``FontName`` gets the same value.
+
+    The font is not changed when the family and style names don't make a valid PostScript name: 1
+    to 63 printable ASCII characters, without ``[](){}<>/%``.
     """
     font.t_name.build_postscript_name(platform_id=platform_id)
     # fontbakery requires the CFF FontName to match the PostScript name.

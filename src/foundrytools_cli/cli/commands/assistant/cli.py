@@ -143,6 +143,9 @@ def _load_rows(project: AssistantProject, options: NamingOptions) -> dict[Path, 
         )
         return None
 
+    for similar in project.find_similar_names(rows, options):
+        logger.warning(f"{similar}. The font menu of Word on Windows can't tell them apart")
+
     rows_by_file = project.rows_by_file(rows)
     for file, row in rows_by_file.items():
         if not file.exists():
@@ -334,8 +337,9 @@ def _merge_saved_options(project: AssistantProject, options: NamingOptions) -> b
     default=True,
     show_default=True,
     help="""
-    When nameID 1, 4 or 6 are longer than 27, 31 and 29 characters, use the short slope, weight
-    and width words until they fit.
+    When nameID 1, 4 or 6 are longer than 31, 31 and 63 characters, use the short slope, weight,
+    optical size and width words until they fit. Regular, Bold and Italic at the end of nameID 4
+    don't count.
     """,
 )
 @click.option(
