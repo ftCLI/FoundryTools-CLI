@@ -161,6 +161,28 @@ def test_merge_features_with_ui_name(tmp_path: Path) -> None:
     assert saved["name"].getDebugName(name_id) == "True Small Caps"
 
 
+def test_ui_name_ignores_the_name_ids_that_are_not_valid(tmp_path: Path) -> None:
+    # Font Squirrel adds a name with the ID 55555: a new name can't get the ID after it.
+    font = _font(tmp_path)
+    expected = font.t_name.add_ui_name("First")
+    font.t_name.table.removeNames(nameID=expected)
+    for name_id in (200, 55555):
+        font.t_name.table.setName("Font Squirrel", name_id, 3, 1, 0x409)
+
+    assert font.t_name.add_ui_name("True Small Caps") == expected
+    assert _reload(font)["name"].getDebugName(55555) == "Font Squirrel"
+
+
+def test_ui_name_takes_a_free_id_when_the_last_one_is_taken(tmp_path: Path) -> None:
+    font = _font(tmp_path)
+    table = font.t_name.table
+    table.names = [name for name in table.names if name.nameID < 256]
+    for name_id in (256, 258, 32767):
+        table.setName("Taken", name_id, 3, 1, 0x409)
+
+    assert font.t_name.add_ui_name("True Small Caps") == 257
+
+
 def test_merge_features_errors(tmp_path: Path) -> None:
     font = _font(tmp_path)
     assert not font.t_gsub.merge_features(["xxxx"], "ss20")

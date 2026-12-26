@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- `gsub rename-feature --ui-name`: it failed ("nameID must be less than 32768") on fonts with a name
+  ID above 32767, such as the 55555 that Font Squirrel adds. The new name now gets the ID after the
+  highest valid one.
+
 ## 3.11.0
 
 ### Changes
