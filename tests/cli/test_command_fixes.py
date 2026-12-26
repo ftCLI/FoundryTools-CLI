@@ -276,3 +276,42 @@ def test_save_error_is_logged_and_fails(
     assert result.exit_code == 1
     assert any("disk full" in message for message in log)
     assert not any("File saved" in message for message in log)
+
+
+def test_gsub_freeze_features_makes_new_files(
+    fonts_dir: Path, tmp_path: Path, log: list[str]
+) -> None:
+    folder = tmp_path / "fonts"
+    folder.mkdir()
+    # The Italic has no small caps.
+    names = ("SourceSans3-Regular.otf", "SourceSans3-It.otf")
+    before = {n: Path(shutil.copy(fonts_dir / n, folder / n)).read_bytes() for n in names}
+    args = ("gsub", "freeze-features", folder, "-f", "smcp", "--suffix", "SC")
+    assert _invoke(*args, "--dry-run").exit_code == 0
+    assert len(list(folder.iterdir())) == 2
+    result = _invoke(*args)
+    assert result.exit_code == 0, result.output
+    assert {p.name for p in folder.iterdir()} == {*names, "SourceSans3SC-Regular.otf"}
+    assert {n: (folder / n).read_bytes() for n in names} == before
+    assert any("Feature not found: smcp" in line for line in log)
+    assert any("Reserved Font Name" in line for line in log)
+
+
+def test_gsub_remove_features_completes_the_family(
+    fonts_dir: Path, tmp_path: Path, log: list[str]
+) -> None:
+    folder = tmp_path / "fonts"
+    folder.mkdir()
+    names = ("SourceSans3-Regular.otf", "SourceSans3-It.otf")
+    before = {n: Path(shutil.copy(fonts_dir / n, folder / n)).read_bytes() for n in names}
+    args = ("gsub", "remove-features", folder, "-f", "smcp")
+    # No place for the copies: the folder of the fonts would be the one of the originals.
+    assert _invoke(*args).exit_code == 2
+    assert _invoke(*args, "-out", folder).exit_code == 1
+    assert any("is the original font" in line for line in log)
+    out = tmp_path / "out"
+    result = _invoke(*args, "-out", out)
+    assert result.exit_code == 0, result.output
+    assert {p.name for p in out.iterdir()} == set(names)
+    assert "smcp" not in _feature_tags(out / names[0])
+    assert {n: (folder / n).read_bytes() for n in names} == before

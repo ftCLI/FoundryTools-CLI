@@ -12,6 +12,14 @@
 - `gsub copy-feature --free-set` gives the new feature the first stylistic set (`ss01`-`ss20`) that
   none of the fonts has, in the place of `-new`: the same set in all of them. When no set is free in
   all the fonts nothing is written.
+- New `gsub freeze-features`: makes a new family where some features are always on, for the
+  applications that do not support them. `-f smcp --suffix SC` makes `Haultin SC`, whose small
+  letters are the small caps of `Haultin`, with their kerning. The glyphs left over are removed
+  (`--keep-glyphs` keeps them).
+- New `gsub remove-features`: makes copies of the fonts without some features and the glyphs that
+  only they use, such as `Haultin` without the small caps that are now in `Haultin SC`. The fonts
+  that have none of the features are copied as they are.
+- Neither command ever writes over the original fonts.
 
 ### Fixes
 

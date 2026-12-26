@@ -191,7 +191,7 @@ class GsubTable(DefaultTbl):  # pylint: disable=too-few-public-methods
                     lang_sys.ReqFeatureIndex = index
 
         if not keep_old:
-            _remove_feature_records(
+            remove_feature_records(
                 table, {i for i, record in enumerate(records) if record.FeatureTag in old_tags}
             )
         self.mark_modified()
@@ -324,8 +324,11 @@ def _feature_substitutions(table: Any) -> dict[int, list[tuple[list[Any], Any]]]
     return result
 
 
-def _remove_feature_records(table: Any, removed: set[int]) -> None:
-    """Remove feature records and update the indices that refer to the others."""
+def remove_feature_records(table: Any, removed: set[int]) -> None:
+    """
+    Remove feature records from a ``GSUB`` or ``GPOS`` table and update the indices that refer to
+    the others.
+    """
     if not removed:
         return
     records = table.FeatureList.FeatureRecord

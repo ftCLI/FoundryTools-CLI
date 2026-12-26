@@ -4,12 +4,21 @@ from typing import Any
 
 import click
 
-from foundrytools_cli.cli.utils import BaseCommand, tag_callback
+from foundrytools_cli.cli.utils import BaseCommand, make_options, tag_callback
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.core.tables.gsub import first_free_stylistic_set
 from foundrytools_cli.lib.utils.font_finder import FinderError, FinderOptions, FontFinder
+from foundrytools_cli.lib.variants import (
+    append_family_suffix,
+    has_reserved_font_name,
+    remove_features,
+    save_variant,
+    unfreezable_lookups,
+)
+from foundrytools_cli.lib.variants import freeze_features as freeze
 
 cli = click.Group(help="Utilities for editing the ``GSUB`` table.")
 
@@ -151,4 +160,172 @@ def copy_feature(input_path: Path, **options: dict[str, Any]) -> None:
             return False
 
     runner = TaskRunner(input_path=input_path, task=task, **options)
+    runner.run()
+
+
+_VARIANT_OPTIONS = [
+    click.option(
+        "--keep-glyphs",
+        is_flag=True,
+        help="Keep the glyphs that no character and no feature reaches any more.",
+    ),
+]
+
+
+def _save_variant(font: Font, options: SaveOptions, suffix: str) -> None:
+    out_file = save_variant(font, options, suffix)
+    if options.dry_run:
+        logger.info(f"Dry run: would be saved to {out_file}")
+    else:
+        logger.success(f"File saved to {out_file}")
+
+
+@cli.command("freeze-features", cls=BaseCommand)
+@click.option(
+    "-f",
+    "--feature",
+    "feature_tags",
+    required=True,
+    multiple=True,
+    callback=_tags_callback,
+    help="""The tag of the feature to turn on for good. Repeat the option for several features
+    (``-f smcp -f c2sc``: small caps from both lowercase and uppercase letters). A font without
+    one of them is skipped.""",
+)
+@click.option(
+    "--suffix",
+    "family_suffix",
+    required=True,
+    help="""The suffix of the new family, also in the names of the files: with ``SC``, ``Haultin``
+    becomes ``Haultin SC`` and ``Haultin-Black.otf`` gives ``HaultinSC-Black.otf``.""",
+)
+@make_options(_VARIANT_OPTIONS)
+def freeze_features(input_path: Path, **options: dict[str, Any]) -> None:
+    """
+    Makes a new family where some GSUB features are always on.
+
+    For the applications that do not support a feature: ``-f smcp --suffix SC`` makes a family
+    whose small letters are the small caps of the font. Each character gets the glyph that the
+    features give it; the kerning and the other features work as with the features turned on. The
+    glyphs left over, such as the small letters, are removed.
+
+    Only the substitutions of a glyph with another one can be always on: not the ligatures, nor
+    the fractions.
+
+    The fonts are always new files: the original ones are never changed.
+    """
+
+    def task(
+        font: Font,
+        feature_tags: tuple[str, ...],
+        family_suffix: str,
+        keep_glyphs: bool,
+        output_dir: Path | None,
+        overwrite: bool,
+        reorder_tables: bool,
+        dry_run: bool,
+    ) -> None:
+        found = font.t_gsub.get_feature_tags() if "GSUB" in font.ttfont else set()
+        missing = [tag for tag in feature_tags if tag not in found]
+        if missing:
+            logger.skip(f"Feature not found: {', '.join(missing)}. No font was made")  # type: ignore
+            return
+        others = unfreezable_lookups(font.ttfont, feature_tags)
+        reserved = has_reserved_font_name(font.ttfont)
+        count = freeze(font, feature_tags, keep_glyphs=keep_glyphs)
+        if not count:
+            logger.skip("These features change no character alone. No font was made")  # type: ignore
+            return
+        if others:
+            logger.warning(
+                f"{others} lookups of these features are left out, as they do more than put a glyph "
+                "in the place of another one: some characters can look as without the features"
+            )
+        append_family_suffix(font, family_suffix)
+        _warn_reserved(reserved)
+        logger.info(f"{count} characters changed")
+        save = SaveOptions(
+            output_dir=output_dir,
+            overwrite=overwrite,
+            reorder_tables=reorder_tables,
+            dry_run=dry_run,
+        )
+        _save_variant(font, save, family_suffix)
+
+    runner = TaskRunner(input_path=input_path, task=task, **options)
+    runner.save_if_modified = False
+    runner.run()
+
+
+def _warn_reserved(reserved: bool) -> None:
+    if reserved:
+        logger.warning(
+            "The license reserves the name of the font (Reserved Font Name): a changed font can't "
+            "be distributed with it, also with a suffix"
+        )
+
+
+@cli.command("remove-features", cls=BaseCommand)
+@click.option(
+    "-f",
+    "--feature",
+    "feature_tags",
+    required=True,
+    multiple=True,
+    callback=_tags_callback,
+    help="The tag of the feature to remove. Repeat the option for several features.",
+)
+@click.option(
+    "--suffix",
+    "family_suffix",
+    help="""A suffix for the family and for the names of the files. Without it the fonts keep the
+    names of the original ones, and ``-out`` is required: the two can't be installed together.""",
+)
+@make_options(_VARIANT_OPTIONS)
+def remove_features_command(input_path: Path, **options: dict[str, Any]) -> None:
+    """
+    Makes smaller copies of the fonts, without some features and the glyphs that only they use.
+
+    For the fonts whose features are in a family of their own, made with ``freeze-features``:
+    ``-f smcp -f c2sc -out FOLDER`` leaves the small caps out. The features are removed from the
+    ``GSUB`` and ``GPOS`` tables. A font that has none of them is copied as it is, so that the
+    family stays complete.
+
+    The fonts are always new files: the original ones are never changed.
+    """
+    options["family_suffix"] = str(options["family_suffix"] or "").strip()  # type: ignore[assignment]
+    if not options["family_suffix"] and options["output_dir"] is None:
+        raise click.UsageError(
+            "The original fonts are never overwritten: choose a folder with -out, or a --suffix."
+        )
+
+    def task(
+        font: Font,
+        feature_tags: tuple[str, ...],
+        family_suffix: str,
+        keep_glyphs: bool,
+        output_dir: Path | None,
+        overwrite: bool,
+        reorder_tables: bool,
+        dry_run: bool,
+    ) -> None:
+        reserved = has_reserved_font_name(font.ttfont)
+        glyphs = len(font.ttfont.getGlyphOrder())
+        if remove_features(font, feature_tags, keep_glyphs=keep_glyphs):
+            _warn_reserved(reserved)
+            logger.info(f"{glyphs - len(font.ttfont.getGlyphOrder())} of {glyphs} glyphs removed")
+        else:
+            logger.info("The font has none of these features: it is copied as it is")
+        if family_suffix:
+            append_family_suffix(font, family_suffix)
+        save = SaveOptions(
+            output_dir=output_dir,
+            overwrite=overwrite,
+            reorder_tables=reorder_tables,
+            dry_run=dry_run,
+        )
+        _save_variant(font, save, family_suffix)
+
+    runner = TaskRunner(input_path=input_path, task=task, **options)
+    runner.save_if_modified = False
     runner.run()
