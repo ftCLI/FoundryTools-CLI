@@ -1,3 +1,3 @@
-VERSION = __version__ = "3.9.1"
+VERSION = __version__ = "3.10.0"
 
 __all__ = ["VERSION"]
