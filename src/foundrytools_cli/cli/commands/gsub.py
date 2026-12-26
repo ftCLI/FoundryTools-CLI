@@ -8,6 +8,8 @@ from foundrytools_cli.cli.utils import BaseCommand, tag_callback
 from foundrytools_cli.cli.utils.logger import logger
 from foundrytools_cli.cli.utils.task_runner import TaskRunner
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.core.tables.gsub import first_free_stylistic_set
+from foundrytools_cli.lib.utils.font_finder import FinderError, FinderOptions, FontFinder
 
 cli = click.Group(help="Utilities for editing the ``GSUB`` table.")
 
@@ -16,6 +18,40 @@ def _tags_callback(
     ctx: click.Context, param: click.Parameter, value: tuple[str, ...]
 ) -> tuple[str, ...]:
     return tuple(tag_callback(ctx, param, tag) or tag for tag in value)
+
+
+def _find_free_set(input_path: Path, recursive: bool) -> str:
+    """Return the first stylistic set that none of the fonts has, in ``GSUB`` or ``GPOS``."""
+    used: set[str] = set()
+    try:
+        finder = FontFinder(input_path, options=FinderOptions(recursive=recursive))
+    except FinderError as e:
+        raise click.ClickException(str(e)) from e
+    for font in finder.generate_fonts():
+        with font:
+            for table_tag in ("GSUB", "GPOS"):
+                if table_tag in font.ttfont:
+                    feature_list = font.ttfont[table_tag].table.FeatureList
+                    records = feature_list.FeatureRecord if feature_list else ()
+                    used.update(record.FeatureTag for record in records)
+    tag = first_free_stylistic_set(used)
+    if tag is None:
+        raise click.ClickException(
+            "no stylistic set (ss01-ss20) is free in all the fonts. Nothing was changed: run the "
+            "command on one family at a time, or choose a tag with -new."
+        )
+    return tag
+
+
+def _new_tag(input_path: Path, options: dict[str, Any]) -> str:
+    """Return the tag given with ``-new``, or the one found by ``--free-set``."""
+    if bool(options["new_feature_name"]) == options["free_set"]:
+        raise click.UsageError("Give the new tag with -new, or use --free-set: one of the two.")
+    if not options["free_set"]:
+        return str(options["new_feature_name"])
+    tag = _find_free_set(input_path, recursive=options["recursive"])
+    logger.info(f"First stylistic set free in all the fonts: {tag}")
+    return tag
 
 
 @cli.command("copy-feature", cls=BaseCommand)
@@ -35,9 +71,14 @@ def _tags_callback(
     "-new",
     "--new-feature-name",
     "new_feature_name",
-    required=True,
     callback=tag_callback,
-    help="The new feature tag (up to 4 ASCII characters).",
+    help="The new feature tag (up to 4 ASCII characters). Required without ``--free-set``.",
+)
+@click.option(
+    "--free-set",
+    is_flag=True,
+    help="""Use the first stylistic set (``ss01``-``ss20``) that none of the fonts in
+    ``INPUT_PATH`` has, so that it is the same in all of them.""",
 )
 @click.option(
     "--remove-old",
@@ -61,7 +102,8 @@ def copy_feature(input_path: Path, **options: dict[str, Any]) -> None:
     Use it to make features available in applications that do not support them: for example,
     Word does not apply ``smcp``, but applies the stylistic sets ``ss01``-``ss20``.
     """
-    new_tag = str(options["new_feature_name"])
+    new_tag = _new_tag(input_path, options)
+    options["new_feature_name"] = new_tag  # type: ignore[assignment]
     if options.get("ui_name") and not re.fullmatch(r"ss(0[1-9]|1[0-9]|20)", new_tag):
         raise click.BadParameter(
             "a UI name can only be given to a stylistic set (ss01-ss20).", param_hint="--ui-name"

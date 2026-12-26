@@ -9,6 +9,9 @@
   still have it. `--copy`, which did this, is gone; the new `--remove-old` removes the old features.
   **Scripts must change**: `rename-feature` becomes `copy-feature --remove-old`, and
   `rename-feature --copy` becomes `copy-feature`.
+- `gsub copy-feature --free-set` gives the new feature the first stylistic set (`ss01`-`ss20`) that
+  none of the fonts has, in the place of `-new`: the same set in all of them. When no set is free in
+  all the fonts nothing is written.
 
 ### Fixes
 

@@ -1,7 +1,7 @@
 import copy
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Container, Sequence
 from typing import Any
 
 from fontTools.ttLib import TTFont
@@ -225,6 +225,20 @@ class GsubTable(DefaultTbl):  # pylint: disable=too-few-public-methods
                 substitution.FeatureIndex = new_index[substitution.FeatureIndex]
             substitutions.sort(key=lambda r: r.FeatureIndex)
         self.mark_modified()
+
+
+def first_free_stylistic_set(used_tags: Container[str]) -> str | None:
+    """
+    Return the first stylistic set tag (``ss01``-``ss20``) that is not in ``used_tags``.
+
+    For a family, give the feature tags of all its fonts, ``GSUB`` and ``GPOS``: a set must be the
+    same in every style, or changing style in an application changes what the set does.
+
+    :param used_tags: The tags already taken.
+    :return: The tag, or ``None`` if all twenty are taken.
+    """
+    tags = (f"ss{number:02}" for number in range(1, 21))
+    return next((tag for tag in tags if tag not in used_tags), None)
 
 
 _STYLISTIC_SET = re.compile(r"ss(0[1-9]|1[0-9]|20)")

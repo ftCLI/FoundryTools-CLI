@@ -11,6 +11,7 @@ from fontTools.pens.recordingPen import RecordingPen
 from fontTools.ttLib import TTFont
 
 from foundrytools_cli.__main__ import cli
+from foundrytools_cli.cli.commands import gsub
 
 
 def _invoke(*args: str) -> Result:
@@ -85,6 +86,51 @@ def test_gsub_copy_feature_remove_old(fonts_dir: Path, tmp_path: Path) -> None:
     tags = {r.FeatureTag for r in TTFont(out / font.name)["GSUB"].table.FeatureList.FeatureRecord}
     assert "ss20" in tags
     assert "smcp" not in tags
+
+
+def _feature_tags(path: Path) -> set[str]:
+    return {r.FeatureTag for r in TTFont(path)["GSUB"].table.FeatureList.FeatureRecord}
+
+
+def test_gsub_copy_feature_free_set_is_free_in_all_the_fonts(
+    fonts_dir: Path, tmp_path: Path, log: list[str]
+) -> None:
+    folder = tmp_path / "fonts"
+    folder.mkdir()
+    names = ("SourceSans3-Regular.otf", "SourceSans3-It.otf")
+    for name in names:
+        shutil.copy(fonts_dir / name, folder / name)
+    # The first set free in the Regular is taken in the Italic only.
+    regular = _feature_tags(folder / names[0])
+    first = next(t for t in (f"ss{n:02}" for n in range(1, 21)) if t not in regular)
+    result = _invoke("gsub", "copy-feature", folder / names[1], "-old", "frac", "-new", first)
+    assert result.exit_code == 0, result.output
+    used = regular | _feature_tags(folder / names[1])
+    expected = next(t for t in (f"ss{n:02}" for n in range(1, 21)) if t not in used)
+    assert expected != first
+
+    out = tmp_path / "out"
+    result = _invoke("gsub", "copy-feature", folder, "-old", "frac", "--free-set", "-out", out)
+    assert result.exit_code == 0, result.output
+    assert any(line.endswith(f"free in all the fonts: {expected}") for line in log)
+    for name in names:
+        assert _feature_tags(out / name) - _feature_tags(folder / name) == {expected}
+
+
+def test_gsub_copy_feature_free_set_errors(
+    fonts_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    font = tmp_path / "SourceSans3-Regular.otf"
+    shutil.copy(fonts_dir / font.name, font)
+    args = ("gsub", "copy-feature", font, "-old", "smcp")
+    assert _invoke(*args).exit_code == 2
+    assert _invoke(*args, "-new", "ss20", "--free-set").exit_code == 2
+    monkeypatch.setattr(gsub, "first_free_stylistic_set", lambda used: None)
+    before = font.read_bytes()
+    result = _invoke(*args, "--free-set")
+    assert result.exit_code == 1
+    assert "no stylistic set" in result.output
+    assert font.read_bytes() == before
 
 
 def test_gsub_copy_feature_ui_name_only_for_stylistic_sets(ttf_path: Path) -> None:
