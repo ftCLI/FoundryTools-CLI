@@ -10,6 +10,7 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib.featureVars import addFeatureVariations
 
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.core.tables.gsub import first_free_stylistic_set
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "fonts"
 
@@ -190,3 +191,11 @@ def test_merge_features_errors(tmp_path: Path) -> None:
         font.t_gsub.merge_features(["smcp"], "ss01")
     with pytest.raises(ValueError, match="stylistic set"):
         font.t_gsub.merge_features(["smcp"], "ss21", ui_name_id=300)
+
+
+def test_first_free_stylistic_set() -> None:
+    sets = {f"ss{number:02}" for number in range(1, 21)}
+    assert first_free_stylistic_set(set()) == "ss01"
+    assert first_free_stylistic_set({"ss01", "ss02", "ss04", "smcp"}) == "ss03"
+    assert first_free_stylistic_set(sets - {"ss20"}) == "ss20"
+    assert first_free_stylistic_set(sets) is None
