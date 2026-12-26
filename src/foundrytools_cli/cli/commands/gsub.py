@@ -238,8 +238,8 @@ def freeze_features(input_path: Path, **options: dict[str, Any]) -> None:
             return
         if others:
             logger.warning(
-                f"{others} lookups of these features are left out, as they do more than put a "
-                "glyph in the place of another one: some characters can look as without the features"
+                f"{others} lookups of these features are left out: they do more than put a "
+                "glyph in the place of another one. Some characters may not change"
             )
         append_family_suffix(font, family_suffix)
         _warn_reserved(reserved)
