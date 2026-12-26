@@ -215,9 +215,9 @@ def _merge_saved_options(project: AssistantProject, options: NamingOptions) -> b
 )
 @click.option(
     "--optical-elidable",
-    default="Text",
-    show_default=True,
-    help="The optical size word to elide when building the names.",
+    default="",
+    show_default="none",
+    help="The optical size word to elide when building the names, for example 'Text'.",
 )
 @click.option(
     "-ls",
@@ -302,7 +302,7 @@ def _merge_saved_options(project: AssistantProject, options: NamingOptions) -> b
     "-kopt",
     "--keep-optical-elidable",
     is_flag=True,
-    help="Keep the elidable optical size word (by default 'Text') in the names.",
+    help="Keep the elidable optical size word (see --optical-elidable) in the names.",
 )
 @click.option(
     "-sf",
