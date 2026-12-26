@@ -2,11 +2,19 @@
 
 ## Unreleased
 
+### Changes
+
+- `gsub rename-feature` is now `gsub copy-feature`, and keeps the old features: with
+  `-old smcp -new ss20` Word gets the small caps as `ss20`, and the applications that support `smcp`
+  still have it. `--copy`, which did this, is gone; the new `--remove-old` removes the old features.
+  **Scripts must change**: `rename-feature` becomes `copy-feature --remove-old`, and
+  `rename-feature --copy` becomes `copy-feature`.
+
 ### Fixes
 
-- `gsub rename-feature --ui-name`: it failed ("nameID must be less than 32768") on fonts with a name
-  ID above 32767, such as the 55555 that Font Squirrel adds. The new name now gets the ID after the
-  highest valid one.
+- `gsub copy-feature --ui-name` (it was `gsub rename-feature`): it failed ("nameID must be less than
+  32768") on fonts with a name ID above 32767, such as the 55555 that Font Squirrel adds. The new
+  name now gets the ID after the highest valid one.
 
 ## 3.11.0
 
