@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- `assistant commit`: no optical size is left out of the names by default. `Text` was: a font with
+  the optical size `Text` is now in the family `Family Text`, as one with `Caption` is in
+  `Family Caption`. The standard size is the font without an optical size. `--optical-elidable Text`
+  gives the names of before. Options saved with `--save-options` keep the word they have.
+
 ## 3.10.0
 
 ### Changes

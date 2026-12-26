@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -619,13 +620,16 @@ def test_optical_size_super_family_and_shortening() -> None:
     assert names[16] == "Tribune Capt"
 
 
-def test_text_optical_size_is_elided() -> None:
-    names = build_names(optical_row(optical="Text"), INFO, NamingOptions()).names
-    assert names[16] == "Tribune"
-    names = build_names(
-        optical_row(optical="Text"), INFO, NamingOptions(keep_optical_elidable=True)
-    )
-    assert names.names[16] == "Tribune Text"
+def test_elidable_optical_size() -> None:
+    def family(optical: str, **options: Any) -> str:
+        names = build_names(optical_row(optical=optical), INFO, NamingOptions(**options)).names
+        return names.get(16, names[1])
+
+    # By default every optical size is in the names: only a font without one has no word.
+    assert family("") == "Tribune"
+    assert family("Text") == "Tribune Text"
+    assert family("Text", optical_elidable="Text") == "Tribune"
+    assert family("Text", optical_elidable="Text", keep_optical_elidable=True) == "Tribune Text"
 
 
 def test_name_collisions() -> None:
@@ -693,7 +697,8 @@ def test_wws_names_when_optical_size_in_subfamily() -> None:
     assert names.names[21] == "Tribune Caption"
     assert names.names[22] == "Condensed Black Italic"
     # The elided text size keeps the names WWS-consistent.
-    text = build_names(optical_row(optical="Text"), INFO, NamingOptions(super_family=True))
+    options = NamingOptions(super_family=True, optical_elidable="Text")
+    text = build_names(optical_row(optical="Text"), INFO, options)
     assert text.wws_consistent and 21 not in text.names
 
 

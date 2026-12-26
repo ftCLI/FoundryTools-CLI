@@ -55,7 +55,8 @@ class NamingOptions:  # pylint: disable=too-many-instance-attributes
     weight_elidable: str = "Regular"
     keep_width_elidable: bool = False
     keep_weight_elidable: bool = False
-    optical_elidable: str = "Text"
+    #: No word by default: a font without an optical size (the standard one) has none to elide.
+    optical_elidable: str = ""
     keep_optical_elidable: bool = False
     #: The regular and bold weights linked in one family; ``None`` links none.
     linked_styles: tuple[int, int] | None = DEFAULT_LINKED_STYLES
