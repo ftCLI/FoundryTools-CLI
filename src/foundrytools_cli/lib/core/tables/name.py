@@ -14,6 +14,10 @@ from foundrytools_cli.lib.constants import T_HEAD, T_NAME, T_OS_2, NameIds
 from foundrytools_cli.lib.core.tables.default import DefaultTbl, limit_changes
 from foundrytools_cli.lib.utils.ps_names import postscript_name_error, to_ascii
 
+# The name IDs a font can use for names of its own (OpenType, name table: 26-255 are reserved).
+FIRST_FONT_NAME_ID = 256
+LAST_NAME_ID = 32767
+
 
 def _encoded(record: NameRecord) -> bytes:
     """Return the string of a name record as it is compiled."""
@@ -101,19 +105,43 @@ class NameTable(DefaultTbl):
         """
         Add a name for a user interface element (such as a stylistic set name) and return its ID.
 
-        The name gets the first free name ID from 256, in English for Windows, and also for
-        Macintosh if the table already has Macintosh names. An existing name ID with exactly the
-        same strings is reused.
+        The name gets a new name ID, the one after the highest of the font's own (256 to 32767),
+        in English for Windows, and also for Macintosh if the table already has Macintosh names.
+        Name IDs above 32767, which some web font generators add, are not valid: they are ignored.
 
         :param string: The name.
         :return: The name ID.
+        :raises ValueError: If every name ID from 256 to 32767 is taken.
         """
         platforms: tuple[tuple[int, int, int], ...] = ((3, 1, 0x409),)
         if self.has_mac_names:
             platforms = ((1, 0, 0), *platforms)
-        name_id = self.table.addName(string, platforms=platforms, minNameID=255)
+        name_id = self._new_name_id()
+        for platform in platforms:
+            self.table.setName(string, name_id, *platform)
         self.mark_modified()
-        return int(name_id)
+        return name_id
+
+    def _new_name_id(self) -> int:
+        """
+        A name ID that no name has: the one after the highest of the font's own, or the first
+        free one when the highest is the last there can be.
+
+        fontTools takes the one after the highest of all the names, and fails when that is not
+        valid (Font Squirrel adds a name with the ID 55555).
+        """
+        taken = {
+            name.nameID
+            for name in self.table.names
+            if FIRST_FONT_NAME_ID <= name.nameID <= LAST_NAME_ID
+        }
+        after_highest = max(taken, default=FIRST_FONT_NAME_ID - 1) + 1
+        if after_highest <= LAST_NAME_ID:
+            return after_highest
+        for name_id in range(FIRST_FONT_NAME_ID, LAST_NAME_ID):
+            if name_id not in taken:
+                return name_id
+        raise ValueError(f"No name ID is free from {FIRST_FONT_NAME_ID} to {LAST_NAME_ID}.")
 
     def set_name(
         self,
