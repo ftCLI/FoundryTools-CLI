@@ -1,6 +1,7 @@
 """The ``ttf``, ``otf`` and ``font`` operations of the catalog, and the features they use."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from fontTools.ttLib import TTFont
 
 from foundrytools_cli.__main__ import cli
 from foundrytools_cli.lib import Font
+from foundrytools_cli.lib.app.ttf_autohint import TTFAutohintError
 from foundrytools_cli.lib.operations import (
     Level,
     OperationError,
@@ -147,13 +149,61 @@ def test_recipe_with_ttf_and_font_steps(fonts_dir: Path, tmp_path: Path) -> None
         ]
 
 
-def test_autohint_cff2_skips_hintmask_fix(fonts_dir: Path) -> None:
-    font = Font(fonts_dir / "SourceSans3VF-Upright.otf")
-    result = get_operation("otf.autohint").run(
-        font, **get_operation("otf.autohint").bind(subroutinize=False)
-    )
-    assert result.modified
-    assert any("CFF2 fonts are not supported" in m.text for m in result.messages)
+@pytest.mark.parametrize(
+    ("op", "file"),
+    [
+        ("otf.autohint", "SourceSans3VF-Upright.otf"),
+        ("otf.subr", "SourceSans3VF-Upright.otf"),
+        ("ttf.autohint", "SourceSans3VF-Upright.ttf"),
+    ],
+)
+def test_variable_fonts_are_skipped_with_the_reason(
+    fonts_dir: Path, tmp_path: Path, log: list[str], op: str, file: str
+) -> None:
+    operation = get_operation(op)
+    static = file.replace("SourceSans3VF-Upright", "IBMPlexSans-Regular")
+    for name in (file, static):
+        shutil.copy(fonts_dir / name, tmp_path / name)
+    original = (tmp_path / file).read_bytes()
+    args = [*op.split("."), str(tmp_path), "-out", str(tmp_path / "out")]
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code == 0
+    # The static font next to it is written, the variable one is only named.
+    assert [path.name for path in (tmp_path / "out").iterdir()] == [static]
+    assert (tmp_path / file).read_bytes() == original
+    skipped = [line for line in log if line.startswith("Skipped")]
+    assert len(skipped) == 1
+    assert file in skipped[0]
+    assert operation.static_only_reason in skipped[0]
+    # The same reason in a recipe; the lib refuses the font too.
+    with Font(fonts_dir / file) as font:
+        steps = Recipe.from_dict({"version": 1, "steps": [{"op": op}]}).run(font)
+        assert steps[0].skipped == operation.static_only_reason
+        with pytest.raises(NotImplementedError, match="ariable"):
+            operation(font)
+        assert not font.is_modified
+
+
+def test_fonts_of_another_kind_are_skipped_without_a_word(fonts_dir: Path, log: list[str]) -> None:
+    result = CliRunner().invoke(cli, ["otf", "subr", str(fonts_dir / "SourceSans3VF-Upright.ttf")])
+    assert result.exit_code == 0
+    assert not any(line.startswith("Skipped") for line in log)
+
+
+def test_ttf_autohint_symbol_font(fonts_dir: Path) -> None:
+    with Font(fonts_dir / "TestSymbol.ttf") as font:
+        assert get_operation("ttf.autohint")(font).modified
+        assert "fpgm" in font.ttfont
+
+
+def test_ttf_autohint_restricted_license(fonts_dir: Path) -> None:
+    autohint = get_operation("ttf.autohint")
+    with Font(fonts_dir / "IBMPlexSans-Regular.ttf") as font:
+        font.t_os_2.table.fsType = 2
+        with pytest.raises(TTFAutohintError, match="--ignore-restrictions"):
+            autohint(font)
+        assert autohint(font, ignore_restrictions=True).modified
+        assert font.t_os_2.table.fsType == 2
 
 
 def test_italic_angle_without_h_warns_and_recipe_goes_on(fonts_dir: Path) -> None:

@@ -107,6 +107,8 @@ def _autohint(  # noqa: PLR0913
 ) -> OperationResult:
     """
     Autohint OpenType-PS fonts with ``afdko.otfautohint``.
+
+    Variable fonts (``CFF2``) are skipped.
     """
     result = OperationResult()
     result.info("Autohinting...")
@@ -123,11 +125,7 @@ def _autohint(  # noqa: PLR0913
         result.error(f"Autohinting failed: {e}")
         return result
     if fix_hintmasks:
-        if font.is_cff:
-            _log_hintmasks(result, otf_fix_hintmasks(font))
-        else:
-            # CFF2 (variable) fonts: the hintmask fixes work on the CFF table only.
-            result.info("Hintmasks not fixed: CFF2 fonts are not supported")
+        _log_hintmasks(result, otf_fix_hintmasks(font))
     if subroutinize:
         font.reload()  # DO NOT REMOVE
         _subroutinize(font, result, "Subroutinizing...")
@@ -191,6 +189,9 @@ def _dehint(font: Font, drop_hinting_data: bool, subroutinize: bool) -> Operatio
 def _subr(font: Font) -> OperationResult:
     """
     Subroutinize OpenType-PS fonts with ``cffsubr``.
+
+    Variable fonts (``CFF2``) are skipped: when they have hints, ``cffsubr`` writes glyphs that
+    can't be read.
     """
     result = OperationResult()
     result.info("Subroutinizing...")
@@ -239,7 +240,16 @@ def _round_coordinates(font: Font, drop_hinting_data: bool, subroutinize: bool) 
     return result
 
 
-register(Operation(id="otf.autohint", run=_autohint, params=_AUTOHINT_PARAMS, cff_only=True))
+register(
+    Operation(
+        id="otf.autohint",
+        run=_autohint,
+        params=_AUTOHINT_PARAMS,
+        cff_only=True,
+        static_only=True,
+        static_only_reason="variable font (CFF2), autohinting is only for static fonts",
+    )
+)
 register(
     Operation(
         id="otf.dehint",
@@ -260,7 +270,15 @@ register(
         static_only=True,
     )
 )
-register(Operation(id="otf.subr", run=_subr, cff_only=True))
+register(
+    Operation(
+        id="otf.subr",
+        run=_subr,
+        cff_only=True,
+        static_only=True,
+        static_only_reason="variable font (CFF2), cffsubr can break its glyphs",
+    )
+)
 register(Operation(id="otf.desubr", run=_desubr, cff_only=True))
 register(
     Operation(

@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- `otf autohint`, `ttf autohint` and `otf subr` skip variable fonts, and say why for each one:
+  - `otf autohint` and `otf subr`: `cffsubr` broke the glyphs of a hinted variable font (`CFF2`).
+    `otf autohint` runs it by default: in Source Sans 3 VF 462 of the 532 glyphs could not be read.
+  - `ttf autohint`: `ttfautohint` hints only the default instance, and at other weights the hints
+    deformed the glyphs.
+- In the lib `Font.subroutinize`, `otf_autohint.run` and `ttf_autohint.run` raise
+  `NotImplementedError` on variable fonts, for the same reasons.
+- `ttf autohint --ignore-restrictions` (`-ir`) also hints the fonts whose embedding is Restricted
+  License (`OS/2.fsType`), which `ttfautohint` refuses. Use it only with the permission of the owner
+  of the font. Without it, the error says what to do.
+
+### Fixes
+
+- `ttf autohint` failed ("No Unicode character map") on symbol fonts, whose characters are only in a
+  (3, 0) `cmap` subtable.
+
 ## 3.12.0
 
 ### Changes

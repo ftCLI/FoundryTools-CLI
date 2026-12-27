@@ -145,8 +145,15 @@ def command_from(operation: Operation, dry_run: bool = True) -> click.Command:
             log_result(result)
             return result.modified
 
+        def on_filtered(font: Font) -> None:
+            # Only the reasons worth knowing: a TrueType font in an ``otf`` command is no news.
+            reason = operation.not_applicable_reason(font)
+            if reason and reason == operation.static_only_reason:
+                logger.warning(f"Skipped {font.file}: {reason}")
+
         runner = TaskRunner(input_path=input_path, task=task, **options)
         runner.filter = operation.finder_filter()
+        runner.on_filtered = on_filtered
         runner.run()
 
     return BaseCommand(

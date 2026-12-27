@@ -78,6 +78,7 @@ class TaskRunner:
         input_path (Path): The input path to search for fonts.
         task (Callable): The task to be executed.
         filter (FinderFilter): The filter to apply to the FontFinder.
+        on_filtered (Callable | None): Called with each font left out by the filter.
         save_if_modified (bool): Whether to save the font if it has been modified. Set to False
             when the saving process is handled by the task itself. Defaults to True.
         force_modified (bool): Whether to force the font to be saved even if it has not been
@@ -104,6 +105,7 @@ class TaskRunner:
         self.input_path = input_path
         self.task = task
         self.filter = FinderFilter()
+        self.on_filtered: Callable[[Font], None] | None = None
         self.save_if_modified = True
         self.force_modified = False
         self.show_progress = True
@@ -175,6 +177,7 @@ class TaskRunner:
         finder = FontFinder(
             input_path=self.input_path, options=self.config.finder_options, filter_=self.filter
         )
+        finder.on_filtered = self.on_filtered
         self.filtered_out = 0
         yield from finder.generate_fonts()
         self.filtered_out = finder.filtered_out

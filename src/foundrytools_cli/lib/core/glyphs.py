@@ -846,9 +846,14 @@ def subroutinize(font: "Font") -> bool:
 
     :return: True if the subroutinization process was successful.
     :rtype: bool
+    :raises NotImplementedError: If the font is not a PostScript font, or if it has a ``CFF2`` table
+        (variable fonts): ``cffsubr`` writes glyphs that can't be read when a ``CFF2`` font has
+        hints.
     """
     if not font.is_ps:
         raise NotImplementedError("Not a PostScript font.")
+    if not font.is_cff:
+        raise NotImplementedError("CFF2 (variable) fonts can't be subroutinized.")
 
     with restore_flavor(font.ttfont):
         from cffsubr import subroutinize as _subroutinize
