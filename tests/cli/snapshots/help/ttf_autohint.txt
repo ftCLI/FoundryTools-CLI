@@ -2,7 +2,13 @@ Usage: cli ttf autohint [OPTIONS] INPUT_PATH
 
   Auto-hints the given TrueType fonts using ttfautohint-py.
 
+  Variable fonts are skipped: ``ttfautohint`` hints only their default instance, and the hints
+  deform the glyphs of the others.
+
 Options:
+  -ir, --ignore-restrictions      Autohint also the fonts whose embedding is Restricted License
+                                  (``OS/2.fsType``). They must not be modified without the
+                                  permission of their owner: use it only if you have it.
   -r, --recursive                 Recursively find font files both in input directory and its
                                   subdirectories.
 

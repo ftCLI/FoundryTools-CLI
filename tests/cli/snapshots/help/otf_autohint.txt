@@ -2,6 +2,8 @@ Usage: cli otf autohint [OPTIONS] INPUT_PATH
 
   Autohint OpenType-PS fonts with ``afdko.otfautohint``.
 
+  Variable fonts (``CFF2``) are skipped.
+
 Options:
   -ac, --allow-changes            Allow changes to the glyphs outlines.
   -nzs, --no-zones-stems          Allow the font to have no alignment zones nor stem widths.

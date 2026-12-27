@@ -17,9 +17,14 @@ def run(font: Font, **kwargs: Any) -> bool:
     :type font: Font
     :param kwargs: Additional options to pass to the autohinting process.
     :type kwargs: dict[str, Any]
+    :raises NotImplementedError: If the font is not a PostScript font, or if it is variable
+        (``CFF2``).
+    :raises OTFAutohintError: If an error occurred during autohinting.
     """
     if not font.is_ps:
         raise NotImplementedError("Not a PostScript font.")
+    if not font.is_cff:
+        raise NotImplementedError("CFF2 (variable) fonts can't be autohinted.")
     # afdko is imported here, not at module level: it is needed only when hinting.
     from afdko.otfautohint.__main__ import _validate_path
     from afdko.otfautohint.autohint import (

@@ -124,6 +124,8 @@ class FontFinder:
         self._validate_filter_conditions()
         # Fonts left out by the filter in the last call of generate_fonts().
         self.filtered_out = 0
+        # Called with each font left out by the filter, before it is closed.
+        self.on_filtered: Callable[[Font], None] | None = None
 
     def find_fonts(self) -> list[Font]:
         """
@@ -167,6 +169,8 @@ class FontFinder:
                 continue
             if any(condition and func(font) for condition, func in self._filter_conditions):
                 self.filtered_out += 1
+                if self.on_filtered is not None:
+                    self.on_filtered(font)
                 font.close()
             else:
                 yield font

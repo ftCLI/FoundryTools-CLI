@@ -243,6 +243,8 @@ class Operation:  # pylint: disable=too-many-instance-attributes
     :param truetype_only: Only TrueType-flavored fonts (``glyf`` outlines).
     :param cff_only: Only PostScript-flavored fonts (``CFF``/``CFF2`` outlines).
     :param static_only: Only static fonts.
+    :param static_only_reason: Why the variable fonts are left out, when the user must know it: the
+        command says it for each one it skips.
     :param variable_only: Only variable fonts.
     :param requires_any: At least one parameter must be given (not None, not an empty list): the
         operation sets the values given and leaves the others as they are.
@@ -257,6 +259,7 @@ class Operation:  # pylint: disable=too-many-instance-attributes
     truetype_only: bool = False
     cff_only: bool = False
     static_only: bool = False
+    static_only_reason: str = ""
     variable_only: bool = False
     requires_any: bool = False
     requires_any_message: str = "No attributes provided to set."
@@ -291,7 +294,7 @@ class Operation:  # pylint: disable=too-many-instance-attributes
         if self.cff_only and not font.is_ps:
             return "PostScript fonts only"
         if self.static_only and font.is_variable:
-            return "static fonts only"
+            return self.static_only_reason or "static fonts only"
         if self.variable_only and not font.is_variable:
             return "variable fonts only"
         return None

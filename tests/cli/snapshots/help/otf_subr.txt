@@ -2,6 +2,9 @@ Usage: cli otf subr [OPTIONS] INPUT_PATH
 
   Subroutinize OpenType-PS fonts with ``cffsubr``.
 
+  Variable fonts (``CFF2``) are skipped: when they have hints, ``cffsubr`` writes glyphs that can't
+  be read.
+
 Options:
   -r, --recursive                 Recursively find font files both in input directory and its
                                   subdirectories.
